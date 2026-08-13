@@ -1,0 +1,41 @@
+import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:get_storage/get_storage.dart';
+import 'package:hazirol_mobile/app/bindings/initial_binding.dart';
+import 'package:hazirol_mobile/app/routes/app_pages.dart';
+import 'package:hazirol_mobile/app/translations/az_az.dart';
+import 'package:hazirol_mobile/core/theme/app_scroll_behavior.dart';
+import 'package:hazirol_mobile/core/theme/app_theme.dart';
+import 'package:hazirol_mobile/core/theme/theme_controller.dart';
+
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await GetStorage.init();
+  InitialBinding().dependencies();
+  runApp(const HazirolApp());
+}
+
+class HazirolApp extends StatelessWidget {
+  const HazirolApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final themeController = Get.find<ThemeController>();
+
+    return Obx(
+      () => GetMaterialApp(
+        title: 'Hazırol',
+        scrollBehavior: AppScrollBehavior(),
+        debugShowCheckedModeBanner: false,
+        initialRoute: AppPages.initial,
+        getPages: AppPages.routes,
+        translations: AzAz(),
+        locale: const Locale('az', 'AZ'),
+        fallbackLocale: const Locale('az', 'AZ'),
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: themeController.themeMode,
+      ),
+    );
+  }
+}
