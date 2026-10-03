@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/core/constants/storage_keys.dart';
 import 'package:hazirol_mobile/services/auth_service.dart';
+import 'package:hazirol_mobile/services/me_sync_service.dart';
 import 'package:hazirol_mobile/services/storage_service.dart';
 
 class SplashController extends GetxController {
@@ -37,10 +38,18 @@ class SplashController extends GetxController {
     }
 
     if (_auth.isLoggedIn) {
-      Get.offAllNamed(AppRoutes.home);
+      try {
+        await Get.find<MeSyncService>().syncAll();
+      } catch (_) {}
+    }
+
+    if (!_auth.isLoggedIn) {
+      if (Get.currentRoute != AppRoutes.login) {
+        Get.offAllNamed(AppRoutes.login);
+      }
       return;
     }
 
-    Get.offAllNamed(AppRoutes.login);
+    Get.offAllNamed(AppRoutes.home);
   }
 }

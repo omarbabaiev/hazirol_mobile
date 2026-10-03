@@ -1,13 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
-import 'package:hazirol_mobile/data/models/home_models.dart';
+import 'package:hazirol_mobile/data/models/entitlement_models.dart';
 
 enum SubjectsQuizStatus { notStarted, inProgress, completed }
 
 enum SubjectsTopicLock {
   none,
-  starGate,
   premium,
 }
 
@@ -31,6 +31,7 @@ class SubjectsQuizItem {
   final int bestStars;
   final bool isLocked;
   final bool comingSoon;
+  final PaywallDecision? paywall;
   final SubjectsQuizStatus status;
   final int? lastCorrect;
   final int? lastWrong;
@@ -46,6 +47,7 @@ class SubjectsQuizItem {
     this.bestStars = 0,
     this.isLocked = false,
     this.comingSoon = false,
+    this.paywall,
     this.status = SubjectsQuizStatus.notStarted,
     this.lastCorrect,
     this.lastWrong,
@@ -57,8 +59,7 @@ class SubjectsQuizItem {
 
   int get answeredCount {
     if (hasLastAttempt) {
-      return ((lastCorrect ?? 0) + (lastWrong ?? 0))
-          .clamp(0, questionCount);
+      return ((lastCorrect ?? 0) + (lastWrong ?? 0)).clamp(0, questionCount);
     }
     if (questionCount <= 0) return 0;
     return (questionCount * percent / 100).round().clamp(0, questionCount);
@@ -79,7 +80,9 @@ class SubjectsTopicItem {
   final bool comingSoon;
   final bool isLocked;
   final SubjectsTopicLock lockKind;
+  final PaywallDecision? paywall;
   final int bestStars;
+  final bool completed;
   final List<SubjectsQuizItem> quizzes;
 
   const SubjectsTopicItem({
@@ -95,7 +98,9 @@ class SubjectsTopicItem {
     this.comingSoon = false,
     this.isLocked = false,
     this.lockKind = SubjectsTopicLock.none,
+    this.paywall,
     this.bestStars = 0,
+    this.completed = false,
     this.quizzes = const [],
   });
 
@@ -103,10 +108,16 @@ class SubjectsTopicItem {
       quizzes.where((q) => q.status == SubjectsQuizStatus.completed).length;
 
   bool get hasStar => bestStars > 0;
+
+  String get displayProgress => 'subjects_quiz_count'.trParams({
+        'done': '$completedQuizCount',
+        'total': '$quizCount',
+      });
 }
 
 class SubjectsSubjectItem {
   final String id;
+  final String code;
   final String title;
   final int percent;
   final Color accentColor;
@@ -117,11 +128,17 @@ class SubjectsSubjectItem {
   final int completedQuizCount;
   final int totalQuizCount;
   final SubjectsNextTopic? nextTopic;
-  /// 0–5 nailiyyət ulduzu — mövzuların ümumi ulduzuna əsasən.
+
+  /// 0–5 nailiyyət ulduzu — mövzu ən yaxşı nəticələrinin ortalaması.
   final int stars;
+
+  /// `GET /progress/overview` → subject `completedTopics` / `totalTopics`.
+  final int completedTopicCount;
+  final int totalTopicCount;
 
   const SubjectsSubjectItem({
     required this.id,
+    this.code = '',
     required this.title,
     required this.percent,
     required this.accentColor,
@@ -133,38 +150,12 @@ class SubjectsSubjectItem {
     this.totalQuizCount = 0,
     this.nextTopic,
     this.stars = 0,
+    this.completedTopicCount = 0,
+    this.totalTopicCount = 0,
   });
-
-  int get completedTopicCount =>
-      topics.where((t) => t.hasStar).length;
 
   List<double> get topicProgressPoints =>
       topics.map((t) => t.percent / 100.0).toList();
-
-  factory SubjectsSubjectItem.fromProgress(SubjectProgressModel model) {
-    return SubjectsSubjectItem(
-      id: model.id,
-      title: model.title,
-      percent: model.percent,
-      accentColor: model.accentColor,
-      icon: model.icon,
-      comingSoon: model.comingSoon,
-      lockReason: model.lockReason,
-      topics: [
-        for (var i = 0; i < model.topics.length; i++)
-          SubjectsTopicItem(
-            id: model.topics[i].id,
-            title: model.topics[i].title,
-            index: i + 1,
-            percent: model.topics[i].percent,
-            quizCount: 1,
-            totalQuestions: 30,
-            icon: AppIcons.books,
-            accent: model.accentColor,
-          ),
-      ],
-    );
-  }
 }
 
 abstract class SubjectsVisuals {
@@ -185,12 +176,11 @@ abstract class SubjectsVisuals {
   static const maxStars = 5;
 
   /// Mövzu ulduzlarının ortalaması → fənn nailiyyəti (0–5).
-  static int subjectStarsFromTopics(List<SubjectsTopicItem> topics) {
-    if (topics.isEmpty) return 0;
-    final sum = topics.fold<int>(0, (s, t) => s + t.bestStars.clamp(0, maxStars));
-    final maxPossible = topics.length * maxStars;
-    if (maxPossible == 0) return 0;
-    return ((sum * maxStars) / maxPossible).round().clamp(0, maxStars);
+  static int subjectStarsFromTopicStars(Iterable<int> topicStars) {
+    final list = topicStars.toList();
+    if (list.isEmpty) return 0;
+    final sum = list.fold<int>(0, (s, v) => s + v.clamp(0, maxStars));
+    return (sum / list.length).round().clamp(0, maxStars);
   }
 
   static SubjectsQuizStatus statusForPercent(int percent) {

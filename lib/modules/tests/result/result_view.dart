@@ -7,6 +7,7 @@ import 'package:hazirol_mobile/core/widgets/app_button.dart';
 import 'package:hazirol_mobile/core/widgets/dot_pattern_painter.dart';
 import 'package:hazirol_mobile/core/widgets/soft_card.dart';
 import 'package:hazirol_mobile/data/models/test_session_models.dart';
+import 'package:hazirol_mobile/modules/tests/result/result_answers_review.dart';
 import 'package:hazirol_mobile/modules/tests/result/result_controller.dart';
 import 'package:hazirol_mobile/modules/tests/widgets/result_celebration_overlay.dart';
 import 'package:hazirol_mobile/modules/tests/widgets/result_question_times.dart';
@@ -44,7 +45,7 @@ class ResultView extends GetView<ResultController> {
                 ),
               ],
             ),
-            automaticallyImplyLeading: false,
+            automaticallyImplyLeading: result.fromHistory,
             actions: [
               IconButton(
                 icon: const Icon(AppIcons.home),
@@ -72,10 +73,11 @@ class ResultView extends GetView<ResultController> {
                     ResultStarsFeedback(result: result),
                     if (result.countsTowardProgress && result.earnedStars > 0)
                       const SizedBox(height: AppSpacing.md),
-                    ResultXpFeedback(
-                      result: result,
-                      rankLabel: controller.rankLabel,
-                    ),
+                    if (!result.fromHistory)
+                      ResultXpFeedback(
+                        result: result,
+                        rankLabel: controller.rankLabel,
+                      ),
                     const SizedBox(height: AppSpacing.lg),
                     ResultStatsGrid(
                       correctCount: result.correctCount,
@@ -87,6 +89,13 @@ class ResultView extends GetView<ResultController> {
                     if (result.questionStats.isNotEmpty) ...[
                       const SizedBox(height: AppSpacing.lg),
                       ResultQuestionTimes(questionStats: result.questionStats),
+                    ],
+                    if (controller.reviewItems.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.lg),
+                      ResultAnswersReview(
+                        items: controller.reviewItems,
+                        onLockedExplanation: controller.openExplanationPaywall,
+                      ),
                     ],
                     if (isFresh) ...[
                       const SizedBox(height: AppSpacing.md),
@@ -144,7 +153,9 @@ class ResultView extends GetView<ResultController> {
             ],
           ),
         ),
-        ResultCelebrationOverlay(active: result.isGreatScore),
+        ResultCelebrationOverlay(
+          active: result.isGreatScore && !result.fromHistory,
+        ),
       ],
     );
   }
@@ -183,10 +194,9 @@ class _DiagnosticResultView extends GetView<ResultController> {
                     Expanded(
                       child: Text(
                         'diagnostic_result_title'.tr,
-                        style:
-                            Theme.of(context).textTheme.titleLarge?.copyWith(
-                                  fontWeight: FontWeight.w900,
-                                ),
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w900,
+                            ),
                       ),
                     ),
                   ],
@@ -335,7 +345,8 @@ class _DiagnosticResultView extends GetView<ResultController> {
                               width: 42,
                               height: 42,
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 0.12),
+                                color:
+                                    AppColors.primary.withValues(alpha: 0.12),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Icon(

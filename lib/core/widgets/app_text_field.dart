@@ -7,8 +7,14 @@ class AppTextField extends StatelessWidget {
   final String? Function(String?)? validator;
   final bool obscureText;
   final TextInputType keyboardType;
+  final Widget? prefixIcon;
   final Widget? suffixIcon;
+  final bool asPlaceholder;
+  final TextStyle? style;
   final List<TextInputFormatter>? inputFormatters;
+  final FocusNode? focusNode;
+  final TextInputAction? textInputAction;
+  final ValueChanged<String>? onFieldSubmitted;
 
   const AppTextField({
     super.key,
@@ -17,20 +23,34 @@ class AppTextField extends StatelessWidget {
     this.validator,
     this.obscureText = false,
     this.keyboardType = TextInputType.text,
+    this.prefixIcon,
     this.suffixIcon,
+    this.asPlaceholder = false,
+    this.style,
     this.inputFormatters,
+    this.focusNode,
+    this.textInputAction,
+    this.onFieldSubmitted,
   });
 
   @override
   Widget build(BuildContext context) {
     return TextFormField(
       controller: controller,
+      focusNode: focusNode,
       validator: validator,
       obscureText: obscureText,
       keyboardType: keyboardType,
+      textInputAction: textInputAction,
+      onFieldSubmitted: onFieldSubmitted,
       inputFormatters: inputFormatters,
+      style: style,
       decoration: InputDecoration(
-        labelText: label,
+        labelText: asPlaceholder ? null : label,
+        hintText: asPlaceholder ? label : null,
+        floatingLabelBehavior:
+            asPlaceholder ? FloatingLabelBehavior.never : null,
+        prefixIcon: prefixIcon,
         suffixIcon: suffixIcon,
       ),
     );

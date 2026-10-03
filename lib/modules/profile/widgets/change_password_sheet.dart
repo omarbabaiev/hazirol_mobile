@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
@@ -9,11 +10,8 @@ import 'package:hazirol_mobile/core/widgets/app_text_field.dart';
 import 'package:hazirol_mobile/modules/profile/profile_controller.dart';
 
 Future<void> showChangePasswordSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useRootNavigator: true,
-    backgroundColor: Colors.transparent,
     builder: (_) => const ChangePasswordSheet(),
   );
 }

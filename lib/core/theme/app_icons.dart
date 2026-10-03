@@ -20,6 +20,7 @@ abstract class AppIcons {
   static const user = Iconsax.user;
   static const userFilled = Iconsax.user_copy;
   static const edit = Iconsax.edit_2;
+  static const add = Iconsax.add;
   static const phone = Iconsax.call;
   static const mail = Iconsax.sms;
   static const camera = Iconsax.camera;
@@ -55,6 +56,7 @@ abstract class AppIcons {
   static const cupFilled = Iconsax.cup_copy;
   static const medal = Iconsax.medal_star;
   static const crown = Iconsax.crown;
+  static const diamond = Iconsax.diamonds;
   static const award = Iconsax.award;
   static const ranking = Iconsax.ranking;
   static const star = Iconsax.star_1;
@@ -62,6 +64,7 @@ abstract class AppIcons {
   static const flash = Iconsax.flash_1;
   static const streak = Iconsax.flash;
   static const flag = Iconsax.flag;
+  static const flagFilled = Iconsax.flag_copy;
   static const chart = Iconsax.chart_2;
   static const activity = Iconsax.activity;
   static const trendUp = Iconsax.trend_up;
@@ -77,6 +80,7 @@ abstract class AppIcons {
   static const warning = Iconsax.warning_2;
   static const bookmark = Iconsax.bookmark;
   static const bookmarkOutline = Iconsax.bookmark_2;
+  static const bookmarkFilled = Iconsax.bookmark_copy;
   static const timer = Iconsax.timer_1;
   static const clock = Iconsax.clock;
   static const document = Iconsax.document_text;
@@ -92,4 +96,6 @@ abstract class AppIcons {
   static const expandMore = Icons.expand_more;
   static const help = Iconsax.message_question;
   static const visibilityOff = Iconsax.eye_slash;
+  static const mobile = Iconsax.mobile;
+  static const trash = Iconsax.trash;
 }

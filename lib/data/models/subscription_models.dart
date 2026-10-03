@@ -1,8 +1,11 @@
-/// MVP subscription plans — PDF §2.
+import 'package:hazirol_mobile/data/models/entitlement_models.dart';
+
+/// App-facing plan (mirrors backend `Tier`).
 enum SubscriptionPlan { free, singleSubject, full }
 
 enum BillingPeriod { monthly, yearly }
 
+/// Known subjects (matched by backend subject `code`) for labels / icons.
 enum SubjectId { logic, english, informatics }
 
 enum PaywallReason {
@@ -26,6 +29,22 @@ extension SubscriptionPlanX on SubscriptionPlan {
         SubscriptionPlan.singleSubject => 'plan_single_short',
         SubscriptionPlan.full => 'plan_full_short',
       };
+
+  static SubscriptionPlan fromTier(PlanTier tier) => switch (tier) {
+        PlanTier.free => SubscriptionPlan.free,
+        PlanTier.singleSubject => SubscriptionPlan.singleSubject,
+        PlanTier.full => SubscriptionPlan.full,
+      };
+
+  PlanTier get tier => switch (this) {
+        SubscriptionPlan.free => PlanTier.free,
+        SubscriptionPlan.singleSubject => PlanTier.singleSubject,
+        SubscriptionPlan.full => PlanTier.full,
+      };
+}
+
+extension BillingPeriodX on BillingPeriod {
+  String get api => this == BillingPeriod.yearly ? 'YEARLY' : 'MONTHLY';
 }
 
 extension SubjectIdX on SubjectId {
@@ -44,193 +63,47 @@ extension SubjectIdX on SubjectId {
     }
     return null;
   }
-}
 
-class PlanPricing {
-  final double monthlyAzn;
-  final double yearlyAzn;
-
-  const PlanPricing({required this.monthlyAzn, required this.yearlyAzn});
-
-  double price(BillingPeriod period) =>
-      period == BillingPeriod.yearly ? yearlyAzn : monthlyAzn;
-
-  String formatted(BillingPeriod period) {
-    final value = price(period);
-    final text = value == value.roundToDouble()
-        ? value.toStringAsFixed(0)
-        : value.toStringAsFixed(2);
-    return '$text AZN';
-  }
-
-  static const single = PlanPricing(monthlyAzn: 5.99, yearlyAzn: 49.99);
-  static const full = PlanPricing(monthlyAzn: 12.99, yearlyAzn: 109.99);
-}
-
-class OneTimePricing {
-  static const subjectExam = 1.99;
-  static const fullExam = 3.99;
-  static const topicPack = 1.49;
-  static const allFullExams = 34.99;
-}
-
-/// Free-plan limits from PDF §2.2.
-abstract class FreeLimits {
-  static const openTopicsPerSubject = 2;
-  static const subjectExamsPerMonth = 2;
-  static const fullExamDemoPerAccount = 1;
-  static const explanationsPerTest = 5;
-  static const mistakesArchiveCap = 50;
-  static const mistakeReplayPerMonth = 1;
-}
-
-class SubscriptionState {
-  final SubscriptionPlan plan;
-  final BillingPeriod? billingPeriod;
-  final SubjectId? singleSubjectId;
-  final DateTime? expiresAt;
-  final int subjectExamsUsedThisMonth;
-  final String? usageMonthKey;
-  final int fullExamDemosUsed;
-  final List<String> purchasedTopicIds;
-  final List<String> purchasedExamIds;
-  final double? activeDiscountPercent;
-  final String? activePromoCode;
-  final int? trialDaysRemaining;
-
-  const SubscriptionState({
-    this.plan = SubscriptionPlan.free,
-    this.billingPeriod,
-    this.singleSubjectId,
-    this.expiresAt,
-    this.subjectExamsUsedThisMonth = 0,
-    this.usageMonthKey,
-    this.fullExamDemosUsed = 0,
-    this.purchasedTopicIds = const [],
-    this.purchasedExamIds = const [],
-    this.activeDiscountPercent,
-    this.activePromoCode,
-    this.trialDaysRemaining,
-  });
-
-  factory SubscriptionState.initial() => const SubscriptionState();
-
-  bool get isPaid =>
-      plan == SubscriptionPlan.singleSubject || plan == SubscriptionPlan.full;
-
-  bool get isFull => plan == SubscriptionPlan.full;
-
-  bool get isExpired {
-    if (expiresAt == null) return false;
-    return DateTime.now().isAfter(expiresAt!);
-  }
-
-  SubscriptionPlan get effectivePlan => isExpired ? SubscriptionPlan.free : plan;
-
-  SubscriptionState copyWith({
-    SubscriptionPlan? plan,
-    BillingPeriod? billingPeriod,
-    SubjectId? singleSubjectId,
-    DateTime? expiresAt,
-    int? subjectExamsUsedThisMonth,
-    String? usageMonthKey,
-    int? fullExamDemosUsed,
-    List<String>? purchasedTopicIds,
-    List<String>? purchasedExamIds,
-    double? activeDiscountPercent,
-    String? activePromoCode,
-    int? trialDaysRemaining,
-    bool clearSingleSubject = false,
-    bool clearExpiresAt = false,
-    bool clearBilling = false,
-    bool clearPromo = false,
-  }) {
-    return SubscriptionState(
-      plan: plan ?? this.plan,
-      billingPeriod: clearBilling ? null : (billingPeriod ?? this.billingPeriod),
-      singleSubjectId: clearSingleSubject
-          ? null
-          : (singleSubjectId ?? this.singleSubjectId),
-      expiresAt: clearExpiresAt ? null : (expiresAt ?? this.expiresAt),
-      subjectExamsUsedThisMonth:
-          subjectExamsUsedThisMonth ?? this.subjectExamsUsedThisMonth,
-      usageMonthKey: usageMonthKey ?? this.usageMonthKey,
-      fullExamDemosUsed: fullExamDemosUsed ?? this.fullExamDemosUsed,
-      purchasedTopicIds: purchasedTopicIds ?? this.purchasedTopicIds,
-      purchasedExamIds: purchasedExamIds ?? this.purchasedExamIds,
-      activeDiscountPercent: clearPromo
-          ? null
-          : (activeDiscountPercent ?? this.activeDiscountPercent),
-      activePromoCode:
-          clearPromo ? null : (activePromoCode ?? this.activePromoCode),
-      trialDaysRemaining:
-          clearPromo ? null : (trialDaysRemaining ?? this.trialDaysRemaining),
-    );
-  }
-
-  Map<String, dynamic> toJson() => {
-        'plan': plan.name,
-        'billingPeriod': billingPeriod?.name,
-        'singleSubjectId': singleSubjectId?.name,
-        'expiresAt': expiresAt?.toIso8601String(),
-        'subjectExamsUsedThisMonth': subjectExamsUsedThisMonth,
-        'usageMonthKey': usageMonthKey,
-        'fullExamDemosUsed': fullExamDemosUsed,
-        'purchasedTopicIds': purchasedTopicIds,
-        'purchasedExamIds': purchasedExamIds,
-        'activeDiscountPercent': activeDiscountPercent,
-        'activePromoCode': activePromoCode,
-        'trialDaysRemaining': trialDaysRemaining,
-      };
-
-  factory SubscriptionState.fromJson(Map<String, dynamic> json) {
-    return SubscriptionState(
-      plan: SubscriptionPlan.values.firstWhere(
-        (p) => p.name == json['plan'],
-        orElse: () => SubscriptionPlan.free,
-      ),
-      billingPeriod: () {
-        final raw = json['billingPeriod'] as String?;
-        if (raw == null) return null;
-        return BillingPeriod.values.firstWhere(
-          (p) => p.name == raw,
-          orElse: () => BillingPeriod.monthly,
-        );
-      }(),
-      singleSubjectId: SubjectIdX.tryParse(json['singleSubjectId'] as String?),
-      expiresAt: json['expiresAt'] != null
-          ? DateTime.tryParse(json['expiresAt'] as String)
-          : null,
-      subjectExamsUsedThisMonth:
-          json['subjectExamsUsedThisMonth'] as int? ?? 0,
-      usageMonthKey: json['usageMonthKey'] as String?,
-      fullExamDemosUsed: json['fullExamDemosUsed'] as int? ?? 0,
-      purchasedTopicIds: (json['purchasedTopicIds'] as List<dynamic>?)
-              ?.map((e) => e as String)
-              .toList() ??
-          const [],
-      purchasedExamIds: (json['purchasedExamIds'] as List<dynamic>?)
-              ?.map((e) => e as String)
-              .toList() ??
-          const [],
-      activeDiscountPercent:
-          (json['activeDiscountPercent'] as num?)?.toDouble(),
-      activePromoCode: json['activePromoCode'] as String?,
-      trialDaysRemaining: json['trialDaysRemaining'] as int?,
-    );
+  /// Maps backend subject `code` (e.g. `logic`, `INFORMATICS`, `english`).
+  static SubjectId? fromCode(String? code) {
+    final c = code?.toLowerCase() ?? '';
+    if (c.isEmpty) return null;
+    if (c.contains('logic') || c.contains('mentiq')) return SubjectId.logic;
+    if (c.contains('inform')) return SubjectId.informatics;
+    if (c.contains('eng') || c.contains('ingilis')) return SubjectId.english;
+    return null;
   }
 }
 
-class StorePlanCard {
-  final SubscriptionPlan plan;
-  final PlanPricing pricing;
-  final List<String> featureKeys;
-  final bool isBestValue;
+extension PaywallReasonApi on PaywallReason {
+  /// Maps backend `EntitlementDecision.reason` to the paywall copy.
+  static PaywallReason fromApi(String? reason) {
+    switch (reason) {
+      case 'TOPIC_LOCKED':
+      case 'QUIZ_VARIANT_LOCKED':
+      case 'SUBJECT_NOT_IN_PLAN':
+        return PaywallReason.lockedTopic;
+      case 'MONTHLY_LIMIT_REACHED':
+      case 'NO_CREDITS_LEFT':
+        return PaywallReason.subjectExamLimit;
+      case 'GENERAL_MOCK_NOT_IN_PLAN':
+      case 'DEMO_ALREADY_USED':
+        return PaywallReason.fullExamLimit;
+      case 'EXPLANATION_LIMIT_REACHED':
+        return PaywallReason.explanationLocked;
+      case 'FULL_PLAN_ONLY':
+      case 'PAID_PLAN_ONLY':
+      case 'NOT_A_SINGLE_SUBJECT_PLAN':
+        return PaywallReason.upgradeToFull;
+      default:
+        return PaywallReason.lockedTopic;
+    }
+  }
+}
 
-  const StorePlanCard({
-    required this.plan,
-    required this.pricing,
-    required this.featureKeys,
-    this.isBestValue = false,
-  });
+String formatAzn(double value, {String currency = 'AZN'}) {
+  final text = value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(2);
+  return '$text $currency';
 }

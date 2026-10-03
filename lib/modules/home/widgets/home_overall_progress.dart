@@ -130,9 +130,8 @@ class _TopicStatRow extends StatelessWidget {
                         fontWeight: FontWeight.w900,
                         letterSpacing: -0.4,
                         height: 1.1,
-                        color: isDark
-                            ? AppColors.darkText
-                            : AppColors.lightText,
+                        color:
+                            isDark ? AppColors.darkText : AppColors.lightText,
                       ),
                 ),
                 TextSpan(

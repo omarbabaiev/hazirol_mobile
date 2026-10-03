@@ -49,7 +49,9 @@ class SubjectProgressHeader extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'subjects_stars_label'.trParams({'count': '${subject.stars}'}),
+            'subjects_stars_label'.trParams({
+              'count': '${subject.stars}',
+            }),
             style: textTheme.labelMedium?.copyWith(
               color: mutedColor,
               fontWeight: FontWeight.w600,
@@ -63,8 +65,7 @@ class SubjectProgressHeader extends StatelessWidget {
                   height: 72,
                   child: CustomPaint(
                     painter: _SparklinePainter(
-                      points:
-                          points.isEmpty ? const [0.2, 0.35, 0.3] : points,
+                      points: points.isEmpty ? const [0.2, 0.35, 0.3] : points,
                       color: accent,
                       trackColor: trackColor,
                     ),

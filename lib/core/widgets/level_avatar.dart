@@ -11,15 +11,17 @@ class LevelAvatar extends StatelessWidget {
     required this.initial,
     required this.xp,
     this.size = 60,
-    this.imageUrl,
+    this.image,
     this.showProgressRing = true,
+    this.showLevelBadge = true,
   });
 
   final String initial;
   final int xp;
   final double size;
-  final String? imageUrl;
+  final ImageProvider? image;
   final bool showProgressRing;
+  final bool showLevelBadge;
 
   @override
   Widget build(BuildContext context) {
@@ -66,12 +68,19 @@ class LevelAvatar extends StatelessWidget {
               ),
               clipBehavior: Clip.antiAlias,
               alignment: Alignment.center,
-              child: imageUrl != null
-                  ? Image.network(
-                      imageUrl!,
+              child: image != null
+                  ? Image(
+                      image: image!,
                       width: avatarSize,
                       height: avatarSize,
                       fit: BoxFit.cover,
+                      loadingBuilder: (_, child, progress) => progress == null
+                          ? child
+                          : _InitialText(
+                              initial: initial,
+                              fontSize: size * 0.32,
+                              color: accent,
+                            ),
                       errorBuilder: (_, __, ___) => _InitialText(
                         initial: initial,
                         fontSize: size * 0.32,
@@ -85,10 +94,11 @@ class LevelAvatar extends StatelessWidget {
                     ),
             ),
           ),
-          Positioned(
-            right: -2,
-            bottom: -2,
-            child: Container(
+          if (showLevelBadge)
+            Positioned(
+              right: -2,
+              bottom: -2,
+              child: Container(
               constraints: BoxConstraints(
                 minWidth: badgeMin,
                 minHeight: badgeMin,

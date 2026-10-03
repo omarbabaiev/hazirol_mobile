@@ -128,4 +128,20 @@ abstract class AchievementCatalog {
     icon: AppIcons.cup,
     accent: AppColors.sageDark,
   );
+
+  static const all = [
+    firstTest,
+    streak7,
+    mocker,
+    xp1000,
+    tests50,
+    victory,
+  ];
+
+  static AchievementModel? byId(String id) {
+    for (final item in all) {
+      if (item.id == id) return item;
+    }
+    return null;
+  }
 }

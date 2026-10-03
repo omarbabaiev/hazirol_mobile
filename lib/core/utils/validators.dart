@@ -53,7 +53,7 @@ abstract class Validators {
     if (value == null || value.trim().isEmpty) {
       return 'field_required'.tr;
     }
-    if (value.trim().length < 4) {
+    if (!RegExp(r'^\d{6}$').hasMatch(value.trim())) {
       return 'otp_min_length'.tr;
     }
     return null;

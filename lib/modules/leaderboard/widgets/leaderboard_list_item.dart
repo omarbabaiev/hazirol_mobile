@@ -2,18 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
-import 'package:hazirol_mobile/core/widgets/level_avatar.dart';
+import 'package:hazirol_mobile/core/widgets/remote_avatar.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/data/models/leaderboard_models.dart';
 
 class LeaderboardListItem extends StatelessWidget {
   final LeaderboardEntry entry;
   final String initial;
+  final String? subtitle;
 
   const LeaderboardListItem({
     super.key,
     required this.entry,
     required this.initial,
+    this.subtitle,
   });
 
   @override
@@ -43,7 +45,7 @@ class LeaderboardListItem extends StatelessWidget {
           SizedBox(
             width: 28,
             child: Text(
-              '${entry.rank}',
+              entry.rank > 0 ? '${entry.rank}' : '—',
               style: textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w900,
                 color: accent,
@@ -53,7 +55,8 @@ class LeaderboardListItem extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          LevelAvatar(
+          RemoteAvatar(
+            fileId: entry.photoFileId,
             initial: initial,
             xp: xp,
             size: 48,
@@ -61,15 +64,33 @@ class LeaderboardListItem extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              isYou ? 'you'.tr : entry.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w800,
-                color: titleColor,
-                letterSpacing: -0.2,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  isYou ? 'you'.tr : entry.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: titleColor,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: mutedColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           const SizedBox(width: 8),

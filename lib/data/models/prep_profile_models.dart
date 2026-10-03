@@ -215,33 +215,70 @@ class PrepProfile {
         'setup_completed': setupCompleted,
       };
 
+  /// Body for `PUT /api/v1/me/prep-profile` (`PrepProfileInput`).
+  Map<String, dynamic> toApiJson() {
+    const allowedSubjects = {'informatics', 'logic'};
+    return {
+      'subjectIds':
+          subjectIds.where(allowedSubjects.contains).toList(growable: false),
+      if (level != null) 'level': level!.name,
+      'examDate': examDateIso,
+      'dailyMinutes': dailyMinutes,
+      'dailyQuestionGoal': dailyQuestionGoal,
+      'daysPerWeek': daysPerWeek,
+      if (targetScore != null) 'targetScore': targetScore,
+      'weakTopicIds': weakTopicIds,
+      'strongTopicIds': strongTopicIds,
+    };
+  }
+
   factory PrepProfile.fromJson(Map<String, dynamic>? json) {
     if (json == null) return const PrepProfile();
+    // Local snake_case + API camelCase.
+    final examTypeRaw = (json['exam_type'] ?? json['examType']) as String?;
+    final levelRaw = (json['level']) as String?;
     return PrepProfile(
-      examType: ExamType.values.asNameMap()[json['exam_type'] as String?],
-      subjectIds: (json['subject_ids'] as List?)
+      examType: ExamType.values.asNameMap()[examTypeRaw],
+      subjectIds: ((json['subject_ids'] ?? json['subjectIds']) as List?)
               ?.map((e) => e.toString())
               .toList() ??
           const [],
-      level: PrepLevel.values.asNameMap()[json['level'] as String?],
-      examDateIso: json['exam_date'] as String?,
-      dailyMinutes: json['daily_minutes'] as int? ?? 30,
-      dailyQuestionGoal: json['daily_question_goal'] as int? ?? 20,
-      daysPerWeek: json['days_per_week'] as int? ?? 5,
-      targetScore: json['target_score'] as int?,
-      estimatedScore: json['estimated_score'] as int?,
-      strongTopicIds: (json['strong_topic_ids'] as List?)
+      level: PrepLevel.values.asNameMap()[levelRaw],
+      examDateIso: (json['exam_date'] ?? json['examDate']) as String?,
+      dailyMinutes:
+          ((json['daily_minutes'] ?? json['dailyMinutes']) as num?)?.toInt() ??
+              30,
+      dailyQuestionGoal:
+          ((json['daily_question_goal'] ?? json['dailyQuestionGoal']) as num?)
+                  ?.toInt() ??
+              20,
+      daysPerWeek:
+          ((json['days_per_week'] ?? json['daysPerWeek']) as num?)?.toInt() ??
+              5,
+      targetScore:
+          ((json['target_score'] ?? json['targetScore']) as num?)?.toInt(),
+      estimatedScore:
+          ((json['estimated_score'] ?? json['estimatedScore']) as num?)
+              ?.toInt(),
+      strongTopicIds:
+          ((json['strong_topic_ids'] ?? json['strongTopicIds']) as List?)
+                  ?.map((e) => e.toString())
+                  .toList() ??
+              const [],
+      weakTopicIds: ((json['weak_topic_ids'] ?? json['weakTopicIds']) as List?)
               ?.map((e) => e.toString())
               .toList() ??
           const [],
-      weakTopicIds: (json['weak_topic_ids'] as List?)
-              ?.map((e) => e.toString())
-              .toList() ??
-          const [],
-      attendedCourse: json['attended_course'] as bool?,
-      lastPracticeScore: json['last_practice_score'] as int?,
-      diagnosticCompleted: json['diagnostic_completed'] as bool? ?? false,
-      setupCompleted: json['setup_completed'] as bool? ?? false,
+      attendedCourse:
+          (json['attended_course'] ?? json['attendedCourse']) as bool?,
+      lastPracticeScore:
+          ((json['last_practice_score'] ?? json['lastPracticeScore']) as num?)
+              ?.toInt(),
+      diagnosticCompleted: (json['diagnostic_completed'] ??
+              json['diagnosticCompleted']) as bool? ??
+          false,
+      setupCompleted:
+          (json['setup_completed'] ?? json['setupCompleted']) as bool? ?? false,
     );
   }
 }

@@ -42,10 +42,7 @@ class LoginRequest {
   final String login;
   final String password;
 
-  const LoginRequest({
-    required this.login,
-    required this.password,
-  });
+  const LoginRequest({required this.login, required this.password});
 
   Map<String, dynamic> toJson() => {
         'login': login,
@@ -53,7 +50,7 @@ class LoginRequest {
       };
 }
 
-class UserCreateRequest {
+class RegisterRequest {
   final String name;
   final String surname;
   final String username;
@@ -61,7 +58,7 @@ class UserCreateRequest {
   final String password;
   final String rePassword;
 
-  const UserCreateRequest({
+  const RegisterRequest({
     required this.name,
     required this.surname,
     required this.username,
@@ -80,127 +77,69 @@ class UserCreateRequest {
       };
 }
 
-class UserCreateResponse {
+class RegisteredUser {
   final String id;
   final String email;
   final String name;
   final bool verified;
+  final String? profilePhotoFileId;
 
-  const UserCreateResponse({
+  const RegisteredUser({
     required this.id,
     required this.email,
     required this.name,
     required this.verified,
+    this.profilePhotoFileId,
   });
 
-  factory UserCreateResponse.fromJson(Map<String, dynamic> json) {
-    return UserCreateResponse(
+  factory RegisteredUser.fromJson(Map<String, dynamic> json) {
+    return RegisteredUser(
       id: json['id']?.toString() ?? '',
       email: json['email'] as String? ?? '',
       name: json['name'] as String? ?? '',
       verified: json['verified'] as bool? ?? false,
+      profilePhotoFileId: json['profilePhotoFileId'] as String?,
     );
   }
 }
 
-class CheckOtpRequest {
+class UpdateUserRequest {
+  final String? name;
+  final String? surname;
+  final String? username;
+  final String? profilePhotoFileId;
+
+  const UpdateUserRequest({
+    this.name,
+    this.surname,
+    this.username,
+    this.profilePhotoFileId,
+  });
+
+  Map<String, dynamic> toJson() => {
+        if (name != null) 'name': name,
+        if (surname != null) 'surname': surname,
+        if (username != null) 'username': username,
+        if (profilePhotoFileId != null)
+          'profilePhotoFileId': profilePhotoFileId,
+      };
+}
+
+class OtpRequest {
   final String email;
   final String otp;
 
-  const CheckOtpRequest({
-    required this.email,
-    required this.otp,
-  });
+  const OtpRequest({required this.email, required this.otp});
 
-  Map<String, dynamic> toJson() => {
-        'email': email,
-        'otp': otp,
-      };
+  Map<String, dynamic> toJson() => {'email': email, 'otp': otp};
 }
 
-class ResendOtpRequest {
-  final String email;
-
-  const ResendOtpRequest({required this.email});
-
-  Map<String, dynamic> toJson() => {'email': email};
-}
-
-class ForgotPasswordRequest {
-  final String email;
-
-  const ForgotPasswordRequest({required this.email});
-
-  Map<String, dynamic> toJson() => {'email': email};
-}
-
-class RefreshTokenRequest {
-  final String refreshToken;
-
-  const RefreshTokenRequest({required this.refreshToken});
-
-  Map<String, dynamic> toJson() => {'refreshToken': refreshToken};
-}
-
-class SetPasswordRequest {
-  final String newPassword;
-  final String confirmPassword;
-
-  const SetPasswordRequest({
-    required this.newPassword,
-    required this.confirmPassword,
-  });
-
-  Map<String, dynamic> toJson() => {
-        'newPassword': newPassword,
-        'confirmPassword': confirmPassword,
-      };
-}
-
-class ChangePasswordRequest {
-  final String currentPassword;
-  final String newPassword;
-  final String confirmPassword;
-
-  const ChangePasswordRequest({
-    required this.currentPassword,
-    required this.newPassword,
-    required this.confirmPassword,
-  });
-
-  Map<String, dynamic> toJson() => {
-        'currentPassword': currentPassword,
-        'newPassword': newPassword,
-        'confirmPassword': confirmPassword,
-      };
-}
-
-class TokenResponse {
-  final String accessToken;
-  final String refreshToken;
-  final int expiresIn;
-  final String tokenType;
-
-  const TokenResponse({
-    required this.accessToken,
-    required this.refreshToken,
-    required this.expiresIn,
-    required this.tokenType,
-  });
-
-  factory TokenResponse.fromJson(Map<String, dynamic> json) {
-    return TokenResponse(
-      accessToken: json['accessToken'] as String? ?? '',
-      refreshToken: json['refreshToken'] as String? ?? '',
-      expiresIn: (json['expiresIn'] as num?)?.toInt() ?? 0,
-      tokenType: json['tokenType'] as String? ?? 'Bearer',
-    );
-  }
-}
-
+/// `AuthenticationResponse` (login / google) and `TokenResponse` (refresh).
 class AuthenticationResponse {
   final String accessToken;
   final String refreshToken;
+
+  /// Seconds until the access token expires.
   final int expiresIn;
   final String tokenType;
   final UserAccountStatus status;
@@ -221,8 +160,10 @@ class AuthenticationResponse {
       refreshToken: json['refreshToken'] as String? ?? '',
       expiresIn: (json['expiresIn'] as num?)?.toInt() ?? 0,
       tokenType: json['tokenType'] as String? ?? 'Bearer',
-      status: UserAccountStatus.fromApi(json['status'] as String?),
-      isVerified: json['isVerified'] as bool? ?? false,
+      status: json['status'] == null
+          ? UserAccountStatus.active
+          : UserAccountStatus.fromApi(json['status'] as String?),
+      isVerified: json['isVerified'] as bool? ?? true,
     );
   }
 }

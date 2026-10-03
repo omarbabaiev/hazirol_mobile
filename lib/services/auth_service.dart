@@ -1,5 +1,6 @@
 import 'package:hazirol_mobile/core/constants/storage_keys.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
+import 'package:hazirol_mobile/core/utils/jwt_claims.dart';
 import 'package:hazirol_mobile/data/models/auth_models.dart';
 import 'package:hazirol_mobile/data/models/auth_response.dart';
 import 'package:hazirol_mobile/data/models/user_model.dart';
@@ -14,80 +15,73 @@ class AuthService {
 
   bool get isGuest => _storage.read<bool>(StorageKeys.guestMode) ?? false;
 
+  /// Set synchronously when the session is dropped, before storage writes finish.
+  var _signedOut = false;
+
   bool get isLoggedIn =>
-      _storage.hasData(StorageKeys.authToken) || isGuest;
+      !_signedOut && (_storage.hasData(StorageKeys.authToken) || isGuest);
+
+  /// Signed in with a real account (catalog / exam / progress are available).
+  bool get hasAccount => !isGuest && (token?.isNotEmpty ?? false);
 
   String? get token => _storage.read<String>(StorageKeys.authToken);
 
   String? get refreshToken => _storage.read<String>(StorageKeys.refreshToken);
 
+  JwtClaims? get claims => JwtClaims.tryParse(token);
+
   UserModel? get currentUser {
-    final id = _storage.read<String>(StorageKeys.userId) ?? 'local';
-    var name = _storage.read<String>(StorageKeys.userName);
-    final email = _storage.read<String>(StorageKeys.userEmail);
-    if (name == null || email == null) return null;
-
-    if (_isPlaceholderName(name)) {
-      name = email.split('@').first;
-      _storage.write(StorageKeys.userName, name);
+    final claims = this.claims;
+    final id =
+        claims?.subject ?? _storage.read<String>(StorageKeys.userId) ?? 'local';
+    final email = claims?.email ?? _storage.read<String>(StorageKeys.userEmail);
+    var name = claims?.fullName ?? _storage.read<String>(StorageKeys.userName);
+    if (email == null && name == null) return null;
+    if (name == null || name.trim().isEmpty) {
+      name = claims?.username ?? email!.split('@').first;
     }
-
-    return UserModel(id: id, name: name, email: email);
+    return UserModel(id: id, name: name, email: email ?? '');
   }
 
-  static bool _isPlaceholderName(String name) {
-    final trimmed = name.trim();
-    if (trimmed == 'Google İstifadəçi') return true;
-    final n = trimmed.toLowerCase();
-    return n == 'google' ||
-        n.startsWith('google ') ||
-        n == 'user';
+  String? get username => claims?.username;
+
+  /// No backend endpoint returns the signed-in user's photo id, so the last
+  /// known value is kept locally per user.
+  String? get profilePhotoFileId {
+    final id = _accountId;
+    if (id == null) return null;
+    return _storage.read<String>(StorageKeys.profilePhotoFileId(id));
+  }
+
+  Future<void> saveProfilePhotoFileId(String fileId) async {
+    final id = _accountId;
+    if (id == null || fileId.isEmpty) return;
+    await _storage.write(StorageKeys.profilePhotoFileId(id), fileId);
+  }
+
+  String? get _accountId {
+    if (!hasAccount) return null;
+    final id = claims?.subject ?? _storage.read<String>(StorageKeys.userId);
+    return id == null || id.isEmpty ? null : id;
   }
 
   Future<AuthResponse> login({
     required String login,
     required String password,
   }) async {
-    final identifier = login.trim();
+    final normalized = _normalizeLogin(login);
     final api = await _repository.login(
-      LoginRequest(login: identifier, password: password),
+      LoginRequest(login: normalized, password: password),
     );
-
-    if (api.status != UserAccountStatus.active) {
-      throw const ApiException(message: 'Hesab aktiv deyil');
-    }
-
-    final isEmail = identifier.contains('@');
-    final displayName = _storage.read<String>(StorageKeys.userName) ??
-        (isEmail ? identifier.split('@').first : identifier);
-
-    final response = AuthResponse(
-      token: api.accessToken,
-      refreshToken: api.refreshToken,
-      isVerified: api.isVerified,
-      status: api.status,
-      user: UserModel(
-        id: _storage.read<String>(StorageKeys.userId) ?? 'user',
-        name: displayName,
-        email: isEmail
-            ? identifier
-            : (_storage.read<String>(StorageKeys.userEmail) ?? identifier),
-      ),
-    );
-
-    await _saveSession(response);
-    return response;
+    return _completeLogin(api, fallbackLogin: normalized);
   }
 
-  /// Kept for callers that still use the old name.
-  Future<AuthResponse> loginWithEmail({
-    required String email,
-    required String password,
-  }) {
-    return login(login: email, password: password);
+  Future<AuthResponse> loginWithGoogleIdToken(String idToken) async {
+    final api = await _repository.loginWithGoogleIdToken(idToken);
+    return _completeLogin(api, fallbackLogin: '');
   }
 
-  Future<UserCreateResponse> register({
+  Future<RegisteredUser> register({
     required String name,
     required String surname,
     required String username,
@@ -96,10 +90,10 @@ class AuthService {
     required String rePassword,
   }) async {
     final created = await _repository.register(
-      UserCreateRequest(
+      RegisterRequest(
         name: name,
         surname: surname,
-        username: username,
+        username: username.trim().toLowerCase(),
         email: email,
         password: password,
         rePassword: rePassword,
@@ -112,7 +106,6 @@ class AuthService {
       created.name.isNotEmpty ? created.name : '$name $surname'.trim(),
     );
     await _storage.write(StorageKeys.userEmail, created.email);
-
     return created;
   }
 
@@ -120,38 +113,23 @@ class AuthService {
     required String email,
     required String otp,
   }) {
-    return _repository.verifyOtp(
-      CheckOtpRequest(email: email, otp: otp),
-    );
+    return _repository.verifyOtp(OtpRequest(email: email, otp: otp));
   }
 
   Future<OtpStatus> checkOtp({
     required String email,
     required String otp,
   }) {
-    return _repository.checkOtp(
-      CheckOtpRequest(email: email, otp: otp),
-    );
+    return _repository.checkOtp(OtpRequest(email: email, otp: otp));
   }
 
   Future<void> resendOtp({required String email}) {
-    return _repository.resendOtp(ResendOtpRequest(email: email));
+    return _repository.resendOtp(email: email);
   }
 
+  /// Backend emails a password reset link.
   Future<void> forgotPassword({required String email}) {
-    return _repository.forgotPassword(ForgotPasswordRequest(email: email));
-  }
-
-  Future<void> setPassword({
-    required String newPassword,
-    required String confirmPassword,
-  }) {
-    return _repository.setPassword(
-      SetPasswordRequest(
-        newPassword: newPassword,
-        confirmPassword: confirmPassword,
-      ),
-    );
+    return _repository.forgotPassword(email: email);
   }
 
   Future<void> changePassword({
@@ -159,68 +137,79 @@ class AuthService {
     required String newPassword,
     required String confirmPassword,
   }) {
+    if (confirmPassword != newPassword) {
+      throw const ApiException(message: 'Şifrələr uyğun gəlmir');
+    }
     return _repository.changePassword(
-      ChangePasswordRequest(
-        currentPassword: currentPassword,
-        newPassword: newPassword,
-        confirmPassword: confirmPassword,
-      ),
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+      confirmPassword: confirmPassword,
     );
   }
 
-  Future<TokenResponse> refreshAccessToken() async {
+  Future<void> setPassword({
+    required String newPassword,
+    required String confirmPassword,
+  }) {
+    return _repository.setPassword(
+      newPassword: newPassword,
+      confirmPassword: confirmPassword,
+    );
+  }
+
+  Future<void> updateProfile({
+    String? name,
+    String? surname,
+    String? username,
+    String? profilePhotoFileId,
+  }) async {
+    await _repository.updateUser(
+      UpdateUserRequest(
+        name: name,
+        surname: surname,
+        username: username?.trim().toLowerCase(),
+        profilePhotoFileId: profilePhotoFileId,
+      ),
+    );
+    if (profilePhotoFileId != null) {
+      await saveProfilePhotoFileId(profilePhotoFileId);
+    }
+    final full = [name, surname]
+        .whereType<String>()
+        .where((e) => e.trim().isNotEmpty)
+        .join(' ');
+    if (full.isNotEmpty) {
+      await _storage.write(StorageKeys.userName, full);
+    }
+    try {
+      await refreshAccessToken();
+    } catch (_) {
+      // Claims refresh on next token rotation.
+    }
+  }
+
+  Future<AuthenticationResponse> refreshAccessToken() async {
     final currentRefresh = refreshToken;
     if (currentRefresh == null || currentRefresh.isEmpty) {
-      throw const ApiException(message: 'Refresh token tapılmadı');
+      throw const ApiException(message: 'Refresh token tapılmadı', status: 401);
     }
 
-    final tokens = await _repository.refreshToken(
-      RefreshTokenRequest(refreshToken: currentRefresh),
-    );
-
+    final tokens = await _repository.refreshToken(currentRefresh);
+    if (tokens.accessToken.isEmpty) {
+      throw const ApiException(message: 'Token yenilənmədi', status: 401);
+    }
+    _signedOut = false;
     await _storage.write(StorageKeys.authToken, tokens.accessToken);
-    await _storage.write(StorageKeys.refreshToken, tokens.refreshToken);
+    if (tokens.refreshToken.isNotEmpty) {
+      await _storage.write(StorageKeys.refreshToken, tokens.refreshToken);
+    }
+    await _persistClaims();
     return tokens;
   }
 
-  Future<AuthenticationResponse> authCallback({required String code}) {
-    return _repository.callback(code: code);
-  }
-
-  /// Local guest session — no API calls.
-  Future<void> continueAsGuest() async {
-    await _storage.remove(StorageKeys.authToken);
-    await _storage.remove(StorageKeys.refreshToken);
-    await _storage.write(StorageKeys.guestMode, true);
-    await _storage.write(StorageKeys.userId, 'guest');
-    await _storage.write(StorageKeys.userName, 'Qonaq');
-    await _storage.write(StorageKeys.userEmail, 'guest@local');
-  }
-
-  /// Social providers are not exposed by the current backend swagger.
-  Future<AuthResponse> loginWithGoogle() async {
-    throw const ApiException(
-      message: 'Google ilə giriş hələ aktiv deyil',
-    );
-  }
-
-  Future<AuthResponse> loginWithApple() async {
-    throw const ApiException(
-      message: 'Apple ilə giriş hələ aktiv deyil',
-    );
-  }
-
-  Future<void> logout() async {
-    final refresh = refreshToken;
-    final wasGuest = isGuest;
-    try {
-      if (!wasGuest && refresh != null && refresh.isNotEmpty) {
-        await _repository.logout(refreshToken: refresh);
-      }
-    } catch (_) {
-      // Local session still cleared even if remote logout fails.
-    }
-
+  /// Clears local auth without calling the logout API (used after refresh fail).
+  Future<void> clearLocalSession() async {
+    _signedOut = true;
     await _storage.remove(StorageKeys.authToken);
     await _storage.remove(StorageKeys.refreshToken);
     await _storage.remove(StorageKeys.guestMode);
@@ -229,12 +218,84 @@ class AuthService {
     await _storage.remove(StorageKeys.userEmail);
   }
 
-  Future<void> _saveSession(AuthResponse response) async {
+  Future<void> continueAsGuest() async {
+    await _storage.remove(StorageKeys.authToken);
+    await _storage.remove(StorageKeys.refreshToken);
+    await _storage.write(StorageKeys.guestMode, true);
+    await _storage.write(StorageKeys.userId, 'guest');
+    await _storage.write(StorageKeys.userName, 'Qonaq');
+    await _storage.write(StorageKeys.userEmail, 'guest@local');
+    _signedOut = false;
+  }
+
+  Future<AuthResponse> loginWithGoogle() async {
+    throw const ApiException(message: 'Google ilə giriş hələ aktiv deyil');
+  }
+
+  Future<AuthResponse> loginWithApple() async {
+    throw const ApiException(message: 'Apple ilə giriş hələ aktiv deyil');
+  }
+
+  Future<void> logout() async {
+    final refresh = refreshToken;
+    try {
+      if (!isGuest && token != null && refresh != null && refresh.isNotEmpty) {
+        await _repository.logout(refreshToken: refresh);
+      }
+    } catch (_) {
+      // Local session still cleared.
+    }
+
+    await clearLocalSession();
+  }
+
+  Future<AuthResponse> _completeLogin(
+    AuthenticationResponse api, {
+    required String fallbackLogin,
+  }) async {
+    if (api.status != UserAccountStatus.active) {
+      throw const ApiException(message: 'Hesab aktiv deyil');
+    }
+    if (api.accessToken.isEmpty) {
+      throw const ApiException(message: 'Token alınmadı');
+    }
+
     await _storage.remove(StorageKeys.guestMode);
-    await _storage.write(StorageKeys.authToken, response.token);
-    await _storage.write(StorageKeys.refreshToken, response.refreshToken);
-    await _storage.write(StorageKeys.userId, response.user.id);
-    await _storage.write(StorageKeys.userName, response.user.name);
-    await _storage.write(StorageKeys.userEmail, response.user.email);
+    await _storage.write(StorageKeys.authToken, api.accessToken);
+    await _storage.write(StorageKeys.refreshToken, api.refreshToken);
+    _signedOut = false;
+    await _persistClaims(fallbackLogin: fallbackLogin);
+
+    return AuthResponse(
+      token: api.accessToken,
+      refreshToken: api.refreshToken,
+      expiresIn: api.expiresIn,
+      isVerified: api.isVerified,
+      status: api.status,
+      user: currentUser ??
+          UserModel(id: 'user', name: fallbackLogin, email: fallbackLogin),
+    );
+  }
+
+  /// Usernames are case-insensitive. Emails keep their typed case.
+  String _normalizeLogin(String login) {
+    final trimmed = login.trim();
+    if (trimmed.contains('@')) return trimmed;
+    return trimmed.toLowerCase();
+  }
+
+  Future<void> _persistClaims({String fallbackLogin = ''}) async {
+    final claims = this.claims;
+    final isEmail = fallbackLogin.contains('@');
+    final id = claims?.subject;
+    final email = claims?.email ?? (isEmail ? fallbackLogin : null);
+    final name = claims?.fullName ??
+        claims?.username ??
+        (fallbackLogin.isEmpty
+            ? null
+            : (isEmail ? fallbackLogin.split('@').first : fallbackLogin));
+    if (id != null) await _storage.write(StorageKeys.userId, id);
+    if (email != null) await _storage.write(StorageKeys.userEmail, email);
+    if (name != null) await _storage.write(StorageKeys.userName, name);
   }
 }

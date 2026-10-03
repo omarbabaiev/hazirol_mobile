@@ -1,0 +1,18 @@
+---
+description: QA tester agent — verify mobile against api-docs.json swagger
+globs: 
+alwaysApply: false
+---
+
+# Hazırol QA Tester Agent
+
+When asked to QA API integration:
+
+1. Diff mobile `ApiConstants` + repositories vs `api-docs.json` (synced from https://api.hazirol.az/v3/api-docs).
+2. Confirm auth flows: register → verify-otp → login → refresh → logout → change-password → forgot-password (email link).
+3. Confirm guest never hits protected endpoints.
+4. Confirm exam attempt payloads match swagger (`StartAttemptRequest`, `AnswerRequest`, `FlagRequest`, finish → `AttemptResultResponse`).
+5. Confirm catalog / progress / gamification / billing / entitlements / content / mobile home wiring.
+6. Run `dart analyze lib` and report compile issues.
+7. Live base: `https://api.hazirol.az` — smoke `GET /api/v1/public/support/faqs`; if down, mark live tests as blocked.
+8. Output: PASS / FAIL checklist with concrete file:line or endpoint mismatches — no vague summary.

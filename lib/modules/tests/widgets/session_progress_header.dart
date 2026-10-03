@@ -19,6 +19,9 @@ class SessionAppBar extends StatelessWidget implements PreferredSizeWidget {
   final ValueChanged<int>? onQuestionTap;
   final VoidCallback? onOpenNavigator;
 
+  /// Bookmark toggle for the current question.
+  final Widget? saveAction;
+
   static const _bottomHeight = 84.0;
 
   const SessionAppBar({
@@ -34,6 +37,7 @@ class SessionAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.onFlag,
     this.onQuestionTap,
     this.onOpenNavigator,
+    this.saveAction,
   });
 
   @override
@@ -46,7 +50,8 @@ class SessionAppBar extends StatelessWidget implements PreferredSizeWidget {
     final answeredCount = answeredIndices.length;
 
     return AppBar(
-      backgroundColor: isDark ? AppColors.darkBackground : AppColors.lightBackground,
+      backgroundColor:
+          isDark ? AppColors.darkBackground : AppColors.lightBackground,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
@@ -84,16 +89,15 @@ class SessionAppBar extends StatelessWidget implements PreferredSizeWidget {
               ),
             ),
           ),
+        if (saveAction != null) saveAction!,
         IconButton(
           tooltip: isCurrentFlagged
               ? 'test_unflag_question'.tr
               : 'test_flag_question'.tr,
           onPressed: onFlag,
           icon: Icon(
-            isCurrentFlagged
-                ? AppIcons.bookmark
-                : AppIcons.bookmarkOutline,
-            color: isCurrentFlagged ? AppColors.primary : null,
+            isCurrentFlagged ? AppIcons.flagFilled : AppIcons.flag,
+            color: isCurrentFlagged ? AppColors.secondary : null,
           ),
         ),
         PopupMenuButton<String>(
@@ -189,7 +193,8 @@ class _AnimatedProgressBarState extends State<_AnimatedProgressBar> {
           child: LinearProgressIndicator(
             value: value.clamp(0.0, 1.0),
             minHeight: 8,
-            backgroundColor: isDark ? AppColors.darkInput : AppColors.lightInput,
+            backgroundColor:
+                isDark ? AppColors.darkInput : AppColors.lightInput,
             valueColor: const AlwaysStoppedAnimation(AppColors.primary),
           ),
         );

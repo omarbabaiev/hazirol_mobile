@@ -7,6 +7,7 @@ abstract class AppRoutes {
   static const verifyOtp = '/verify-otp';
   static const home = '/home';
   static const profile = '/profile';
+  static const profileEdit = '/profile-edit';
   static const subjects = '/subjects';
   static const subjectContent = '/subjects/content';
   static const topicContent = '/subjects/topic';
@@ -22,4 +23,12 @@ abstract class AppRoutes {
   static const promo = '/promo';
   static const store = '/store';
   static const subscription = '/subscription';
+  static const vip = '/vip';
+  static const notifications = '/notifications';
+  static const helpCenter = '/help-center';
+  static const legal = '/legal';
+  static const xpHistory = '/xp-history';
+  static const payments = '/payments';
+  static const referral = '/referral';
+  static const rankMap = '/rank-map';
 }

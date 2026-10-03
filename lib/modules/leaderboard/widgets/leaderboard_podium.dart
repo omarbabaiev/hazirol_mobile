@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
-import 'package:hazirol_mobile/core/widgets/level_avatar.dart';
+import 'package:hazirol_mobile/core/widgets/remote_avatar.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/data/models/leaderboard_models.dart';
 
@@ -95,7 +96,8 @@ class _PodiumCard extends StatelessWidget {
             ),
           ),
           SizedBox(height: featured ? 10 : 8),
-          LevelAvatar(
+          RemoteAvatar(
+            fileId: entry.photoFileId,
             initial: initial,
             xp: xp,
             size: featured ? 58 : 50,
@@ -103,7 +105,7 @@ class _PodiumCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            entry.name,
+            entry.isCurrentUser ? 'you'.tr : entry.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,

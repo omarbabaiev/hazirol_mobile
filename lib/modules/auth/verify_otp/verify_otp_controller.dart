@@ -1,15 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:hazirol_mobile/app/routes/app_routes.dart';
+import 'package:hazirol_mobile/app/routes/auth_navigation.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
+import 'package:hazirol_mobile/core/utils/otp_digits_controller.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
+import 'package:hazirol_mobile/core/utils/validators.dart';
 import 'package:hazirol_mobile/data/models/auth_models.dart';
 import 'package:hazirol_mobile/services/auth_service.dart';
 
 class VerifyOtpController extends GetxController {
   final AuthService _auth = Get.find<AuthService>();
-  final formKey = GlobalKey<FormState>();
-  final otpController = TextEditingController();
+
+  late final OtpDigitsController otp = OtpDigitsController(
+    onCompleted: verify,
+  );
 
   final isLoading = false.obs;
   final isResending = false.obs;
@@ -26,46 +30,65 @@ class VerifyOtpController extends GetxController {
     }
   }
 
+  @override
+  void onReady() {
+    super.onReady();
+    otp.requestInitialFocus();
+  }
+
   Future<void> verify() async {
-    if (!formKey.currentState!.validate()) return;
+    if (isLoading.value) return;
+
+    final code = otp.code.value;
+    if (Validators.otp(code) != null) {
+      SnackbarHelper.showError('otp_min_length'.tr);
+      return;
+    }
     if (email.isEmpty) {
       SnackbarHelper.showError('error_generic'.tr);
       return;
     }
 
     isLoading.value = true;
+    otp.setEnabled(false);
     try {
-      final status = await _auth.verifyOtp(
-        email: email,
-        otp: otpController.text.trim(),
-      );
+      final status = await _auth.checkOtp(email: email, otp: code);
 
       switch (status) {
         case OtpStatus.verified:
           SnackbarHelper.showSuccess('otp_verified'.tr);
-          Get.offAllNamed(AppRoutes.login);
+          AuthNavigation.toLogin(clearStack: true, email: email);
         case OtpStatus.invalid:
+          otp.markError();
           SnackbarHelper.showError('otp_invalid'.tr);
+          otp.clear(keepError: true);
         case OtpStatus.rejected:
+          otp.markError();
           SnackbarHelper.showError('otp_rejected'.tr);
+          otp.clear(keepError: true);
         case OtpStatus.unknown:
+          otp.markError();
           SnackbarHelper.showError('error_generic'.tr);
       }
     } on ApiException catch (e) {
+      otp.markError();
       SnackbarHelper.showError(e.message);
     } catch (_) {
+      otp.markError();
       SnackbarHelper.showError('error_generic'.tr);
     } finally {
       isLoading.value = false;
+      otp.setEnabled(true);
     }
   }
 
   Future<void> resend() async {
-    if (email.isEmpty) return;
+    if (email.isEmpty || isResending.value) return;
 
     isResending.value = true;
     try {
       await _auth.resendOtp(email: email);
+      otp.clear();
       SnackbarHelper.showSuccess('otp_resent'.tr);
     } on ApiException catch (e) {
       SnackbarHelper.showError(e.message);
@@ -76,11 +99,17 @@ class VerifyOtpController extends GetxController {
     }
   }
 
-  void goBack() => Get.back();
+  void goBack() {
+    if (Navigator.of(Get.context!).canPop()) {
+      Get.back();
+      return;
+    }
+    AuthNavigation.toLogin(clearStack: true);
+  }
 
   @override
   void onClose() {
-    otpController.dispose();
+    otp.dispose();
     super.onClose();
   }
 }

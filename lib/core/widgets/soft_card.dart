@@ -23,8 +23,8 @@ class SoftCard extends StatelessWidget {
     return Container(
       padding: padding ?? const EdgeInsets.all(AppSpacing.lg),
       decoration: BoxDecoration(
-        color: color ??
-            (isDark ? AppColors.darkSurface : AppColors.lightSurface),
+        color:
+            color ?? (isDark ? AppColors.darkSurface : AppColors.lightSurface),
         borderRadius: BorderRadius.circular(radius ?? AppSpacing.radiusLg),
         border: Border.all(color: AppColors.border(isDark)),
         boxShadow: isDark

@@ -1,23 +1,43 @@
-import 'package:get/get.dart';
 import 'package:flutter/material.dart';
+import 'package:get/get.dart';
+import 'package:hazirol_mobile/app/routes/app_routes.dart';
+import 'package:hazirol_mobile/app/routes/auth_navigation.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
+import 'package:hazirol_mobile/data/models/content_models.dart';
+import 'package:hazirol_mobile/data/models/subscription_models.dart';
+import 'package:hazirol_mobile/data/models/test_session_models.dart';
 import 'package:hazirol_mobile/modules/saved/saved_models.dart';
+import 'package:hazirol_mobile/modules/store/paywall_sheet.dart';
+import 'package:hazirol_mobile/services/auth_service.dart';
+import 'package:hazirol_mobile/services/catalog_service.dart';
+import 'package:hazirol_mobile/services/saved_service.dart';
 
 class SavedController extends GetxController {
+  final AuthService _auth = Get.find<AuthService>();
+  final SavedService _saved = Get.find<SavedService>();
+
   final selectedCategoryIndex = 0.obs;
   final searchQuery = ''.obs;
   final isSearchOpen = false.obs;
-  final items = <SavedItem>[].obs;
+  final isLoading = false.obs;
+  final items = <String, List<ContentSavedItem>>{}.obs;
 
   static const pageSwitchDuration = Duration(milliseconds: 300);
 
   late final PageController pageController;
 
+  bool get _canUseRemote => _auth.hasAccount;
+
+  bool get requiresLogin => !_canUseRemote;
+
+  void openLogin() => AuthNavigation.toLogin();
+
   @override
   void onInit() {
     super.onInit();
     pageController = PageController(initialPage: selectedCategoryIndex.value);
-    items.assignAll(SavedMockData.items);
+    loadSaved();
   }
 
   @override
@@ -26,20 +46,61 @@ class SavedController extends GetxController {
     super.onClose();
   }
 
+  Future<void> loadSaved() async {
+    if (!_canUseRemote) {
+      items.clear();
+      return;
+    }
+
+    isLoading.value = true;
+    try {
+      if (Get.isRegistered<CatalogService>()) {
+        await Get.find<CatalogService>()
+            .loadSubjects()
+            .catchError((_) => const <Never>[]);
+      }
+      await Future.wait(SavedCategory.values.map(_loadCategory));
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  Future<void> _loadCategory(SavedCategory category) async {
+    try {
+      items[category.apiType] = await _saved.load(category.apiType);
+    } on ApiException catch (e) {
+      items[category.apiType] = const [];
+      SnackbarHelper.showError(e.message);
+    } catch (_) {
+      items[category.apiType] = const [];
+    }
+  }
+
   SavedCategory get selectedCategory =>
       SavedCategory.values[selectedCategoryIndex.value];
 
   List<String> get tabLabels =>
       SavedCategory.values.map((c) => c.labelKey.tr).toList();
 
-  List<SavedItem> itemsFor(SavedCategory category) {
+  List<ContentSavedItem> itemsFor(SavedCategory category) {
     final query = searchQuery.value.trim().toLowerCase();
-    return items.where((item) {
-      if (item.category != category) return false;
-      if (query.isEmpty) return true;
+    final list = items[category.apiType] ?? const [];
+    if (query.isEmpty) return list;
+    return list.where((item) {
       return item.title.toLowerCase().contains(query) ||
-          item.subtitle.toLowerCase().contains(query);
+          subtitleFor(item).toLowerCase().contains(query);
     }).toList();
+  }
+
+  String subtitleFor(ContentSavedItem item) {
+    final catalog =
+        Get.isRegistered<CatalogService>() ? Get.find<CatalogService>() : null;
+    final parts = <String>[
+      if (catalog?.subjectById(item.subjectId)?.name case final s?) s,
+      if (catalog?.topicById(item.topicId)?.name case final t?) t,
+      if (item.savedAt != null) _formatDate(item.savedAt!),
+    ];
+    return parts.join(' · ');
   }
 
   void onPageChanged(int index) {
@@ -78,15 +139,61 @@ class SavedController extends GetxController {
     searchQuery.value = value;
   }
 
-  void onItemTap(SavedItem item) {
-    SnackbarHelper.showInfo('coming_soon'.tr, 'feature_coming_soon'.tr);
+  /// Starts saved quizzes / mocks. Questions are shown by the view.
+  Future<void> startQuiz(ContentSavedItem item) async {
+    final paywall = item.paywall;
+    if (paywall != null && !paywall.allowed) {
+      await showPaywallSheet(
+        reason: PaywallReasonApi.fromApi(paywall.reason),
+        topicId: item.topicId,
+        decision: paywall,
+      );
+      return;
+    }
+
+    final isMock = item.type == SavedTypes.mock;
+    await Get.toNamed(
+      AppRoutes.testSession,
+      arguments: TestSessionArgs(
+        topicId: item.topicId ?? item.targetId,
+        topicTitle: item.title,
+        mode: isMock ? SessionMode.mockExam : SessionMode.practice,
+        quizId: item.targetId,
+        subjectId: item.subjectId,
+      ),
+    );
+    // Bookmarks may change during the session.
+    await loadSaved();
   }
 
-  void unsave(SavedItem item) {
-    items.removeWhere((e) => e.id == item.id);
-    SnackbarHelper.showSuccess(
-      'saved_removed'.tr,
-      title: 'saved_title'.tr,
-    );
+  Future<void> unsave(ContentSavedItem item) async {
+    if (!_canUseRemote) {
+      SnackbarHelper.showError('error_generic'.tr);
+      return;
+    }
+
+    try {
+      await _saved.unsave(item.type, item.targetId);
+      final list = items[item.type];
+      if (list != null) {
+        items[item.type] =
+            list.where((e) => e.targetId != item.targetId).toList();
+      }
+      SnackbarHelper.showSuccess(
+        'saved_removed'.tr,
+        title: 'saved_title'.tr,
+      );
+    } on ApiException catch (e) {
+      SnackbarHelper.showError(e.message);
+    } catch (_) {
+      SnackbarHelper.showError('error_generic'.tr);
+    }
+  }
+
+  String _formatDate(DateTime date) {
+    final local = date.toLocal();
+    final d = local.day.toString().padLeft(2, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    return '$d.$m.${local.year}';
   }
 }

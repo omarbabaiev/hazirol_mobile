@@ -9,13 +9,15 @@ abstract class StorageKeys {
   static const userEmail = 'user_email';
   static const userPhone = 'user_phone';
   static const notificationsEnabled = 'notifications_enabled';
-  static const showInLeaderboard = 'show_in_leaderboard';
+  static const notificationsLastSeenAt = 'notifications_last_seen_at';
   static const userProgress = 'user_progress';
-  static const testSessionDrafts = 'test_session_drafts';
   static const examDate = 'exam_date';
   static const dailyQuestionGoal = 'daily_question_goal';
   static const prepGoalsSetupCompleted = 'prep_goals_setup_completed';
   static const prepProfile = 'prep_profile';
-  static const mistakesBank = 'mistakes_bank';
-  static const subscription = 'subscription';
+  static const deviceId = 'device_id';
+
+  /// Uploaded profile photo id, per user (no backend read endpoint).
+  static String profilePhotoFileId(String userId) =>
+      'profile_photo_file_id_$userId';
 }

@@ -43,10 +43,11 @@ class _AchievementDetailViewState extends State<AchievementDetailView>
       final list = Get.find<UserProgressService>().achievements;
       achievement = list.firstWhere(
         (a) => a.id == id,
-        orElse: () => AchievementCatalog.firstTest,
+        orElse: () => AchievementCatalog.byId(id) ?? list.first,
       );
     } else {
-      achievement = AchievementCatalog.firstTest;
+      final list = Get.find<UserProgressService>().achievements;
+      achievement = list.isNotEmpty ? list.first : AchievementCatalog.firstTest;
     }
 
     _spin = AnimationController.unbounded(vsync: this)
@@ -81,7 +82,9 @@ class _AchievementDetailViewState extends State<AchievementDetailView>
     _spin.value = begin;
     setState(() => _rotateY = begin);
 
-    _spin.animateWith(_IntroSpinSimulation(begin: begin, end: end)).whenComplete(() {
+    _spin
+        .animateWith(_IntroSpinSimulation(begin: begin, end: end))
+        .whenComplete(() {
       if (!mounted || _dragging) return;
       _spin.value = end;
       setState(() => _rotateY = end);
@@ -92,9 +95,11 @@ class _AchievementDetailViewState extends State<AchievementDetailView>
     final begin = _rotateY;
     _spin.stop();
     _spin.value = begin;
-    _spin.animateWith(
+    _spin
+        .animateWith(
       _SnapSpringSimulation(begin: begin, end: target),
-    ).whenComplete(() {
+    )
+        .whenComplete(() {
       if (!mounted || _dragging) return;
       // Ön/arxa: cüt * π = ön, tək * π = arxa
       final rest = _nearestRest(_spin.value);

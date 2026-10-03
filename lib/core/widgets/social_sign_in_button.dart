@@ -4,7 +4,7 @@ import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/core/widgets/app_loading_indicator.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 
-/// Compact square social auth icon button.
+/// Compact circular social auth icon button.
 class SocialSignInIconButton extends StatelessWidget {
   const SocialSignInIconButton({
     super.key,
@@ -44,7 +44,7 @@ class SocialSignInIconButton extends StatelessWidget {
           height: size,
           decoration: BoxDecoration(
             color: background,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
             border: border,
             boxShadow: Theme.of(context).brightness == Brightness.dark
                 ? null

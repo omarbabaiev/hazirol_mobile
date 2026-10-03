@@ -6,8 +6,7 @@ import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/widgets/social_sign_in_button.dart';
 
 /// Whether Sign in with Apple should be offered (App Store / Apple platforms).
-bool get supportsAppleSignIn =>
-    !kIsWeb && (Platform.isIOS || Platform.isMacOS);
+bool get supportsAppleSignIn => !kIsWeb && (Platform.isIOS || Platform.isMacOS);
 
 /// Sign in with Apple — icon-only, Apple platforms only.
 class AppleSignInButton extends StatelessWidget {
@@ -40,9 +39,8 @@ class AppleSignInButton extends StatelessWidget {
       foreground: foreground,
       isLoading: isLoading,
       onPressed: onPressed,
-      border: isDark
-          ? Border.all(color: const Color(0xFF747775), width: 1)
-          : null,
+      border:
+          isDark ? Border.all(color: const Color(0xFF747775), width: 1) : null,
       icon: Image.asset(
         logo,
         width: 24,

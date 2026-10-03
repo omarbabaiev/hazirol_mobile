@@ -4,6 +4,7 @@ import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
 import 'package:hazirol_mobile/services/auth_service.dart';
+import 'package:hazirol_mobile/services/me_sync_service.dart';
 
 class LoginController extends GetxController {
   final AuthService _auth = Get.find<AuthService>();
@@ -17,29 +18,32 @@ class LoginController extends GetxController {
   void togglePasswordVisibility() =>
       isPasswordVisible.value = !isPasswordVisible.value;
 
+  @override
+  void onInit() {
+    super.onInit();
+    final args = Get.arguments;
+    if (args is Map && args['email'] is String) {
+      loginController.text = args['email'] as String;
+    }
+  }
+
   Future<void> login() async {
     if (!formKey.currentState!.validate()) return;
 
     isLoading.value = true;
     try {
-      final login = loginController.text.trim();
-      final response = await _auth.login(
+      var login = loginController.text.trim();
+      if (!login.contains('@')) {
+        login = login.toLowerCase();
+      }
+      await _auth.login(
         login: login,
         password: passwordController.text,
       );
 
-      if (!response.isVerified) {
-        if (!login.contains('@')) {
-          SnackbarHelper.showError('verify_with_email'.tr);
-          return;
-        }
-        Get.offNamed(
-          AppRoutes.verifyOtp,
-          arguments: {'email': login},
-        );
-        return;
-      }
-
+      try {
+        await Get.find<MeSyncService>().syncAll();
+      } catch (_) {}
       Get.offAllNamed(AppRoutes.home);
     } on ApiException catch (e) {
       SnackbarHelper.showError(e.message);
@@ -54,6 +58,9 @@ class LoginController extends GetxController {
     isLoading.value = true;
     try {
       await _auth.loginWithGoogle();
+      try {
+        await Get.find<MeSyncService>().syncAll();
+      } catch (_) {}
       Get.offAllNamed(AppRoutes.home);
     } on ApiException catch (e) {
       SnackbarHelper.showError(e.message);
@@ -68,6 +75,9 @@ class LoginController extends GetxController {
     isLoading.value = true;
     try {
       await _auth.loginWithApple();
+      try {
+        await Get.find<MeSyncService>().syncAll();
+      } catch (_) {}
       Get.offAllNamed(AppRoutes.home);
     } on ApiException catch (e) {
       SnackbarHelper.showError(e.message);
@@ -82,6 +92,7 @@ class LoginController extends GetxController {
     isLoading.value = true;
     try {
       await _auth.continueAsGuest();
+      await Get.find<MeSyncService>().clearAll();
       Get.offAllNamed(AppRoutes.home);
     } catch (_) {
       SnackbarHelper.showError('error_generic'.tr);

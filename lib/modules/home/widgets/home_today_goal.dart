@@ -45,9 +45,7 @@ class HomeTodayGoal extends GetView<HomeController> {
                       : AppColors.primary.withValues(alpha: 0.12),
                 ),
                 child: Icon(
-                  goal.completed
-                      ? AppIcons.check
-                      : AppIcons.flag,
+                  goal.completed ? AppIcons.check : AppIcons.flag,
                   size: 18,
                   color: goal.completed ? Colors.white : AppColors.primary,
                 ),
@@ -78,8 +76,9 @@ class HomeTodayGoal extends GetView<HomeController> {
                         child: LinearProgressIndicator(
                           value: goal.progress,
                           minHeight: 4,
-                          backgroundColor:
-                              isDark ? AppColors.darkInput : AppColors.lightInput,
+                          backgroundColor: isDark
+                              ? AppColors.darkInput
+                              : AppColors.lightInput,
                           valueColor: const AlwaysStoppedAnimation<Color>(
                             AppColors.primary,
                           ),

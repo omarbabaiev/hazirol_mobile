@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
+import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/modules/subjects/subjects_models.dart';
 import 'package:hazirol_mobile/modules/subjects/widgets/subjects_stars_row.dart';
@@ -62,10 +62,7 @@ class TopicListTile extends StatelessWidget {
                     ),
                     const Spacer(),
                     if (!locked)
-                      _PlayButton(
-                        accent: effectiveAccent,
-                        onTap: onTap,
-                      )
+                      _PlayButton(accent: effectiveAccent, onTap: onTap)
                     else
                       const SizedBox(width: 40, height: 40),
                   ],
@@ -88,10 +85,9 @@ class TopicListTile extends StatelessWidget {
                     Expanded(
                       child: _ActionChip(
                         background: chipBg,
-                        label: 'subjects_quiz_count'.trParams({
-                          'done': '${topic.completedQuizCount}',
-                          'total': '${topic.quizCount}',
-                        }),
+                        icon: AppIcons.quiz,
+                        label:
+                            '${topic.completedQuizCount}/${topic.quizCount}',
                         foreground: mutedColor,
                       ),
                     ),
@@ -159,11 +155,13 @@ class _PlayButton extends StatelessWidget {
 class _ActionChip extends StatelessWidget {
   const _ActionChip({
     required this.background,
+    required this.icon,
     required this.label,
     required this.foreground,
   });
 
   final Color background;
+  final IconData icon;
   final String label;
   final Color foreground;
 
@@ -175,16 +173,23 @@ class _ActionChip extends StatelessWidget {
         color: background,
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Center(
-        child: Text(
-          label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: foreground,
-                fontWeight: FontWeight.w700,
-              ),
-        ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 14, color: foreground),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: foreground,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+          ),
+        ],
       ),
     );
   }

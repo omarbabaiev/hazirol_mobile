@@ -1,16 +1,51 @@
+import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
+import 'package:hazirol_mobile/data/models/billing_models.dart';
+import 'package:hazirol_mobile/data/models/catalog_models.dart';
+import 'package:hazirol_mobile/data/models/entitlement_models.dart';
 import 'package:hazirol_mobile/data/models/subscription_models.dart';
+import 'package:hazirol_mobile/services/auth_service.dart';
+import 'package:hazirol_mobile/services/catalog_service.dart';
 import 'package:hazirol_mobile/services/subscription_service.dart';
+
+/// Shows the real storefront; purchases need App Store / Play Billing, which
+/// is not integrated yet, so buy actions only inform the user.
+void showPurchasePendingInfo() {
+  SnackbarHelper.showInfo(
+    'store_iap_pending_title'.tr,
+    'store_iap_pending'.tr,
+  );
+}
+
+String productLabel(String code) {
+  final key = 'product_$code';
+  final tr = key.tr;
+  return tr == key ? code : tr;
+}
 
 class StoreController extends GetxController {
   final SubscriptionService _subscription = Get.find<SubscriptionService>();
+  final AuthService _auth = Get.find<AuthService>();
 
   final billingPeriod = BillingPeriod.yearly.obs;
-  final selectedSingleSubject = SubjectId.logic.obs;
-  final isPurchasing = false.obs;
+  final subjects = <CatalogSubject>[].obs;
+  final selectedSubjectId = RxnString();
+  final loadError = false.obs;
 
-  Rx<SubscriptionState> get stateRx => _subscription.state;
+  final promoCodeController = TextEditingController();
+  final quoteProductCode = RxnString();
+  final quote = Rxn<PromoQuote>();
+  final isQuoting = false.obs;
+
+  SubjectId? _requestedSubject;
+
+  bool get hasAccount => _auth.hasAccount;
+
+  Rxn<Storefront> get storefront => _subscription.storefront;
+
+  RxBool get isLoading => _subscription.isStoreLoading;
 
   SubscriptionPlan get currentPlan => _subscription.plan;
 
@@ -19,64 +54,137 @@ class StoreController extends GetxController {
     super.onInit();
     final args = Get.arguments;
     if (args is Map && args['subject'] is String) {
-      final parsed = SubjectIdX.tryParse(args['subject'] as String);
-      if (parsed != null) selectedSingleSubject.value = parsed;
+      _requestedSubject = SubjectIdX.tryParse(args['subject'] as String);
     }
+    load();
+  }
+
+  @override
+  void onClose() {
+    promoCodeController.dispose();
+    super.onClose();
+  }
+
+  Future<void> load({bool force = false}) async {
+    if (!hasAccount) return;
+    loadError.value = false;
+    try {
+      await Future.wait([
+        _subscription.loadStore(force: force),
+        _subscription.syncRemote(),
+        _loadSubjects(),
+      ]);
+    } on ApiException {
+      loadError.value = storefront.value == null;
+    } catch (_) {
+      loadError.value = storefront.value == null;
+    }
+  }
+
+  Future<void> _loadSubjects() async {
+    if (!Get.isRegistered<CatalogService>()) return;
+    final list = await Get.find<CatalogService>().loadSubjects();
+    subjects.assignAll(list);
+    if (list.isEmpty) return;
+    String? initial = _subscription.planSubjectId;
+    if (_requestedSubject != null) {
+      for (final s in list) {
+        if (SubjectIdX.fromCode(s.code) == _requestedSubject) initial = s.id;
+      }
+    }
+    selectedSubjectId.value =
+        list.any((s) => s.id == initial) ? initial : list.first.id;
   }
 
   void setBilling(BillingPeriod period) {
     billingPeriod.value = period;
   }
 
-  void selectSubject(SubjectId id) {
-    selectedSingleSubject.value = id;
+  void selectSubject(String id) {
+    selectedSubjectId.value = id;
   }
 
-  Future<void> buyFull() async {
-    await _buy(
-      plan: SubscriptionPlan.full,
-      subject: null,
-    );
+  SubscriptionOffer? offerFor(PlanTier tier) {
+    final period = billingPeriod.value.api;
+    for (final o in storefront.value?.subscriptions ?? const []) {
+      if (o.tier == tier && o.period == period) return o;
+    }
+    return null;
   }
 
-  Future<void> buySingle() async {
-    await _buy(
-      plan: SubscriptionPlan.singleSubject,
-      subject: selectedSingleSubject.value,
-    );
+  void buy() => showPurchasePendingInfo();
+
+  String get currency => storefront.value?.currency ?? 'AZN';
+
+  String priceLabel(SubscriptionOffer offer) {
+    final finalPrice = _subscription.discountedPrice(offer.price);
+    final suffix = offer.isYearly ? 'store_per_year'.tr : 'store_per_month'.tr;
+    return '${formatAzn(finalPrice, currency: currency)}$suffix';
   }
 
-  Future<void> _buy({
-    required SubscriptionPlan plan,
-    required SubjectId? subject,
-  }) async {
-    isPurchasing.value = true;
+  String? monthlyEquivalentLabel(SubscriptionOffer offer) {
+    final eq = offer.monthlyEquivalent;
+    if (!offer.isYearly || eq == null) return null;
+    return 'store_monthly_equiv'.trParams({
+      'price': formatAzn(_subscription.discountedPrice(eq), currency: currency),
+    });
+  }
+
+  /// Product codes from the storefront that a promo code can be quoted for.
+  List<String> get quotableProducts {
+    final store = storefront.value;
+    if (store == null) return const [];
+    return [
+      for (final o in store.subscriptions) o.code,
+      for (final o in store.mocks) o.code,
+      for (final o in store.packages) o.code,
+    ].where((c) => c.isNotEmpty).toSet().toList();
+  }
+
+  String? get selectedQuoteProduct {
+    final products = quotableProducts;
+    final selected = quoteProductCode.value;
+    if (selected != null && products.contains(selected)) return selected;
+    return products.isEmpty ? null : products.first;
+  }
+
+  void selectQuoteProduct(String? code) {
+    quoteProductCode.value = code;
+    quote.value = null;
+  }
+
+  Future<void> checkPromo() async {
+    final code = promoCodeController.text.trim().toUpperCase();
+    final product = selectedQuoteProduct;
+    if (code.isEmpty) {
+      SnackbarHelper.showError('promo_error_empty'.tr);
+      return;
+    }
+    if (product == null) return;
+    isQuoting.value = true;
     try {
-      await Future<void>.delayed(const Duration(milliseconds: 700));
-      await _subscription.activatePlan(
-        plan: plan,
-        period: billingPeriod.value,
-        singleSubjectId: subject,
+      quote.value = await _subscription.quotePromo(
+        code: code,
+        productCode: product,
       );
-      SnackbarHelper.showSuccess(
-        'store_purchase_success'.tr,
-        title: plan.labelKey.tr,
+    } on ApiException catch (e) {
+      quote.value = null;
+      SnackbarHelper.showError(
+        e.message.isNotEmpty ? e.message : 'promo_error_invalid'.tr,
       );
-      Get.back();
+    } catch (_) {
+      quote.value = null;
+      SnackbarHelper.showError('error_generic'.tr);
     } finally {
-      isPurchasing.value = false;
+      isQuoting.value = false;
     }
   }
 
-  String priceLabel(PlanPricing pricing) {
-    final base = pricing.price(billingPeriod.value);
-    final finalPrice = _subscription.discountedPrice(base);
-    final suffix = billingPeriod.value == BillingPeriod.yearly
-        ? 'store_per_year'.tr
-        : 'store_per_month'.tr;
-    final text = finalPrice == finalPrice.roundToDouble()
-        ? finalPrice.toStringAsFixed(0)
-        : finalPrice.toStringAsFixed(2);
-    return '$text AZN$suffix';
+  String quoteRejectionLabel(PromoQuote q) {
+    final reason = q.rejection;
+    if (reason == null) return 'promo_error_invalid'.tr;
+    final key = 'promo_rejection_$reason';
+    final tr = key.tr;
+    return tr == key ? 'promo_error_invalid'.tr : tr;
   }
 }

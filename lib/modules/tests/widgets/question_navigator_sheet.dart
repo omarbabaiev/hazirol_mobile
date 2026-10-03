@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
@@ -25,15 +26,13 @@ class QuestionNavigatorSheet extends StatelessWidget {
     required Set<int> answeredIndices,
     Set<int> flaggedIndices = const {},
   }) {
-    return Get.bottomSheet<int>(
-      QuestionNavigatorSheet(
+    return showAppSheet<int>(
+      builder: (_) => QuestionNavigatorSheet(
         currentIndex: currentIndex,
         total: total,
         answeredIndices: answeredIndices,
         flaggedIndices: flaggedIndices,
       ),
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
     );
   }
 

@@ -14,7 +14,10 @@ import 'package:hazirol_mobile/modules/mistakes/mistakes_controller.dart';
 import 'package:hazirol_mobile/modules/mistakes/mistakes_view.dart';
 import 'package:hazirol_mobile/modules/mock_exam/mock_exam_controller.dart';
 import 'package:hazirol_mobile/modules/mock_exam/mock_exam_view.dart';
+import 'package:hazirol_mobile/modules/notifications/notifications_controller.dart';
+import 'package:hazirol_mobile/modules/notifications/notifications_view.dart';
 import 'package:hazirol_mobile/modules/onboarding/onboarding_view.dart';
+import 'package:hazirol_mobile/modules/profile/profile_edit_view.dart';
 import 'package:hazirol_mobile/modules/profile/profile_view.dart';
 import 'package:hazirol_mobile/modules/promo/promo_controller.dart';
 import 'package:hazirol_mobile/modules/promo/promo_view.dart';
@@ -26,13 +29,25 @@ import 'package:hazirol_mobile/modules/stats/stats_view.dart';
 import 'package:hazirol_mobile/modules/store/store_controller.dart';
 import 'package:hazirol_mobile/modules/store/store_view.dart';
 import 'package:hazirol_mobile/modules/store/subscription_view.dart';
+import 'package:hazirol_mobile/modules/store/vip_view.dart';
 import 'package:hazirol_mobile/modules/subjects/subject_content_view.dart';
 import 'package:hazirol_mobile/modules/subjects/subjects_controller.dart';
 import 'package:hazirol_mobile/modules/subjects/subjects_view.dart';
 import 'package:hazirol_mobile/modules/subjects/topic_content_view.dart';
+import 'package:hazirol_mobile/modules/support/help_center_controller.dart';
+import 'package:hazirol_mobile/modules/support/help_center_view.dart';
+import 'package:hazirol_mobile/modules/support/legal_controller.dart';
+import 'package:hazirol_mobile/modules/support/legal_view.dart';
 import 'package:hazirol_mobile/modules/tests/result/result_view.dart';
 import 'package:hazirol_mobile/modules/tests/session/session_view.dart';
 import 'package:hazirol_mobile/modules/tests/start_fresh/start_fresh_view.dart';
+import 'package:hazirol_mobile/modules/payments/payments_controller.dart';
+import 'package:hazirol_mobile/modules/payments/payments_view.dart';
+import 'package:hazirol_mobile/modules/ranks/rank_map_view.dart';
+import 'package:hazirol_mobile/modules/referral/referral_controller.dart';
+import 'package:hazirol_mobile/modules/referral/referral_view.dart';
+import 'package:hazirol_mobile/modules/xp_history/xp_history_controller.dart';
+import 'package:hazirol_mobile/modules/xp_history/xp_history_view.dart';
 
 abstract class AppPages {
   static const initial = AppRoutes.splash;
@@ -163,6 +178,60 @@ abstract class AppPages {
     GetPage(
       name: AppRoutes.subscription,
       page: () => const SubscriptionView(),
+    ),
+    GetPage(
+      name: AppRoutes.vip,
+      page: () => const VipView(),
+    ),
+    GetPage(
+      name: AppRoutes.notifications,
+      page: () => const NotificationsView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<NotificationsController>(() => NotificationsController());
+      }),
+    ),
+    GetPage(
+      name: AppRoutes.helpCenter,
+      page: () => const HelpCenterView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<HelpCenterController>(() => HelpCenterController());
+      }),
+    ),
+    GetPage(
+      name: AppRoutes.legal,
+      page: () => const LegalView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<LegalController>(() => LegalController());
+      }),
+    ),
+    GetPage(
+      name: AppRoutes.xpHistory,
+      page: () => const XpHistoryView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<XpHistoryController>(() => XpHistoryController());
+      }),
+    ),
+    GetPage(
+      name: AppRoutes.payments,
+      page: () => const PaymentsView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<PaymentsController>(() => PaymentsController());
+      }),
+    ),
+    GetPage(
+      name: AppRoutes.referral,
+      page: () => const ReferralView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<ReferralController>(() => ReferralController());
+      }),
+    ),
+    GetPage(
+      name: AppRoutes.rankMap,
+      page: () => const RankMapView(),
+    ),
+    GetPage(
+      name: AppRoutes.profileEdit,
+      page: () => const ProfileEditView(),
     ),
   ];
 }

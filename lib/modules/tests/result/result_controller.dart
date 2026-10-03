@@ -2,9 +2,12 @@ import 'package:get/get.dart';
 import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/core/utils/xp_level.dart';
+import 'package:hazirol_mobile/data/models/exam_models.dart';
 import 'package:hazirol_mobile/data/models/prep_profile_models.dart';
+import 'package:hazirol_mobile/data/models/subscription_models.dart';
 import 'package:hazirol_mobile/data/models/test_session_models.dart';
 import 'package:hazirol_mobile/modules/main/main_controller.dart';
+import 'package:hazirol_mobile/modules/store/paywall_sheet.dart';
 import 'package:hazirol_mobile/services/auth_service.dart';
 import 'package:hazirol_mobile/services/prep_profile_service.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
@@ -19,7 +22,7 @@ class ResultController extends GetxController {
   void onInit() {
     super.onInit();
     result = Get.arguments as TestResultModel;
-    if (result.isGreatScore) {
+    if (result.isGreatScore && !result.fromHistory) {
       HapticHelper.success();
     }
     if (isOnboardingDiagnostic && Get.isRegistered<PrepProfileService>()) {
@@ -79,16 +82,34 @@ class ResultController extends GetxController {
     return 'test_duration_sec'.trParams({'seconds': '$seconds'});
   }
 
+  ReviewKind? get _reviewKind => result.review;
+
+  List<ResultItem> get reviewItems => result.reviewItems;
+
+  void openExplanationPaywall(ResultItem item) {
+    HapticHelper.light();
+    showPaywallSheet(
+      reason: PaywallReason.explanationLocked,
+      decision: item.paywall,
+    );
+  }
+
+  TestSessionArgs _sessionArgs({int? initialQuestionIndex}) {
+    final review = _reviewKind;
+    return TestSessionArgs(
+      topicId: result.topicId,
+      topicTitle: result.topicTitle,
+      mode: result.mode,
+      quizId: review == null ? result.quizId : null,
+      review: review,
+      subjectId: result.subjectId,
+      initialQuestionIndex: initialQuestionIndex,
+    );
+  }
+
   void retry() {
     HapticHelper.medium();
-    Get.offNamed(
-      AppRoutes.testSession,
-      arguments: TestSessionArgs(
-        topicId: result.topicId,
-        topicTitle: result.topicTitle,
-        mode: result.mode,
-      ),
-    );
+    Get.offNamed(AppRoutes.testSession, arguments: _sessionArgs());
   }
 
   void reviewUnanswered() {
@@ -98,12 +119,7 @@ class ResultController extends GetxController {
     HapticHelper.medium();
     Get.offNamed(
       AppRoutes.testSession,
-      arguments: TestSessionArgs(
-        topicId: result.topicId,
-        topicTitle: result.topicTitle,
-        mode: result.mode,
-        initialQuestionIndex: index,
-      ),
+      arguments: _sessionArgs(initialQuestionIndex: index),
     );
   }
 

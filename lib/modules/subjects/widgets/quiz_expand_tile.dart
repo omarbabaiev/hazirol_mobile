@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
+import 'package:hazirol_mobile/data/models/content_models.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
+import 'package:hazirol_mobile/modules/saved/widgets/save_toggle_button.dart';
 import 'package:hazirol_mobile/modules/subjects/subjects_models.dart';
 import 'package:hazirol_mobile/modules/subjects/widgets/subjects_stars_row.dart';
 import 'package:hazirol_mobile/modules/subjects/widgets/tile_center_lock.dart';
@@ -61,12 +63,20 @@ class QuizExpandTile extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    if (!locked)
+                    if (!locked) ...[
+                      SaveToggleButton(
+                        type: SavedTypes.topicQuiz,
+                        targetId: quiz.id,
+                        size: 20,
+                        compact: true,
+                        color: mutedColor,
+                      ),
+                      const SizedBox(width: 4),
                       _PlayButton(
                         accent: effectiveAccent,
                         onTap: onStart,
-                      )
-                    else
+                      ),
+                    ] else
                       const SizedBox(width: 40, height: 40),
                   ],
                 ),

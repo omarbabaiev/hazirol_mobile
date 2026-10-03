@@ -1,26 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:hazirol_mobile/app/bindings/auth_binding.dart';
 import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/core/constants/storage_keys.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
 import 'package:hazirol_mobile/data/models/prep_profile_models.dart';
-import 'package:hazirol_mobile/data/models/test_session_models.dart';
+import 'package:hazirol_mobile/modules/auth/login/login_view.dart';
 import 'package:hazirol_mobile/services/prep_profile_service.dart';
 import 'package:hazirol_mobile/services/storage_service.dart';
 
 enum OnboardingStep {
   welcome,
   examType,
-  examDate,
   subjects,
   level,
   schedule,
-  scores,
-  priorCourse,
-  lastPractice,
-  diagnostic,
-  summary,
 }
 
 class OnboardingController extends GetxController {
@@ -58,12 +53,7 @@ class OnboardingController extends GetxController {
   bool get canContinue {
     switch (activeStep) {
       case OnboardingStep.welcome:
-      case OnboardingStep.examDate:
       case OnboardingStep.schedule:
-      case OnboardingStep.scores:
-      case OnboardingStep.lastPractice:
-      case OnboardingStep.diagnostic:
-      case OnboardingStep.summary:
         return true;
       case OnboardingStep.examType:
         return examType.value != null;
@@ -71,8 +61,6 @@ class OnboardingController extends GetxController {
         return selectedSubjects.isNotEmpty;
       case OnboardingStep.level:
         return level.value != null;
-      case OnboardingStep.priorCourse:
-        return attendedCourse.value != null;
     }
   }
 
@@ -185,6 +173,16 @@ class OnboardingController extends GetxController {
     }
 
     HapticHelper.light();
+    if (!pageController.hasClients) {
+      final next = currentStep.value + 1;
+      currentStep.value = next;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (pageController.hasClients) {
+          pageController.jumpToPage(next);
+        }
+      });
+      return;
+    }
     pageController.nextPage(
       duration: const Duration(milliseconds: 340),
       curve: Curves.easeInOutCubic,
@@ -205,16 +203,16 @@ class OnboardingController extends GetxController {
       OnboardingStep.examType => 'onboarding_hint_exam',
       OnboardingStep.subjects => 'onboarding_hint_subjects',
       OnboardingStep.level => 'onboarding_hint_level',
-      OnboardingStep.priorCourse => 'onboarding_hint_course',
       _ => 'onboarding_hint_generic',
     };
     SnackbarHelper.showError(message.tr);
   }
 
-  Future<void> completeOnboarding({bool skipped = false}) async {
+  Future<void> completeOnboarding({
+    bool skipped = false,
+    bool animated = false,
+  }) async {
     HapticHelper.success();
-
-    final startDiagnostic = !skipped && wantsDiagnostic.value;
 
     if (!skipped) {
       await _prep.completeSetup(
@@ -238,15 +236,13 @@ class OnboardingController extends GetxController {
 
     await _storage.write(StorageKeys.onboardingCompleted, true);
 
-    if (startDiagnostic) {
-      Get.offAllNamed(
-        AppRoutes.testSession,
-        arguments: TestSessionArgs(
-          topicId: PrepCatalog.onboardingDiagnosticTopicId,
-          topicTitle: 'onboarding_diagnostic_session_title'.tr,
-          mode: SessionMode.mockExam,
-          questionLimit: 20,
-        ),
+    if (animated) {
+      Get.offAll(
+        () => const LoginView(),
+        binding: AuthBinding(),
+        transition: Transition.fadeIn,
+        duration: const Duration(milliseconds: 560),
+        curve: Curves.easeOutCubic,
       );
       return;
     }

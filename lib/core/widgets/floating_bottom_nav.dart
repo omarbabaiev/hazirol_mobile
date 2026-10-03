@@ -126,10 +126,8 @@ class _FloatingBottomNavState extends State<FloatingBottomNav>
                       return AnimatedBuilder(
                         animation: _t,
                         builder: (context, _) {
-                          final progress =
-                              _liquid.isAnimating ? _t.value : 1.0;
-                          final fromLeft =
-                              _fromIndex * itemWidth + gap / 2;
+                          final progress = _liquid.isAnimating ? _t.value : 1.0;
+                          final fromLeft = _fromIndex * itemWidth + gap / 2;
                           final toLeft = _toIndex * itemWidth + gap / 2;
                           final travel = (toLeft - fromLeft).abs();
                           final stretch =
@@ -140,10 +138,8 @@ class _FloatingBottomNavState extends State<FloatingBottomNav>
                           final width = pillWidth + stretch;
                           final squash =
                               1 - (math.sin(progress * math.pi) * 0.08);
-                          final pillHeight =
-                              constraints.maxHeight * squash;
-                          final top =
-                              (constraints.maxHeight - pillHeight) / 2;
+                          final pillHeight = constraints.maxHeight * squash;
+                          final top = (constraints.maxHeight - pillHeight) / 2;
 
                           return Stack(
                             children: [
@@ -187,11 +183,10 @@ class _FloatingBottomNavState extends State<FloatingBottomNav>
                                 ),
                               ),
                               Row(
-                                children: List.generate(widget.items.length,
-                                    (index) {
+                                children:
+                                    List.generate(widget.items.length, (index) {
                                   final item = widget.items[index];
-                                  final selected =
-                                      widget.currentIndex == index;
+                                  final selected = widget.currentIndex == index;
                                   return Expanded(
                                     child: _NavItemButton(
                                       item: item,

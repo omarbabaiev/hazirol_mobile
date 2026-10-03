@@ -7,8 +7,8 @@ plugins {
 
 android {
     namespace = "com.hazirol.mobile"
-    // flutter.compileSdkVersion is 36; local Platform 36 package was corrupted.
-    compileSdk = 35
+    // image_picker's androidx deps require compiling against API 36.
+    compileSdk = 36
     // Local NDK 27.0.12077973 was malformed; use installed side-by-side NDK.
     ndkVersion = "27.2.12479018"
 

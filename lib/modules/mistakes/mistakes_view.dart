@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
+import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/core/widgets/app_button.dart';
+import 'package:hazirol_mobile/core/widgets/app_loading_indicator.dart';
+import 'package:hazirol_mobile/core/widgets/app_refresh_indicator.dart';
 import 'package:hazirol_mobile/core/widgets/app_segmented_tabs.dart';
-import 'package:hazirol_mobile/data/models/mistake_models.dart';
+import 'package:hazirol_mobile/data/models/exam_models.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/modules/mistakes/mistakes_controller.dart';
 import 'package:hazirol_mobile/services/mistakes_service.dart';
@@ -22,15 +26,35 @@ class MistakesView extends GetView<MistakesController> {
       appBar: AppBar(
         title: Text('mistakes_title'.tr),
         leading: AppBackButton(
-              onPressed: Get.back,
-            ),
+          onPressed: Get.back,
+        ),
       ),
       body: Obx(() {
-        Get.find<MistakesService>().mistakes.length;
         final selectedIndex = controller.selectedSubjectIndex.value;
+        final keys = controller.subjectKeys;
+        final summary = controller.summary;
+        final hasAny =
+            summary.notFixed + summary.fixed > 0 || controller.items.isNotEmpty;
 
-        if (controller.items.isEmpty) {
+        if (!controller.hasAccount) {
           return _EmptyState(isDark: isDark);
+        }
+        if (!hasAny) {
+          if (controller.isLoading.value) {
+            return const Center(child: AppLoadingIndicator());
+          }
+          return AppRefreshIndicator(
+            onRefresh: controller.load,
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: SizedBox(
+                  height: constraints.maxHeight,
+                  child: _EmptyState(isDark: isDark),
+                ),
+              ),
+            ),
+          );
         }
 
         return Column(
@@ -41,18 +65,47 @@ class MistakesView extends GetView<MistakesController> {
                 AppSpacing.screenHorizontal,
                 AppSpacing.xs,
                 AppSpacing.screenHorizontal,
-                AppSpacing.md,
+                AppSpacing.sm,
               ),
               child: AppSegmentedTabs(
                 labels: controller.tabLabels,
-                selectedIndex: selectedIndex,
+                selectedIndex: selectedIndex.clamp(0, keys.length - 1),
                 onChanged: controller.setSubjectIndex,
                 trailing: [
-                  for (var i = 0; i < MistakesController.subjects.length; i++)
+                  for (var i = 0; i < keys.length; i++)
                     _CountBadge(
-                      count: controller.countFor(MistakesController.subjects[i]),
+                      count: controller.countFor(keys[i]),
                       selected: i == selectedIndex,
                       isDark: isDark,
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.screenHorizontal,
+                0,
+                AppSpacing.screenHorizontal,
+                AppSpacing.sm,
+              ),
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  for (final value in const [
+                    MistakesService.statusNotFixed,
+                    MistakesService.statusFixed,
+                  ])
+                    ChoiceChip(
+                      label: Text(
+                        value == MistakesService.statusFixed
+                            ? 'mistakes_status_fixed'.tr
+                            : 'mistakes_status_open'.tr,
+                      ),
+                      selected: controller.status.value == value,
+                      onSelected: (_) {
+                        HapticHelper.selection();
+                        controller.setStatus(value);
+                      },
                     ),
                 ],
               ),
@@ -61,7 +114,7 @@ class MistakesView extends GetView<MistakesController> {
               child: PageView(
                 controller: controller.pageController,
                 onPageChanged: controller.onPageChanged,
-                children: MistakesController.subjects
+                children: keys
                     .map(
                       (subject) => _MistakesSubjectPage(subject: subject),
                     )
@@ -77,9 +130,20 @@ class MistakesView extends GetView<MistakesController> {
                   AppSpacing.screenHorizontal,
                   AppSpacing.md,
                 ),
-                child: AppButton(
-                  label: 'mistakes_retry_all'.tr,
-                  onPressed: controller.reviewAll,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    AppButton(
+                      label: 'mistakes_retry_all'.tr,
+                      onPressed: controller.reviewAll,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    TextButton(
+                      onPressed: controller.reviewWeakTopics,
+                      child: Text('mistakes_weak_topics'.tr),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -100,45 +164,172 @@ class _MistakesSubjectPage extends GetView<MistakesController> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Obx(() {
-      Get.find<MistakesService>().mistakes.length;
       final items = controller.itemsFor(subject);
 
       if (items.isEmpty) {
-        return _EmptyState(isDark: isDark, filtered: true);
+        if (controller.isLoading.value) {
+          return const Center(child: AppLoadingIndicator());
+        }
+        return AppRefreshIndicator(
+          onRefresh: controller.load,
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: SizedBox(
+                height: constraints.maxHeight,
+                child: _EmptyState(isDark: isDark, filtered: true),
+              ),
+            ),
+          ),
+        );
       }
 
-      return ListView.separated(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.screenHorizontal,
-          0,
-          AppSpacing.screenHorizontal,
-          AppSpacing.sm,
+      return AppRefreshIndicator(
+        onRefresh: controller.load,
+        child: ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenHorizontal,
+            0,
+            AppSpacing.screenHorizontal,
+            AppSpacing.sm,
+          ),
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+          itemBuilder: (context, index) {
+            final item = items[index];
+            return _MistakeCard(
+              item: item,
+              title: controller.titleFor(item),
+              subtitle: controller.subtitleFor(item),
+              visual: controller.visualFor(item),
+              onTap: () => _showDetails(item),
+            );
+          },
         ),
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
-        itemBuilder: (context, index) {
-          final item = items[index];
-          return _MistakeCard(
-            item: item,
-            relativeTime: controller.relativeTime(item),
-            visual: controller.visualFor(item),
-            onTap: () => controller.reviewItem(item),
-          );
-        },
       );
     });
+  }
+
+  void _showDetails(ExamMistake item) {
+    showAppSheet<void>(
+      builder: (_) => _MistakeDetailSheet(
+        item: item,
+        onReview: item.isFixed
+            ? null
+            : () {
+                Get.back();
+                controller.reviewItem(item);
+              },
+      ),
+    );
+  }
+}
+
+class _MistakeDetailSheet extends StatelessWidget {
+  final ExamMistake item;
+  final VoidCallback? onReview;
+
+  const _MistakeDetailSheet({required this.item, this.onReview});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Container(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.85,
+      ),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : Colors.white,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(AppSpacing.radiusXl),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.screenHorizontal,
+            AppSpacing.md,
+            AppSpacing.screenHorizontal,
+            AppSpacing.lg,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border(isDark),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                item.text,
+                style: textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  height: 1.35,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              for (final option in item.options)
+                Container(
+                  margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  padding: const EdgeInsets.all(AppSpacing.sm + 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface(isDark),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    border: Border.all(color: AppColors.border(isDark)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${option.label}.',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(child: Text(option.text)),
+                    ],
+                  ),
+                ),
+              if (onReview != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                AppButton(
+                  label: 'mistakes_review_subject'.tr,
+                  onPressed: onReview,
+                ),
+              ],
+              const SizedBox(height: AppSpacing.xs),
+              TextButton(
+                onPressed: Get.back,
+                child: Text('close'.tr),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
 class _MistakeCard extends StatelessWidget {
-  final MistakeItem item;
-  final String relativeTime;
+  final ExamMistake item;
+  final String title;
+  final String subtitle;
   final (IconData, Color) visual;
   final VoidCallback onTap;
 
   const _MistakeCard({
     required this.item,
-    required this.relativeTime,
+    required this.title,
+    required this.subtitle,
     required this.visual,
     required this.onTap,
   });
@@ -148,8 +339,7 @@ class _MistakeCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
     final (icon, accent) = visual;
-    final statusColor =
-        item.isCorrected ? AppColors.primary : AppColors.error;
+    final statusColor = item.isFixed ? AppColors.primary : AppColors.error;
 
     return PremiumCard(
       onTap: onTap,
@@ -174,7 +364,7 @@ class _MistakeCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  item.topicTitle,
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.titleSmall?.copyWith(
@@ -182,12 +372,18 @@ class _MistakeCard extends StatelessWidget {
                     letterSpacing: -0.2,
                   ),
                 ),
+                if (title != item.text) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    item.text,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall,
+                  ),
+                ],
                 const SizedBox(height: 3),
                 Text(
-                  'mistakes_card_subtitle'.trParams({
-                    'number': '${item.questionNumber}',
-                    'time': relativeTime,
-                  }),
+                  subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.bodySmall?.copyWith(
@@ -203,7 +399,7 @@ class _MistakeCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                item.isCorrected
+                item.isFixed
                     ? 'mistakes_status_fixed'.tr
                     : 'mistakes_status_open'.tr,
                 style: textTheme.labelSmall?.copyWith(

@@ -6,8 +6,8 @@ import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 abstract class AppTheme {
   static TextTheme _textTheme(Brightness brightness) {
     final base = brightness == Brightness.light
-        ? GoogleFonts.nunitoTextTheme()
-        : GoogleFonts.nunitoTextTheme(ThemeData.dark().textTheme);
+        ? GoogleFonts.poppinsTextTheme()
+        : GoogleFonts.poppinsTextTheme(ThemeData.dark().textTheme);
 
     final primaryText = brightness == Brightness.light
         ? AppColors.lightText
@@ -48,10 +48,34 @@ abstract class AppTheme {
     );
   }
 
-  static TextStyle _appBarTitleStyle(Color color) => GoogleFonts.nunito(
+  static TextStyle _appBarTitleStyle(Color color) => GoogleFonts.poppins(
         fontSize: 18,
         fontWeight: FontWeight.w800,
         color: color,
+      );
+
+  static const OutlinedBorder _buttonShape = StadiumBorder();
+
+  static OutlineInputBorder get _inputBorder => OutlineInputBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        borderSide: BorderSide.none,
+      );
+
+  static InputDecorationTheme _inputDecorationTheme({
+    required Color fill,
+    required Color label,
+  }) =>
+      InputDecorationTheme(
+        filled: true,
+        fillColor: fill,
+        labelStyle: TextStyle(color: label),
+        border: _inputBorder,
+        enabledBorder: _inputBorder,
+        focusedBorder: _inputBorder,
+        disabledBorder: _inputBorder,
+        errorBorder: _inputBorder,
+        focusedErrorBorder: _inputBorder,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       );
 
   static ButtonStyle _primaryButtonStyle({
@@ -63,19 +87,58 @@ abstract class AppTheme {
         shadowColor: Colors.transparent,
         elevation: 0,
         minimumSize: const Size(double.infinity, 56),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-        ),
-        textStyle: GoogleFonts.nunito(
-          fontWeight: FontWeight.w800,
+        shape: _buttonShape,
+        textStyle: GoogleFonts.poppins(
+          fontWeight: FontWeight.w600,
           fontSize: 16,
-          letterSpacing: 0.5,
+          letterSpacing: 0.2,
+        ),
+      );
+
+  static ButtonStyle _outlinedButtonStyle({
+    required Color foreground,
+    required Color sideColor,
+  }) =>
+      OutlinedButton.styleFrom(
+        foregroundColor: foreground,
+        minimumSize: const Size(double.infinity, 56),
+        side: BorderSide(color: sideColor, width: 2),
+        shape: _buttonShape,
+        textStyle: GoogleFonts.poppins(
+          fontWeight: FontWeight.w600,
+          fontSize: 16,
+          letterSpacing: 0.2,
+        ),
+      );
+
+  static ButtonStyle _filledButtonStyle({
+    required Color background,
+  }) =>
+      FilledButton.styleFrom(
+        backgroundColor: background,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        minimumSize: const Size(double.infinity, 56),
+        shape: _buttonShape,
+        textStyle: GoogleFonts.poppins(
+          fontWeight: FontWeight.w600,
+          fontSize: 16,
+          letterSpacing: 0.2,
+        ),
+      );
+
+  static ButtonStyle get _textButtonStyle => TextButton.styleFrom(
+        shape: _buttonShape,
+        textStyle: GoogleFonts.poppins(
+          fontWeight: FontWeight.w600,
+          fontSize: 16,
         ),
       );
 
   static ThemeData get light => ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
+        fontFamily: GoogleFonts.poppins().fontFamily,
         textTheme: _textTheme(Brightness.light),
         colorScheme: const ColorScheme.light(
           primary: AppColors.primary,
@@ -95,49 +158,25 @@ abstract class AppTheme {
           centerTitle: false,
           titleTextStyle: _appBarTitleStyle(AppColors.lightText),
         ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: AppColors.lightInput,
-          labelStyle: const TextStyle(color: AppColors.lightTextSecondary),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            borderSide: const BorderSide(color: AppColors.lightBorder),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            borderSide: const BorderSide(color: AppColors.primary, width: 2),
-          ),
-          errorBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            borderSide: const BorderSide(color: AppColors.error, width: 2),
-          ),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        inputDecorationTheme: _inputDecorationTheme(
+          fill: AppColors.lightInput,
+          label: AppColors.lightTextSecondary,
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: _primaryButtonStyle(
             background: AppColors.primary,
           ),
         ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: _filledButtonStyle(background: AppColors.primary),
+        ),
         outlinedButtonTheme: OutlinedButtonThemeData(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.primaryDark,
-            minimumSize: const Size(double.infinity, 56),
-            side: const BorderSide(color: AppColors.primary, width: 2),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            ),
-            textStyle: GoogleFonts.nunito(
-              fontWeight: FontWeight.w800,
-              fontSize: 16,
-              letterSpacing: 0.5,
-            ),
+          style: _outlinedButtonStyle(
+            foreground: AppColors.primaryDark,
+            sideColor: AppColors.primary,
           ),
         ),
+        textButtonTheme: TextButtonThemeData(style: _textButtonStyle),
         cardTheme: CardThemeData(
           color: AppColors.lightSurface,
           elevation: 0,
@@ -151,6 +190,7 @@ abstract class AppTheme {
   static ThemeData get dark => ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
+        fontFamily: GoogleFonts.poppins().fontFamily,
         textTheme: _textTheme(Brightness.dark),
         colorScheme: const ColorScheme.dark(
           primary: AppColors.primary,
@@ -170,50 +210,25 @@ abstract class AppTheme {
           centerTitle: false,
           titleTextStyle: _appBarTitleStyle(AppColors.darkText),
         ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: AppColors.darkInput,
-          labelStyle: const TextStyle(color: AppColors.darkTextSecondary),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            borderSide: BorderSide.none,
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            borderSide: const BorderSide(color: AppColors.darkBorder),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            borderSide:
-                const BorderSide(color: AppColors.primaryLight, width: 2),
-          ),
-          errorBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            borderSide: const BorderSide(color: AppColors.error, width: 2),
-          ),
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        inputDecorationTheme: _inputDecorationTheme(
+          fill: AppColors.darkInput,
+          label: AppColors.darkTextSecondary,
         ),
         elevatedButtonTheme: ElevatedButtonThemeData(
           style: _primaryButtonStyle(
             background: AppColors.primary,
           ),
         ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: _filledButtonStyle(background: AppColors.primary),
+        ),
         outlinedButtonTheme: OutlinedButtonThemeData(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: AppColors.primaryLight,
-            minimumSize: const Size(double.infinity, 56),
-            side: const BorderSide(color: AppColors.primaryLight, width: 2),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            ),
-            textStyle: GoogleFonts.nunito(
-              fontWeight: FontWeight.w800,
-              fontSize: 16,
-              letterSpacing: 0.5,
-            ),
+          style: _outlinedButtonStyle(
+            foreground: AppColors.primaryLight,
+            sideColor: AppColors.primaryLight,
           ),
         ),
+        textButtonTheme: TextButtonThemeData(style: _textButtonStyle),
         cardTheme: CardThemeData(
           color: AppColors.darkSurface,
           elevation: 0,

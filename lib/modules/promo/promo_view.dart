@@ -6,10 +6,11 @@ import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
 import 'package:hazirol_mobile/core/widgets/app_loading_indicator.dart';
+import 'package:hazirol_mobile/core/widgets/app_refresh_indicator.dart';
 import 'package:hazirol_mobile/core/widgets/soft_card.dart';
+import 'package:hazirol_mobile/data/models/billing_models.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/modules/promo/promo_controller.dart';
-import 'package:hazirol_mobile/modules/promo/promo_models.dart';
 
 class PromoView extends GetView<PromoController> {
   const PromoView({super.key});
@@ -22,51 +23,74 @@ class PromoView extends GetView<PromoController> {
       appBar: AppBar(
         title: Text('promo_title'.tr),
         leading: AppBackButton(
-              onPressed: Get.back,
-            ),
+          onPressed: Get.back,
+        ),
       ),
       body: Obx(() {
         final active = controller.activeCodes;
         final old = controller.oldCodes;
 
-        return ListView(
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
+        return AppRefreshIndicator(
+          onRefresh: controller.refreshCodes,
+          child: ListView(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenHorizontal,
+              AppSpacing.sm,
+              AppSpacing.screenHorizontal,
+              AppSpacing.xxl,
+            ),
+            children: [
+              _ApplyCodeCard(isDark: isDark),
+              if (!controller.hasAccount) ...[
+                const SizedBox(height: AppSpacing.sm),
+                _EmptyHint(text: 'promo_guest'.tr, isDark: isDark),
+              ],
+              if (controller.isLoading.value && active.isEmpty && old.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: AppSpacing.md),
+                  child: Center(child: AppLoadingIndicator(size: 24)),
+                ),
+              const SizedBox(height: AppSpacing.lg),
+              _SectionHeader(title: 'promo_active_section'.tr),
+              const SizedBox(height: AppSpacing.sm),
+              if (active.isEmpty)
+                _EmptyHint(text: 'promo_active_empty'.tr, isDark: isDark)
+              else
+                ..._codeList(active, muted: false),
+              const SizedBox(height: AppSpacing.lg),
+              _SectionHeader(title: 'promo_old_section'.tr),
+              const SizedBox(height: AppSpacing.sm),
+              if (old.isEmpty)
+                _EmptyHint(text: 'promo_old_empty'.tr, isDark: isDark)
+              else
+                ..._codeList(old, muted: true),
+            ],
           ),
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.screenHorizontal,
-            AppSpacing.sm,
-            AppSpacing.screenHorizontal,
-            AppSpacing.xxl,
-          ),
-          children: [
-            _ApplyCodeCard(isDark: isDark),
-            const SizedBox(height: AppSpacing.lg),
-            _SectionHeader(title: 'promo_active_section'.tr),
-            const SizedBox(height: AppSpacing.sm),
-            if (active.isEmpty)
-              _EmptyHint(text: 'promo_active_empty'.tr, isDark: isDark)
-            else
-              ..._codeList(active, muted: false),
-            const SizedBox(height: AppSpacing.lg),
-            _SectionHeader(title: 'promo_old_section'.tr),
-            const SizedBox(height: AppSpacing.sm),
-            if (old.isEmpty)
-              _EmptyHint(text: 'promo_old_empty'.tr, isDark: isDark)
-            else
-              ..._codeList(old, muted: true),
-          ],
         );
       }),
     );
   }
 
-  List<Widget> _codeList(List<PromoCode> items, {required bool muted}) {
+  List<Widget> _codeList(List<PromoRedemption> items, {required bool muted}) {
     return [
       for (var i = 0; i < items.length; i++) ...[
         if (i > 0) const SizedBox(height: AppSpacing.sm),
         _PromoCodeCard(
           code: items[i],
+          reward: controller.rewardLabel(items[i]),
+          detail: muted
+              ? [
+                  controller.statusLabel(items[i]),
+                  if (items[i].redeemedAt != null)
+                    controller.formatDate(items[i].redeemedAt!),
+                ].where((s) => s.isNotEmpty).join(' · ')
+              : (controller.endLabel(items[i]) ??
+                  (items[i].redeemedAt != null
+                      ? controller.formatDate(items[i].redeemedAt!)
+                      : '')),
           muted: muted,
           onTap: () => controller.onCodeTap(items[i]),
         ),
@@ -132,9 +156,8 @@ class _ApplyCodeCard extends GetView<PromoController> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 48),
                 child: ElevatedButton(
-                  onPressed: controller.isApplying.value
-                      ? null
-                      : controller.applyCode,
+                  onPressed:
+                      controller.isApplying.value ? null : controller.applyCode,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
@@ -148,14 +171,10 @@ class _ApplyCodeCard extends GetView<PromoController> {
                       horizontal: AppSpacing.md,
                       vertical: 14,
                     ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius:
-                          BorderRadius.circular(AppSpacing.radiusMd),
-                    ),
-                    textStyle:
-                        Theme.of(context).textTheme.labelLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
+                    shape: const StadiumBorder(),
+                    textStyle: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                   ),
                   child: controller.isApplying.value
                       ? const AppLoadingIndicator(size: 20, color: Colors.white)
@@ -208,12 +227,16 @@ class _EmptyHint extends StatelessWidget {
 }
 
 class _PromoCodeCard extends StatelessWidget {
-  final PromoCode code;
+  final PromoRedemption code;
+  final String reward;
+  final String detail;
   final bool muted;
   final VoidCallback onTap;
 
   const _PromoCodeCard({
     required this.code,
+    required this.reward,
+    required this.detail,
     required this.muted,
     required this.onTap,
   });
@@ -252,7 +275,7 @@ class _PromoCodeCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    code.formattedDate,
+                    detail,
                     style: textTheme.bodySmall?.copyWith(
                       color: AppColors.textSecondary(isDark),
                       fontWeight: FontWeight.w500,
@@ -270,7 +293,7 @@ class _PromoCodeCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      code.rewardLabel,
+                      reward,
                       style: textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                         color: muted

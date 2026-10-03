@@ -1,13 +1,27 @@
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/constants/storage_keys.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
+import 'package:hazirol_mobile/data/models/json_read.dart';
 import 'package:hazirol_mobile/data/models/prep_profile_models.dart';
+import 'package:hazirol_mobile/data/models/progress_api_models.dart';
+import 'package:hazirol_mobile/data/repositories/progress_repository.dart';
+import 'package:hazirol_mobile/services/auth_service.dart';
 import 'package:hazirol_mobile/services/storage_service.dart';
 
+/// Local onboarding answers + exam goal synced with `/progress/goal`
+/// (backend stores only `examDate` and `targetScorePct`).
 class PrepProfileService extends GetxService {
-  PrepProfileService(this._storage);
+  PrepProfileService(this._storage, this._auth, this._progress);
 
   final StorageService _storage;
+  final AuthService _auth;
+  final ProgressRepository _progress;
   final profile = const PrepProfile().obs;
+  final goal = const ExamGoal().obs;
+
+  bool get _canUseRemote => _auth.hasAccount;
+
+  int? get daysUntilExam => goal.value.daysUntilExam;
 
   @override
   void onInit() {
@@ -21,7 +35,6 @@ class PrepProfileService extends GetxService {
       return PrepProfile.fromJson(Map<String, dynamic>.from(map));
     }
 
-    // Legacy keys (exam date / daily goal may already exist).
     final examDate = _storage.read<String>(StorageKeys.examDate);
     final dailyGoal = _storage.read<int>(StorageKeys.dailyQuestionGoal);
     final setupDone =
@@ -35,10 +48,43 @@ class PrepProfileService extends GetxService {
     );
   }
 
-  Future<void> save(PrepProfile next) async {
+  Future<void> syncRemote() async {
+    if (!_canUseRemote) return;
+    try {
+      final remote = await _progress.getGoal();
+      final local = profile.value;
+      if (remote.examDate == null && remote.targetScorePct == null) {
+        if (local.setupCompleted) await _pushGoal(local);
+        return;
+      }
+      goal.value = remote;
+      await save(
+        local.copyWith(
+          examDateIso: formatApiDate(remote.examDate) ?? local.examDateIso,
+          targetScore: remote.targetScorePct ?? local.targetScore,
+        ),
+        pushRemote: false,
+      );
+    } on ApiException {
+      // Keep local cache when remote is unavailable.
+    } catch (_) {}
+  }
+
+  Future<void> _pushGoal(PrepProfile next) async {
+    final examDate =
+        next.examDateIso == null ? null : DateTime.tryParse(next.examDateIso!);
+    if (examDate == null && next.targetScore == null) return;
+    goal.value = await _progress.updateGoal(
+      targetScorePct: next.targetScore,
+      examDate: examDate,
+    );
+  }
+
+  Future<void> save(PrepProfile next, {bool pushRemote = true}) async {
     profile.value = next;
     await _storage.write(StorageKeys.prepProfile, next.toJson());
-    await _storage.write(StorageKeys.prepGoalsSetupCompleted, next.setupCompleted);
+    await _storage.write(
+        StorageKeys.prepGoalsSetupCompleted, next.setupCompleted);
 
     if (next.examDateIso != null) {
       await _storage.write(StorageKeys.examDate, next.examDateIso);
@@ -46,6 +92,14 @@ class PrepProfileService extends GetxService {
       await _storage.remove(StorageKeys.examDate);
     }
     await _storage.write(StorageKeys.dailyQuestionGoal, next.dailyQuestionGoal);
+
+    if (pushRemote && _canUseRemote && next.setupCompleted) {
+      try {
+        await _pushGoal(next);
+      } on ApiException {
+        // Local save already succeeded.
+      } catch (_) {}
+    }
   }
 
   Future<void> completeSetup({

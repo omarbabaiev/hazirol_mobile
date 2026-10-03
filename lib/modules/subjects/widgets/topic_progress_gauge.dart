@@ -69,8 +69,7 @@ class TopicProgressGauge extends StatelessWidget {
                   height: 72,
                   child: CustomPaint(
                     painter: _SparklinePainter(
-                      points:
-                          points.isEmpty ? const [0.2, 0.35, 0.3] : points,
+                      points: points.isEmpty ? const [0.2, 0.35, 0.3] : points,
                       color: accent,
                       trackColor: trackColor,
                     ),

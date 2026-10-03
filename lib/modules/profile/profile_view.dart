@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
+import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
+import 'package:hazirol_mobile/core/widgets/app_refresh_indicator.dart';
 import 'package:hazirol_mobile/core/widgets/app_skeletonizer.dart';
 import 'package:hazirol_mobile/core/widgets/floating_bottom_nav.dart';
 import 'package:hazirol_mobile/modules/profile/profile_controller.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_header.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_menu_section.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_stats_card.dart';
-import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
 
 class ProfileView extends GetView<ProfileController> {
   final bool embedded;
@@ -29,8 +29,8 @@ class ProfileView extends GetView<ProfileController> {
           : AppBar(
               title: Text('profile'.tr),
               leading: AppBackButton(
-              onPressed: Get.back,
-            ),
+                onPressed: Get.back,
+              ),
               actions: [
                 IconButton(
                   icon: const Icon(AppIcons.settings),
@@ -39,20 +39,10 @@ class ProfileView extends GetView<ProfileController> {
                     controller.openSettings();
                   },
                 ),
-                IconButton(
-                  icon: const Icon(AppIcons.notification),
-                  onPressed: () {
-                    HapticHelper.selection();
-                    controller.onNotificationsTap();
-                  },
-                ),
               ],
             ),
-      body: RefreshIndicator(
+      body: AppRefreshIndicator(
         onRefresh: controller.refreshProfile,
-        color: AppColors.primary,
-        displacement: 40,
-        strokeWidth: 2.5,
         child: Obx(
           () => AppSkeletonizer(
             enabled: controller.isRefreshing.value,
@@ -74,19 +64,19 @@ class ProfileView extends GetView<ProfileController> {
                     delay: Duration.zero,
                     child: ProfileTitleActions(),
                   ),
-                  const SizedBox(height: AppSpacing.lg),
+                  const SizedBox(height: AppSpacing.md),
                 ],
                 const _SoftAppear(
                   delay: Duration(milliseconds: 40),
                   child: ProfileHeader(),
                 ),
                 if (controller.hasProfile) ...[
-                  const SizedBox(height: AppSpacing.xl),
+                  const SizedBox(height: AppSpacing.md - 4),
                   const _SoftAppear(
-                    delay: Duration(milliseconds: 90),
+                    delay: Duration(milliseconds: 70),
                     child: ProfileStatsCard(),
                   ),
-                  const SizedBox(height: AppSpacing.xl),
+                  const SizedBox(height: AppSpacing.lg),
                   const _SoftAppear(
                     delay: Duration(milliseconds: 140),
                     child: ProfileMenuSection(),

@@ -7,28 +7,14 @@ import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/theme/theme_controller.dart';
+import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
 import 'package:hazirol_mobile/modules/profile/profile_controller.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_setting_tile.dart';
 
-/// iOS-style modal sheet: soft ease-out slide + dimmed barrier.
 Future<void> showProfileSettingsSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+  return showAppSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useRootNavigator: true,
-    useSafeArea: false,
-    enableDrag: true,
-    isDismissible: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.28),
-    elevation: 0,
-    sheetAnimationStyle: const AnimationStyle(
-      duration: Duration(milliseconds: 520),
-      reverseDuration: Duration(milliseconds: 340),
-      curve: Cubic(0.32, 0.72, 0, 1),
-      reverseCurve: Cubic(0.4, 0, 0.68, 0.06),
-    ),
-    builder: (context) => const ProfileSettingsSheet(),
+    builder: (_) => const ProfileSettingsSheet(),
   );
 }
 
@@ -193,6 +179,43 @@ class ProfileSettingsSheet extends GetView<ProfileController> {
                               ),
                               const ProfileSettingsDivider(),
                               ProfileSettingTile(
+                                icon: AppIcons.help,
+                                iconBackground:
+                                    AppColors.sage.withValues(alpha: 0.85),
+                                iconColor: AppColors.primaryDark,
+                                title: 'settings_help_center'.tr,
+                                subtitle: 'settings_help_center_desc'.tr,
+                                onTap: () {
+                                  Get.back();
+                                  controller.openHelpCenter();
+                                },
+                              ),
+                              const ProfileSettingsDivider(),
+                              ProfileSettingTile(
+                                icon: AppIcons.document,
+                                iconBackground:
+                                    AppColors.lavender.withValues(alpha: 0.85),
+                                iconColor: const Color(0xFF6B5CE0),
+                                title: 'settings_terms'.tr,
+                                onTap: () {
+                                  Get.back();
+                                  controller.openLegal('TERMS');
+                                },
+                              ),
+                              const ProfileSettingsDivider(),
+                              ProfileSettingTile(
+                                icon: AppIcons.lock,
+                                iconBackground:
+                                    AppColors.rose.withValues(alpha: 0.85),
+                                iconColor: AppColors.error,
+                                title: 'settings_privacy_policy'.tr,
+                                onTap: () {
+                                  Get.back();
+                                  controller.openLegal('PRIVACY');
+                                },
+                              ),
+                              const ProfileSettingsDivider(),
+                              ProfileSettingTile(
                                 icon: AppIcons.info,
                                 iconBackground: isDark
                                     ? AppColors.darkInput
@@ -215,6 +238,17 @@ class ProfileSettingsSheet extends GetView<ProfileController> {
                                   controller.confirmLogout();
                                 },
                               ),
+                              if (controller.hasAccount) ...[
+                                const ProfileSettingsDivider(),
+                                _ActionTile(
+                                  label: 'delete_account'.tr,
+                                  color: AppColors.textSecondary(isDark),
+                                  onTap: () {
+                                    Get.back();
+                                    controller.confirmDeleteAccount();
+                                  },
+                                ),
+                              ],
                             ],
                           ),
                         ],

@@ -104,9 +104,8 @@ class _LogoMark extends StatelessWidget {
             ? AppColors.primary.withValues(alpha: 0.18)
             : AppColors.primary.withValues(alpha: 0.12),
         shape: circular ? BoxShape.circle : BoxShape.rectangle,
-        borderRadius: circular
-            ? null
-            : BorderRadius.circular(AppSpacing.radiusMd),
+        borderRadius:
+            circular ? null : BorderRadius.circular(AppSpacing.radiusMd),
         border: Border.all(
           color: AppColors.primary.withValues(alpha: isDark ? 0.28 : 0.2),
         ),

@@ -13,84 +13,102 @@ class ProfileMenuSection extends GetView<ProfileController> {
 
   @override
   Widget build(BuildContext context) {
-    return ProfileSettingsGroup(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _SoftMenuTile(
-          icon: AppIcons.map,
-          iconBackground: AppColors.sage.withValues(alpha: 0.9),
-          iconColor: AppColors.primaryDark,
-          title: 'profile_menu_stats'.tr,
-          onTap: controller.goToStats,
+        _MenuGroup(
+          title: 'profile_menu_group_learning'.tr,
+          tiles: [
+            ProfileMenuTile(
+              icon: AppIcons.activity,
+              iconBackground: AppColors.sand.withValues(alpha: 0.95),
+              iconColor: AppColors.secondaryDark,
+              title: 'profile_menu_xp_history'.tr,
+              onTap: controller.openXpHistory,
+            ),
+          ],
         ),
-        const ProfileSettingsDivider(),
-        _SoftMenuTile(
-          icon: AppIcons.cup,
-          iconBackground: AppColors.sand.withValues(alpha: 0.95),
-          iconColor: const Color(0xFFF0AD4E),
-          title: 'achievements'.tr,
-          onTap: controller.goToAchievements,
-        ),
-        const ProfileSettingsDivider(),
-        _SoftMenuTile(
-          icon: AppIcons.bookmark,
-          iconBackground: AppColors.sky.withValues(alpha: 0.9),
-          iconColor: AppColors.primary,
-          title: 'profile_menu_saved'.tr,
-          onTap: controller.onSavedTap,
-        ),
-        const ProfileSettingsDivider(),
-        _SoftMenuTile(
-          icon: AppIcons.target,
-          iconBackground: AppColors.rose.withValues(alpha: 0.9),
-          iconColor: AppColors.error,
-          title: 'profile_menu_mistakes'.tr,
-          onTap: controller.goToMistakes,
-        ),
-        const ProfileSettingsDivider(),
-        _SoftMenuTile(
-          icon: AppIcons.crown,
-          iconBackground: AppColors.peach.withValues(alpha: 0.9),
-          iconColor: AppColors.secondaryDark,
-          title: 'profile_menu_subscription'.tr,
-          onTap: controller.onSubscriptionTap,
-        ),
-        const ProfileSettingsDivider(),
-        _SoftMenuTile(
-          icon: AppIcons.bag,
-          iconBackground: AppColors.sage.withValues(alpha: 0.9),
-          iconColor: AppColors.primaryDark,
-          title: 'profile_menu_store'.tr,
-          onTap: controller.onPurchasesTap,
-        ),
-        const ProfileSettingsDivider(),
-        _SoftMenuTile(
-          icon: AppIcons.gift,
-          iconBackground: AppColors.lavender.withValues(alpha: 0.9),
-          iconColor: const Color(0xFF6B5CE0),
-          title: 'profile_menu_promo'.tr,
-          onTap: controller.onPromoCodesTap,
-        ),
-        const ProfileSettingsDivider(),
-        _SoftMenuTile(
-          icon: AppIcons.settings,
-          iconBackground: AppColors.sky.withValues(alpha: 0.9),
-          iconColor: AppColors.primary,
-          title: 'settings'.tr,
-          onTap: controller.openSettings,
+        const SizedBox(height: AppSpacing.lg),
+        _MenuGroup(
+          title: 'profile_menu_group_settings'.tr,
+          tiles: [
+            ProfileMenuTile(
+              icon: AppIcons.settings,
+              iconBackground: AppColors.sky.withValues(alpha: 0.9),
+              iconColor: AppColors.primary,
+              title: 'settings'.tr,
+              onTap: controller.openSettings,
+            ),
+          ],
         ),
       ],
     );
   }
 }
 
-class _SoftMenuTile extends StatelessWidget {
+class ProfileMenuGroup extends StatelessWidget {
+  final List<Widget> tiles;
+
+  const ProfileMenuGroup({super.key, required this.tiles});
+
+  @override
+  Widget build(BuildContext context) {
+    final children = <Widget>[];
+    for (var i = 0; i < tiles.length; i++) {
+      if (i > 0) children.add(const ProfileSettingsDivider());
+      children.add(tiles[i]);
+    }
+    return ProfileSettingsGroup(children: children);
+  }
+}
+
+class _MenuGroup extends StatelessWidget {
+  final String title;
+  final List<Widget> tiles;
+
+  const _MenuGroup({
+    required this.title,
+    required this.tiles,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final children = <Widget>[];
+    for (var i = 0; i < tiles.length; i++) {
+      if (i > 0) children.add(const ProfileSettingsDivider());
+      children.add(tiles[i]);
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.sm),
+          child: Text(
+            title,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.15,
+                  color: AppColors.textSecondary(isDark),
+                ),
+          ),
+        ),
+        ProfileSettingsGroup(children: children),
+      ],
+    );
+  }
+}
+
+class ProfileMenuTile extends StatelessWidget {
   final IconData icon;
   final Color iconBackground;
   final Color iconColor;
   final String title;
   final VoidCallback onTap;
 
-  const _SoftMenuTile({
+  const ProfileMenuTile({
+    super.key,
     required this.icon,
     required this.iconBackground,
     required this.iconColor,
@@ -133,6 +151,8 @@ class ProfileTitleActions extends GetView<ProfileController> {
         Expanded(
           child: Text(
             'profile'.tr,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                   letterSpacing: -0.4,
@@ -147,16 +167,6 @@ class ProfileTitleActions extends GetView<ProfileController> {
             controller.openSettings();
           },
         ),
-        const SizedBox(width: AppSpacing.sm),
-        _HeaderIconButton(
-          icon: AppIcons.notification,
-          isDark: isDark,
-          showBadge: true,
-          onTap: () {
-            HapticHelper.selection();
-            controller.onNotificationsTap();
-          },
-        ),
       ],
     );
   }
@@ -165,14 +175,12 @@ class ProfileTitleActions extends GetView<ProfileController> {
 class _HeaderIconButton extends StatelessWidget {
   final IconData icon;
   final bool isDark;
-  final bool showBadge;
   final VoidCallback onTap;
 
   const _HeaderIconButton({
     required this.icon,
     required this.isDark,
     required this.onTap,
-    this.showBadge = false,
   });
 
   @override
@@ -193,37 +201,13 @@ class _HeaderIconButton extends StatelessWidget {
             ),
           ],
           border: Border.all(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.08)
-                : Colors.white,
+            color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.white,
           ),
         ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 21,
-              color: isDark ? AppColors.darkText : AppColors.lightText,
-            ),
-            if (showBadge)
-              Positioned(
-                top: 10,
-                right: 11,
-                child: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: AppColors.error,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: isDark ? AppColors.darkSurface : Colors.white,
-                      width: 1.5,
-                    ),
-                  ),
-                ),
-              ),
-          ],
+        child: Icon(
+          icon,
+          size: 21,
+          color: isDark ? AppColors.darkText : AppColors.lightText,
         ),
       ),
     );

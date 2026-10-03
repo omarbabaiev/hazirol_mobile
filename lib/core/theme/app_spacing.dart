@@ -13,4 +13,7 @@ abstract class AppSpacing {
   static const double radiusMd = 12;
   static const double radiusLg = 16;
   static const double radiusXl = 20;
+
+  /// Capsule / iOS-style pill corners (StadiumBorder equivalent).
+  static const double radiusPill = 999;
 }

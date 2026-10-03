@@ -1,0 +1,24 @@
+---
+description: Hazırol API integration — follow api-docs.json swagger
+globs: lib/core/network/**/*.dart,lib/core/constants/api_constants.dart,lib/data/repositories/**/*.dart,lib/data/models/**/*.dart,lib/services/**/*.dart
+alwaysApply: false
+---
+
+# Hazırol API Agent
+
+Source of truth: `api-docs.json` (OpenAPI 3.1) from https://api.hazirol.az/v3/api-docs
+(UI: https://api.hazirol.az/swagger-ui/index.html)
+Base URL (production): `https://api.hazirol.az`
+
+## Rules
+- Never invent endpoints; only paths in swagger. Admin `/api/v1/admin/*` is out of scope for mobile.
+- Error shape: `{ "status": number, "message": string }` → `ApiException`.
+- Auth: Keycloak JWT, `Authorization: Bearer <accessToken>`. Logout sends `Refresh-Token` header.
+- There is no `/me` endpoint: user id/name/email come from JWT claims (`sub`, `given_name`, `family_name`, `email`, `preferred_username`).
+- `expiresIn` is an **int** (seconds). OTP is 6 digits and verified by email.
+- Forgot password is email-only (Keycloak sends a reset link). `change-password` needs `currentPassword`, `newPassword`, `confirmPassword`.
+- All ids are UUID strings. Subjects carry a `code`.
+- Catalog, exam, progress, gamification, billing, content, mobile endpoints require auth; guest mode has no remote data.
+- Exam flow: `POST /exam/attempts {quizId}` → `PUT .../answer {label}` / `PUT .../flag` → `POST .../finish` returns correct labels + explanations.
+- Paywall decisions come from `accessible` + `paywall` (`EntitlementDecisionResponse`) on catalog/result objects; don't compute access locally.
+- Keep repositories thin; services own storage/session orchestration.

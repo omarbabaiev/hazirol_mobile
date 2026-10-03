@@ -13,8 +13,7 @@ class SplashView extends StatefulWidget {
   State<SplashView> createState() => _SplashViewState();
 }
 
-class _SplashViewState extends State<SplashView>
-    with TickerProviderStateMixin {
+class _SplashViewState extends State<SplashView> with TickerProviderStateMixin {
   late final SplashController _controller;
   late final AnimationController _fadeCtrl;
   late final AnimationController _progressCtrl;
@@ -50,9 +49,8 @@ class _SplashViewState extends State<SplashView>
     final bg = isDark ? AppColors.darkBackground : Colors.white;
     final titleColor = isDark ? AppColors.darkText : AppColors.lightText;
     final muted = AppColors.textSecondary(isDark);
-    final track = isDark
-        ? Colors.white.withValues(alpha: 0.12)
-        : const Color(0xFFE8E8E8);
+    final track =
+        isDark ? Colors.white.withValues(alpha: 0.12) : const Color(0xFFE8E8E8);
     final fill = isDark ? AppColors.primaryLight : AppColors.primary;
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     final topInset = MediaQuery.paddingOf(context).top;

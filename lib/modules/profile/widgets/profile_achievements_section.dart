@@ -10,6 +10,7 @@ import 'package:hazirol_mobile/modules/achievements/achievement_detail_view.dart
 import 'package:hazirol_mobile/modules/achievements/widgets/achievement_medal_face.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/modules/profile/profile_controller.dart';
+import 'package:hazirol_mobile/modules/profile/widgets/profile_rank_progress.dart';
 
 class ProfileAchievementsSection extends GetView<ProfileController> {
   const ProfileAchievementsSection({
@@ -21,8 +22,6 @@ class ProfileAchievementsSection extends GetView<ProfileController> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Obx(() {
       controller.progressRx.value;
       final achievements = controller.achievements;
@@ -41,63 +40,20 @@ class ProfileAchievementsSection extends GetView<ProfileController> {
           ],
           PremiumCard(
             padding: const EdgeInsets.all(AppSpacing.md + 2),
-            child: Row(
-              children: [
-                Container(
-                  width: 52,
-                  height: 52,
-                  decoration: BoxDecoration(
-                    color: AppColors.secondary.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Icon(
-                    AppIcons.medal,
-                    color: AppColors.secondary,
-                    size: 26,
-                  ),
-                ),
-                const SizedBox(width: AppSpacing.md),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'stats_level'.trParams({
-                          'level': '${controller.xpLevel}',
-                        }),
-                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'stats_xp_progress'.trParams({
-                          'current': '${controller.xpIntoLevel}',
-                          'total': '${controller.xpPerLevel}',
-                        }),
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: AppColors.textSecondary(isDark),
-                              fontWeight: FontWeight.w600,
-                            ),
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(99),
-                        child: LinearProgressIndicator(
-                          value: controller.xpLevelProgress,
-                          minHeight: 8,
-                          backgroundColor: isDark
-                              ? AppColors.darkInput
-                              : AppColors.lightInput,
-                          valueColor: const AlwaysStoppedAnimation(
-                            AppColors.secondary,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            child: ProfileRankProgress(
+              rankLabel: controller.rankLabel,
+              rankTier: resolvedRankTier(
+                remoteTier: controller.rankTier,
+                xp: controller.energyPoints,
+              ),
+              currentXp: controller.energyPoints,
+              nextXp: controller.nextXpThreshold,
+              progress: controller.rankProgress,
+              xpToNext: controller.xpToNextRank,
+              onTap: () {
+                HapticHelper.selection();
+                Get.toNamed(AppRoutes.rankMap);
+              },
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
@@ -251,9 +207,7 @@ class _AchievementTile extends StatelessWidget {
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w800,
                     height: 1.2,
-                    color: unlocked
-                        ? null
-                        : AppColors.textSecondary(isDark),
+                    color: unlocked ? null : AppColors.textSecondary(isDark),
                   ),
             ),
           ],

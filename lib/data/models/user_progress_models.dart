@@ -37,6 +37,9 @@ class UserProgressState {
   final int scoreSum;
   final int scoreCount;
   final List<String> completedTopicIds;
+
+  /// Completed topic count from `/progress/overview`.
+  final int completedTopicsTotal;
   final int streakDays;
   final String? lastActiveDate;
   final int questionsThisWeek;
@@ -49,14 +52,19 @@ class UserProgressState {
   final int correctThisWeek;
   final int studySecondsThisWeek;
   final List<String> activeDayDates;
+
   /// Last mock-exam scores (newest first), capped at 3.
   final List<int> recentMockScores;
+
   /// ISO date (yyyy-MM-dd) of last claimed daily streak XP reward.
   final String? lastStreakRewardDate;
+
   /// Best star rating per quiz/topic id (1–5).
   final Map<String, int> quizBestStars;
+
   /// Best score percent per quiz/topic id (0–100).
   final Map<String, int> quizBestScores;
+
   /// Last attempt stats per quiz id.
   final Map<String, QuizLastAttempt> quizLastAttempts;
 
@@ -67,6 +75,7 @@ class UserProgressState {
     this.scoreSum = 0,
     this.scoreCount = 0,
     this.completedTopicIds = const [],
+    this.completedTopicsTotal = 0,
     this.streakDays = 0,
     this.lastActiveDate,
     this.questionsThisWeek = 0,
@@ -88,8 +97,7 @@ class UserProgressState {
 
   factory UserProgressState.initial() => const UserProgressState();
 
-  int get averageScore =>
-      scoreCount == 0 ? 0 : (scoreSum / scoreCount).round();
+  int get averageScore => scoreCount == 0 ? 0 : (scoreSum / scoreCount).round();
 
   int get accuracyPercent {
     if (totalQuestionsAnswered == 0) return 0;
@@ -101,14 +109,18 @@ class UserProgressState {
     return (correctThisWeek * 100 ~/ questionsThisWeek).clamp(0, 100);
   }
 
-  int completedTopicsCount(int totalTopics) => completedTopicIds.length;
+  int get _completed => completedTopicsTotal > 0
+      ? completedTopicsTotal
+      : completedTopicIds.length;
+
+  int completedTopicsCount(int totalTopics) => _completed;
 
   int openTopicsCount(int totalTopics) =>
-      (totalTopics - completedTopicIds.length).clamp(0, totalTopics);
+      (totalTopics - _completed).clamp(0, totalTopics);
 
   int overallPreparationPercent(int totalTopics) {
     if (totalTopics == 0) return 0;
-    return (completedTopicIds.length * 100 ~/ totalTopics).clamp(0, 100);
+    return (_completed * 100 ~/ totalTopics).clamp(0, 100);
   }
 
   bool get isActiveToday {
@@ -150,6 +162,7 @@ class UserProgressState {
     int? scoreSum,
     int? scoreCount,
     List<String>? completedTopicIds,
+    int? completedTopicsTotal,
     int? streakDays,
     String? lastActiveDate,
     int? questionsThisWeek,
@@ -176,6 +189,7 @@ class UserProgressState {
       scoreSum: scoreSum ?? this.scoreSum,
       scoreCount: scoreCount ?? this.scoreCount,
       completedTopicIds: completedTopicIds ?? this.completedTopicIds,
+      completedTopicsTotal: completedTopicsTotal ?? this.completedTopicsTotal,
       streakDays: streakDays ?? this.streakDays,
       lastActiveDate: lastActiveDate ?? this.lastActiveDate,
       questionsThisWeek: questionsThisWeek ?? this.questionsThisWeek,
@@ -189,8 +203,7 @@ class UserProgressState {
       studySecondsThisWeek: studySecondsThisWeek ?? this.studySecondsThisWeek,
       activeDayDates: activeDayDates ?? this.activeDayDates,
       recentMockScores: recentMockScores ?? this.recentMockScores,
-      lastStreakRewardDate:
-          lastStreakRewardDate ?? this.lastStreakRewardDate,
+      lastStreakRewardDate: lastStreakRewardDate ?? this.lastStreakRewardDate,
       quizBestStars: quizBestStars ?? this.quizBestStars,
       quizBestScores: quizBestScores ?? this.quizBestScores,
       quizLastAttempts: quizLastAttempts ?? this.quizLastAttempts,
@@ -204,6 +217,7 @@ class UserProgressState {
         'scoreSum': scoreSum,
         'scoreCount': scoreCount,
         'completedTopicIds': completedTopicIds,
+        'completedTopicsTotal': completedTopicsTotal,
         'streakDays': streakDays,
         'lastActiveDate': lastActiveDate,
         'questionsThisWeek': questionsThisWeek,
@@ -236,6 +250,7 @@ class UserProgressState {
               ?.map((e) => e as String)
               .toList() ??
           const [],
+      completedTopicsTotal: json['completedTopicsTotal'] as int? ?? 0,
       streakDays: json['streakDays'] as int? ?? 0,
       lastActiveDate: json['lastActiveDate'] as String?,
       questionsThisWeek: json['questionsThisWeek'] as int? ?? 0,

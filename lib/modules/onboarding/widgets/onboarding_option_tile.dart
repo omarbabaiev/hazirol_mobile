@@ -110,10 +110,10 @@ class OnboardingOptionTile extends StatelessWidget {
             ),
             if (!enabled && disabledBadge != null)
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: AppColors.textSecondary(isDark).withValues(alpha: 0.12),
+                  color:
+                      AppColors.textSecondary(isDark).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(99),
                 ),
                 child: Text(
@@ -212,35 +212,80 @@ class OnboardingStepHeader extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.titleWidget,
+    this.highlight,
   });
 
   final String title;
   final String subtitle;
   final Widget? titleWidget;
 
+  /// Intro-style second line: large type on a tilted accent chip.
+  final String? highlight;
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textTheme = Theme.of(context).textTheme;
+    final titleColor = isDark ? AppColors.darkText : AppColors.lightText;
+    final introTitle = textTheme.headlineMedium?.copyWith(
+      color: titleColor,
+      fontWeight: FontWeight.w700,
+      fontSize: 34,
+      height: 1.05,
+      letterSpacing: -0.6,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        titleWidget ??
-            Text(
-              title,
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -0.5,
+        if (highlight != null) ...[
+          Text(title, style: introTitle),
+          const SizedBox(height: 8),
+          Transform.rotate(
+            angle: -0.04,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.secondary,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 2,
+                ),
+                child: Text(
+                  highlight!,
+                  style: textTheme.headlineMedium?.copyWith(
+                    color: AppColors.lightText,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 34,
                     height: 1.15,
+                    letterSpacing: -0.6,
                   ),
+                ),
+              ),
             ),
-        const SizedBox(height: AppSpacing.sm),
+          ),
+          const SizedBox(height: 14),
+        ] else ...[
+          titleWidget ??
+              Text(
+                title,
+                style: textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.5,
+                  height: 1.15,
+                ),
+              ),
+          const SizedBox(height: AppSpacing.sm),
+        ],
         Text(
           subtitle,
-          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: AppColors.textSecondary(isDark),
-                height: 1.45,
-              ),
+          style: (highlight != null ? textTheme.bodyMedium : textTheme.bodyLarge)
+              ?.copyWith(
+            color: AppColors.textSecondary(isDark),
+            height: highlight != null ? 1.35 : 1.45,
+          ),
         ),
       ],
     );

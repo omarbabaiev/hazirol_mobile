@@ -30,8 +30,7 @@ class PremiumCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final radius =
-        borderRadius ?? BorderRadius.circular(AppSpacing.radiusXl);
+    final radius = borderRadius ?? BorderRadius.circular(AppSpacing.radiusXl);
     final surface = color ?? AppColors.surface(isDark);
 
     final card = Container(

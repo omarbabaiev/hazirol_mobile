@@ -1,27 +1,63 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/app/routes/app_routes.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
-import 'package:hazirol_mobile/data/models/mistake_models.dart';
+import 'package:hazirol_mobile/data/models/catalog_models.dart';
+import 'package:hazirol_mobile/data/models/exam_models.dart';
+import 'package:hazirol_mobile/data/models/subscription_models.dart';
 import 'package:hazirol_mobile/data/models/test_session_models.dart';
+import 'package:hazirol_mobile/modules/store/paywall_sheet.dart';
+import 'package:hazirol_mobile/services/auth_service.dart';
+import 'package:hazirol_mobile/services/catalog_service.dart';
 import 'package:hazirol_mobile/services/mistakes_service.dart';
 
 class MistakesController extends GetxController {
   final MistakesService _mistakes = Get.find<MistakesService>();
+  final AuthService _auth = Get.find<AuthService>();
 
-  final selectedSubjectIndex = 0.obs;
-
-  static const subjects = ['all', 'logic', 'english', 'informatics'];
+  static const allKey = 'all';
+  static const weakTopicsReviewId = 'weak_topics';
   static const pageSwitchDuration = Duration(milliseconds: 300);
 
+  final selectedSubjectIndex = 0.obs;
+  final status = MistakesService.statusNotFixed.obs;
+  final subjects = <CatalogSubject>[].obs;
+  final items = <ExamMistake>[].obs;
+  final isLoading = false.obs;
+
   late final PageController pageController;
+
+  bool get hasAccount => _auth.hasAccount;
+
+  bool get showingFixed => status.value == MistakesService.statusFixed;
+
+  MistakeSummary get summary => _mistakes.summary.value;
+
+  /// Tab keys: `all` followed by API subject ids.
+  List<String> get subjectKeys => [allKey, ...subjects.map((s) => s.id)];
+
+  String get selectedSubject {
+    final keys = subjectKeys;
+    final index = selectedSubjectIndex.value.clamp(0, keys.length - 1);
+    return keys[index];
+  }
+
+  String? get selectedSubjectId =>
+      selectedSubject == allKey ? null : selectedSubject;
+
+  List<String> get tabLabels => [
+        'mistakes_subject_all'.tr,
+        ...subjects.map((s) => s.name),
+      ];
 
   @override
   void onInit() {
     super.onInit();
     pageController = PageController(initialPage: selectedSubjectIndex.value);
+    load();
   }
 
   @override
@@ -30,26 +66,66 @@ class MistakesController extends GetxController {
     super.onClose();
   }
 
-  List<MistakeItem> get items => _mistakes.mistakes;
+  Future<void> load() async {
+    if (!hasAccount) {
+      items.clear();
+      return;
+    }
+    isLoading.value = true;
+    try {
+      await Future.wait([
+        _loadSubjects(),
+        _mistakes.loadSummary().catchError((_) => _mistakes.summary.value),
+        _loadItems(),
+      ]);
+    } finally {
+      isLoading.value = false;
+    }
+  }
 
-  Map<String, int> get subjectCounts => _mistakes.countBySubject();
+  Future<void> _loadSubjects() async {
+    if (!Get.isRegistered<CatalogService>()) return;
+    try {
+      subjects.assignAll(await Get.find<CatalogService>().loadSubjects());
+    } catch (_) {}
+  }
 
-  String get selectedSubject => subjects[selectedSubjectIndex.value];
+  Future<void> _loadItems() async {
+    try {
+      items.assignAll(
+        await _mistakes.loadMistakes(status: status.value, size: 100),
+      );
+    } on ApiException catch (e) {
+      SnackbarHelper.showError(e.message);
+    } catch (_) {}
+  }
 
-  List<String> get tabLabels => subjects.map(subjectLabelKey).map((k) => k.tr).toList();
+  Future<void> setStatus(String value) async {
+    if (status.value == value) return;
+    status.value = value;
+    items.clear();
+    isLoading.value = true;
+    try {
+      await _loadItems();
+    } finally {
+      isLoading.value = false;
+    }
+  }
 
-  String subjectLabelKey(String subject) => switch (subject) {
-        'logic' => 'mistakes_subject_logic',
-        'english' => 'mistakes_subject_english',
-        'informatics' => 'mistakes_subject_informatics',
-        _ => 'mistakes_subject_all',
-      };
+  int countFor(String subjectKey) {
+    final s = summary;
+    if (subjectKey == allKey) return showingFixed ? s.fixed : s.notFixed;
+    for (final item in s.subjects) {
+      if (item.subjectId == subjectKey) {
+        return showingFixed ? item.fixed : item.notFixed;
+      }
+    }
+    return 0;
+  }
 
-  int countFor(String subject) => subjectCounts[subject] ?? 0;
-
-  List<MistakeItem> itemsFor(String subject) {
-    if (subject == 'all') return items;
-    return items.where((m) => m.subject == subject).toList();
+  List<ExamMistake> itemsFor(String subjectKey) {
+    if (subjectKey == allKey) return items;
+    return items.where((m) => m.subjectId == subjectKey).toList();
   }
 
   void onPageChanged(int index) {
@@ -73,16 +149,43 @@ class MistakesController extends GetxController {
     );
   }
 
-  void setSubject(String subject) {
-    final index = subjects.indexOf(subject);
+  void setSubject(String subjectKey) {
+    final index = subjectKeys.indexOf(subjectKey);
     if (index >= 0) setSubjectIndex(index);
   }
 
-  String relativeTime(MistakeItem item) {
-    final created = DateTime.tryParse(item.createdAtIso);
+  CatalogSubject? _subject(String? id) {
+    for (final s in subjects) {
+      if (s.id == id) return s;
+    }
+    return null;
+  }
+
+  String titleFor(ExamMistake item) {
+    final catalog =
+        Get.isRegistered<CatalogService>() ? Get.find<CatalogService>() : null;
+    final topic = catalog?.topicById(item.topicId)?.name;
+    if (topic != null && topic.isNotEmpty) return topic;
+    final subject = _subject(item.subjectId)?.name;
+    if (subject != null && subject.isNotEmpty) return subject;
+    return item.text;
+  }
+
+  String subtitleFor(ExamMistake item) {
+    final time = relativeTime(item);
+    final count = 'mistakes_count_times'.trParams({
+      'count': '${item.mistakeCount}',
+    });
+    return time.isEmpty ? count : '$count · $time';
+  }
+
+  String relativeTime(ExamMistake item) {
+    final created = item.isFixed
+        ? (item.fixedAt ?? item.lastMistakeAt)
+        : item.lastMistakeAt;
     if (created == null) return '';
 
-    final diff = DateTime.now().difference(created);
+    final diff = DateTime.now().difference(created.toLocal());
     if (diff.inMinutes < 60) {
       return 'mistakes_time_minutes'.trParams({
         'count': '${diff.inMinutes.clamp(1, 59)}',
@@ -100,85 +203,57 @@ class MistakesController extends GetxController {
     return 'mistakes_time_weeks'.trParams({'count': '$weeks'});
   }
 
-  (IconData, Color) visualFor(MistakeItem item) {
-    final title = item.topicTitle.toLowerCase();
-    if (title.contains('analo')) {
-      return (AppIcons.category, AppColors.lavender);
-    }
-    if (title.contains('ardıc') || title.contains('sillog')) {
-      return (AppIcons.book, AppColors.sage);
-    }
-    if (title.contains('cədvəl') || title.contains('şəbəkə')) {
-      return (AppIcons.grid, AppColors.sky);
-    }
-    if (title.contains('məsələ') || title.contains('alqorit')) {
-      return (AppIcons.lamp, AppColors.sand);
-    }
-    if (item.subject == 'english') {
-      return (AppIcons.translate, AppColors.peach);
-    }
-    if (item.subject == 'informatics') {
-      return (AppIcons.cpu, AppColors.sky);
-    }
-    return (AppIcons.logic, AppColors.sage);
+  (IconData, Color) visualFor(ExamMistake item) {
+    return switch (SubjectIdX.fromCode(_subject(item.subjectId)?.code)) {
+      SubjectId.english => (AppIcons.translate, AppColors.peach),
+      SubjectId.informatics => (AppIcons.cpu, AppColors.sky),
+      SubjectId.logic => (AppIcons.logic, AppColors.sage),
+      null => (AppIcons.book, AppColors.lavender),
+    };
   }
 
-  void reviewAll() {
-    final subject = selectedSubject == 'all' ? null : selectedSubject;
-    final questions = _mistakes.questionsForReview(
-      limit: 20,
-      subject: subject,
-    );
-    if (questions.isEmpty) {
+  void reviewAll() => _startReplay(selectedSubjectId);
+
+  void reviewItem(ExamMistake item) => _startReplay(item.subjectId);
+
+  void _startReplay(String? subjectId) {
+    final s = summary;
+    if (s.notFixed == 0 && (showingFixed || items.isEmpty)) {
       SnackbarHelper.showInfo(
         'mistakes_empty_title'.tr,
         'mistakes_empty_desc'.tr,
       );
       return;
     }
-
+    if (!s.replayAvailable) {
+      showPaywallSheet(
+        reason: PaywallReasonApi.fromApi(s.replayPaywall?.reason),
+        decision: s.replayPaywall,
+      );
+      return;
+    }
     Get.toNamed(
       AppRoutes.testSession,
       arguments: TestSessionArgs(
-        topicId: 'mistakes_review',
+        topicId: 'mistakes',
         topicTitle: 'mistakes_review_title'.tr,
         mode: SessionMode.mistakesReview,
-        presetQuestions: questions,
+        review: ReviewKind.mistakes,
+        subjectId: subjectId,
       ),
     );
   }
 
-  void reviewItem(MistakeItem item) {
-    final questions = _mistakes.questionsForReview(limit: 50);
-    final match = questions.where((q) => q.id == item.questionId).toList();
-    final preset = match.isNotEmpty
-        ? match
-        : [
-            QuestionModel(
-              id: item.questionId,
-              text: item.questionText,
-              options: const [
-                AnswerOption(id: 'a', text: 'A'),
-                AnswerOption(id: 'b', text: 'B'),
-                AnswerOption(id: 'c', text: 'C'),
-                AnswerOption(id: 'd', text: 'D'),
-              ],
-              correctOptionId: item.correctOptionId,
-            ),
-          ];
-
+  void reviewWeakTopics() {
     Get.toNamed(
       AppRoutes.testSession,
       arguments: TestSessionArgs(
-        topicId: item.topicId,
-        topicTitle: item.topicTitle,
+        topicId: weakTopicsReviewId,
+        topicTitle: 'mistakes_weak_title'.tr,
         mode: SessionMode.mistakesReview,
-        presetQuestions: preset,
+        review: ReviewKind.weakTopics,
+        subjectId: selectedSubjectId,
       ),
     );
-  }
-
-  Future<void> clearAll() async {
-    await _mistakes.clear();
   }
 }

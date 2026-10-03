@@ -3,6 +3,7 @@ import 'dart:ui';
 
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
 import 'package:get/get.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
@@ -10,33 +11,27 @@ import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/core/widgets/app_loading_indicator.dart';
-import 'package:hazirol_mobile/modules/home/home_controller.dart';
+import 'package:hazirol_mobile/modules/profile/profile_controller.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
 
 /// iOS-style modal sheet (same motion as Parametrlər).
-Future<void> showStreakClaimSheet(BuildContext context) {
-  return showModalBottomSheet<void>(
+///
+/// [autoCelebrateXp] opens straight into today's claim animation. The
+/// check-in has already been recorded.
+Future<void> showStreakClaimSheet(
+  BuildContext context, {
+  int? autoCelebrateXp,
+}) {
+  return showAppSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useRootNavigator: true,
-    useSafeArea: false,
-    enableDrag: true,
-    isDismissible: true,
-    backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withValues(alpha: 0.28),
-    elevation: 0,
-    sheetAnimationStyle: const AnimationStyle(
-      duration: Duration(milliseconds: 520),
-      reverseDuration: Duration(milliseconds: 340),
-      curve: Cubic(0.32, 0.72, 0, 1),
-      reverseCurve: Cubic(0.4, 0, 0.68, 0.06),
-    ),
-    builder: (context) => const StreakClaimSheet(),
+    builder: (_) => StreakClaimSheet(autoCelebrateXp: autoCelebrateXp),
   );
 }
 
 class StreakClaimSheet extends StatefulWidget {
-  const StreakClaimSheet({super.key});
+  const StreakClaimSheet({super.key, this.autoCelebrateXp});
+
+  final int? autoCelebrateXp;
 
   static const rewardGreen = Color(0xFF1FAE45);
   static const _milestones = [3, 7, 16, 30];
@@ -60,20 +55,34 @@ class _StreakClaimSheetState extends State<StreakClaimSheet>
   int _celebratedDays = 0;
   bool _hitMilestone = false;
 
-  HomeController get _controller => Get.find<HomeController>();
+  ProfileController get _controller => Get.find<ProfileController>();
 
   @override
   void initState() {
     super.initState();
+    final earnedNow = widget.autoCelebrateXp;
+    _celebrating = earnedNow != null;
+    if (_celebrating) {
+      _earnedXp = earnedNow! > 0 ? earnedNow : UserProgressService.streakRewardXp;
+      _celebratedDays = Get.isRegistered<ProfileController>()
+          ? Get.find<ProfileController>().streakDays
+          : 1;
+      if (_celebratedDays <= 0) _celebratedDays = 1;
+      _hitMilestone = StreakClaimSheet._milestones.contains(_celebratedDays);
+    }
+
     _pulse = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
-
+    );
     _giftShake = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
-    )..repeat(reverse: true);
+    );
+    if (!_celebrating) {
+      _pulse.repeat(reverse: true);
+      _giftShake.repeat(reverse: true);
+    }
 
     _celebrate = AnimationController(
       vsync: this,
@@ -81,6 +90,20 @@ class _StreakClaimSheetState extends State<StreakClaimSheet>
     );
 
     _confetti = ConfettiController(duration: const Duration(seconds: 2));
+
+    if (_celebrating) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _celebrate.forward(from: 0);
+        _confetti.play();
+        HapticHelper.success();
+        if (_hitMilestone) {
+          Future<void>.delayed(const Duration(milliseconds: 180), () {
+            HapticHelper.heavy();
+          });
+        }
+      });
+    }
   }
 
   @override
@@ -251,8 +274,7 @@ class _StreakClaimSheetState extends State<StreakClaimSheet>
                                         _celebrating
                                             ? 'home_streak_celebrate_title'.tr
                                             : 'home_streak_title'.tr,
-                                        style:
-                                            textTheme.titleLarge?.copyWith(
+                                        style: textTheme.titleLarge?.copyWith(
                                           fontWeight: FontWeight.w800,
                                           letterSpacing: -0.4,
                                         ),
@@ -263,8 +285,7 @@ class _StreakClaimSheetState extends State<StreakClaimSheet>
                                             ? 'home_streak_celebrate_subtitle'
                                                 .tr
                                             : 'home_streak_sheet_subtitle'.tr,
-                                        style:
-                                            textTheme.bodySmall?.copyWith(
+                                        style: textTheme.bodySmall?.copyWith(
                                           color: AppColors.textSecondary(
                                             isDark,
                                           ),
@@ -331,16 +352,14 @@ class _StreakClaimSheetState extends State<StreakClaimSheet>
                                   ),
                                   const SizedBox(height: 14),
                                   AnimatedSwitcher(
-                                    duration:
-                                        const Duration(milliseconds: 320),
+                                    duration: const Duration(milliseconds: 320),
                                     child: Text(
                                       'home_streak_consecutive'.trParams({
                                         'days': '$days',
                                       }),
                                       key: ValueKey('days-$days'),
                                       textAlign: TextAlign.center,
-                                      style: textTheme.headlineSmall
-                                          ?.copyWith(
+                                      style: textTheme.headlineSmall?.copyWith(
                                         fontWeight: FontWeight.w800,
                                         letterSpacing: -0.5,
                                       ),
@@ -355,8 +374,7 @@ class _StreakClaimSheetState extends State<StreakClaimSheet>
                                             : 'home_streak_claim_hint'.tr,
                                     textAlign: TextAlign.center,
                                     style: textTheme.bodyMedium?.copyWith(
-                                      color:
-                                          AppColors.textSecondary(isDark),
+                                      color: AppColors.textSecondary(isDark),
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -365,8 +383,8 @@ class _StreakClaimSheetState extends State<StreakClaimSheet>
                                     completed: streakDots
                                         .map((d) => d.completed)
                                         .toList(),
-                                    todayIndex: streakDots
-                                        .indexWhere((d) => d.isToday),
+                                    todayIndex:
+                                        streakDots.indexWhere((d) => d.isToday),
                                     isDark: isDark,
                                     celebrate: _celebrating,
                                   ),
@@ -395,8 +413,8 @@ class _StreakClaimSheetState extends State<StreakClaimSheet>
                                         AnimatedBuilder(
                                           animation: _giftShake,
                                           builder: (context, child) {
-                                            final t = Curves.easeInOut
-                                                .transform(
+                                            final t =
+                                                Curves.easeInOut.transform(
                                               _giftShake.value,
                                             );
                                             return Transform.rotate(
@@ -419,38 +437,35 @@ class _StreakClaimSheetState extends State<StreakClaimSheet>
                                         const SizedBox(width: 10),
                                         Text(
                                           claimed
-                                              ? 'home_streak_reward_claimed'
-                                                  .tr
+                                              ? 'home_streak_reward_claimed'.tr
                                               : 'home_streak_reward_xp'
                                                   .trParams({
                                                   'xp': '$previewXp',
                                                 }),
-                                          style: GoogleFonts.nunito(
+                                          style: GoogleFonts.poppins(
                                             fontWeight: FontWeight.w900,
                                             fontSize: 24,
                                             color: claimed
                                                 ? AppColors.textSecondary(
                                                     isDark,
                                                   )
-                                                : StreakClaimSheet
-                                                    .rewardGreen,
+                                                : StreakClaimSheet.rewardGreen,
                                             letterSpacing: -0.4,
                                             height: 1,
                                           ),
                                         ),
                                       ],
                                     ),
-                                    if (!claimed && isMilestoneDay) ...[
-                                      const SizedBox(height: 8),
-                                      Text(
-                                        'home_streak_milestone_bonus'.tr,
-                                        style: textTheme.labelSmall
-                                            ?.copyWith(
-                                          fontWeight: FontWeight.w800,
-                                          color: AppColors.secondaryDark,
-                                        ),
+                                  if (!claimed && isMilestoneDay) ...[
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'home_streak_milestone_bonus'.tr,
+                                      style: textTheme.labelSmall?.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.secondaryDark,
                                       ),
-                                    ],
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -488,8 +503,7 @@ class _StreakClaimSheetState extends State<StreakClaimSheet>
                           alignment: Alignment.topCenter,
                           child: ConfettiWidget(
                             confettiController: _confetti,
-                            blastDirectionality:
-                                BlastDirectionality.explosive,
+                            blastDirectionality: BlastDirectionality.explosive,
                             shouldLoop: false,
                             numberOfParticles: 34,
                             maxBlastForce: 24,
@@ -585,9 +599,7 @@ class _FlameHero extends StatelessWidget {
             ),
             alignment: Alignment.center,
             child: Icon(
-              celebrating
-                  ? AppIcons.cup
-                  : AppIcons.streak,
+              celebrating ? AppIcons.cup : AppIcons.streak,
               size: celebrating ? 38 : 40,
               color: Colors.white,
             ),
@@ -620,7 +632,7 @@ class _XpBurst extends StatelessWidget {
           builder: (context, value, _) {
             return Text(
               '+${value.round()} XP',
-              style: GoogleFonts.nunito(
+              style: GoogleFonts.poppins(
                 fontWeight: FontWeight.w900,
                 fontSize: 32,
                 color: StreakClaimSheet.rewardGreen,
@@ -635,7 +647,8 @@ class _XpBurst extends StatelessWidget {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: AppColors.secondary.withValues(alpha: isDark ? 0.25 : 0.18),
+              color:
+                  AppColors.secondary.withValues(alpha: isDark ? 0.25 : 0.18),
               borderRadius: BorderRadius.circular(99),
             ),
             child: Text(
@@ -762,10 +775,9 @@ class _GlowClaimButton extends StatelessWidget {
           ),
           boxShadow: [
             BoxShadow(
-              color: (celebrating
-                      ? const Color(0xFF1FAE45)
-                      : AppColors.secondary)
-                  .withValues(alpha: 0.38),
+              color:
+                  (celebrating ? const Color(0xFF1FAE45) : AppColors.secondary)
+                      .withValues(alpha: 0.38),
               blurRadius: 18,
               offset: const Offset(0, 8),
             ),
@@ -846,9 +858,8 @@ class _WeekProgressDots extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mute = isDark
-        ? Colors.white.withValues(alpha: 0.18)
-        : AppColors.lightBorder;
+    final mute =
+        isDark ? Colors.white.withValues(alpha: 0.18) : AppColors.lightBorder;
 
     return Row(
       children: [

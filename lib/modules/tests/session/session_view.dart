@@ -5,9 +5,12 @@ import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
 import 'package:hazirol_mobile/core/widgets/app_button.dart';
+import 'package:hazirol_mobile/core/widgets/app_empty_state.dart';
 import 'package:hazirol_mobile/core/widgets/app_skeletonizer.dart';
+import 'package:hazirol_mobile/data/models/content_models.dart';
 import 'package:hazirol_mobile/data/models/test_session_models.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
+import 'package:hazirol_mobile/modules/saved/widgets/save_toggle_button.dart';
 import 'package:hazirol_mobile/modules/tests/session/session_controller.dart';
 import 'package:hazirol_mobile/modules/tests/widgets/question_option_tile.dart';
 import 'package:hazirol_mobile/modules/tests/widgets/session_progress_header.dart';
@@ -25,7 +28,21 @@ class SessionView extends GetView<SessionController> {
       child: Obx(() {
         final isLoading = controller.isLoading.value;
         if (!isLoading && controller.questions.isEmpty) {
-          return const SizedBox.shrink();
+          if (!controller.hasNoQuestions.value) return const SizedBox.shrink();
+          return Scaffold(
+            appBar: AppBar(
+              title: Text(controller.args.topicTitle),
+              leading: AppBackButton(onPressed: Get.back),
+            ),
+            body: AppEmptyState(
+              icon: AppIcons.document,
+              title: 'empty_questions_title'.tr,
+              message: 'empty_questions_desc'.tr,
+              actionLabel: 'empty_go_back'.tr,
+              onAction: Get.back,
+              scrollable: false,
+            ),
+          );
         }
 
         if (isLoading) {
@@ -58,6 +75,11 @@ class SessionView extends GetView<SessionController> {
             onQuestionTap: isTransitioning ? null : controller.goToQuestion,
             onOpenNavigator:
                 isTransitioning ? null : controller.openQuestionNavigator,
+            saveAction: SaveToggleButton(
+              key: ValueKey('save_${controller.currentQuestion.id}'),
+              type: SavedTypes.question,
+              targetId: controller.currentQuestion.id,
+            ),
           ),
           body: Column(
             children: [

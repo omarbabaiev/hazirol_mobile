@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
+import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
+import 'package:hazirol_mobile/core/widgets/app_empty_state.dart';
+import 'package:hazirol_mobile/core/widgets/app_refresh_indicator.dart';
 import 'package:hazirol_mobile/core/widgets/app_skeletonizer.dart';
 import 'package:hazirol_mobile/core/widgets/floating_bottom_nav.dart';
-import 'package:hazirol_mobile/data/models/leaderboard_models.dart';
+import 'package:hazirol_mobile/modules/leaderboard/leaderboard_period.dart';
 import 'package:hazirol_mobile/modules/leaderboard/leaderboard_controller.dart';
 import 'package:hazirol_mobile/modules/leaderboard/widgets/leaderboard_list_item.dart';
 import 'package:hazirol_mobile/modules/leaderboard/widgets/leaderboard_period_tabs.dart';
@@ -64,7 +67,7 @@ class LeaderboardView extends GetView<LeaderboardController> {
                 physics: const BouncingScrollPhysics(
                   parent: PageScrollPhysics(),
                 ),
-                children: LeaderboardPeriod.values
+                children: LeaderboardRange.values
                     .map(
                       (period) => _LeaderboardPeriodPage(period: period),
                     )
@@ -79,12 +82,32 @@ class LeaderboardView extends GetView<LeaderboardController> {
 }
 
 class _LeaderboardPeriodPage extends GetView<LeaderboardController> {
-  final LeaderboardPeriod period;
+  final LeaderboardRange period;
 
   const _LeaderboardPeriodPage({required this.period});
 
   @override
   Widget build(BuildContext context) {
+    return AppRefreshIndicator(
+      onRefresh: controller.loadLeaderboard,
+      child: Obx(() {
+        final data = controller.dataFor(period);
+        if (!controller.isLoading.value &&
+            data.entries.isEmpty &&
+            !controller.shouldPinCurrentUser(period)) {
+          return AppEmptyState(
+            icon: AppIcons.ranking,
+            title: 'empty_leaderboard_title'.tr,
+            message: 'empty_leaderboard_desc'.tr,
+            bottomPadding: FloatingBottomNav.clearanceHeight,
+          );
+        }
+        return _buildList();
+      }),
+    );
+  }
+
+  Widget _buildList() {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(
         parent: AlwaysScrollableScrollPhysics(),
@@ -112,12 +135,14 @@ class _LeaderboardPeriodPage extends GetView<LeaderboardController> {
                   ),
                 ),
               ),
-          LeaderboardListItem(
-            entry: controller.currentUserEntryFor(period),
-            initial: controller.initialFor(
-              controller.currentUserEntryFor(period).name,
+          if (controller.shouldPinCurrentUser(period))
+            LeaderboardListItem(
+              entry: controller.currentUserEntryFor(period),
+              initial: controller.initialFor(
+                controller.currentUserEntryFor(period).name,
+              ),
+              subtitle: 'pinned_hint'.tr,
             ),
-          ),
         ],
       ),
     );

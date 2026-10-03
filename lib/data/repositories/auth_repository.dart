@@ -9,97 +9,109 @@ class AuthRepository {
   final ApiClient _client;
 
   Future<AuthenticationResponse> login(LoginRequest request) async {
-    final json = await _client.postJson(
-      ApiConstants.login,
-      body: request.toJson(),
+    final json = await _client.post(ApiConstants.login, body: request.toJson());
+    return _auth(json);
+  }
+
+  Future<AuthenticationResponse> loginWithGoogleIdToken(String idToken) async {
+    final json = await _client.post(
+      ApiConstants.googleMobile,
+      body: {'idToken': idToken},
     );
+    return _auth(json);
+  }
+
+  Future<RegisteredUser> register(RegisterRequest request) async {
+    final json =
+        await _client.post(ApiConstants.register, body: request.toJson());
     if (json == null) {
       throw const ApiException(message: 'Boş cavab alındı');
     }
-    return AuthenticationResponse.fromJson(json);
+    return RegisteredUser.fromJson(json);
   }
 
-  Future<UserCreateResponse> register(UserCreateRequest request) async {
-    final json = await _client.postJson(
-      ApiConstants.register,
-      body: request.toJson(),
-    );
-    if (json == null) {
-      throw const ApiException(message: 'Boş cavab alındı');
-    }
-    return UserCreateResponse.fromJson(json);
-  }
-
-  Future<OtpStatus> verifyOtp(CheckOtpRequest request) async {
-    final raw = await _client.postRaw(
+  Future<OtpStatus> verifyOtp(OtpRequest request) async {
+    final raw = await _client.postRawString(
       ApiConstants.verifyOtp,
       body: request.toJson(),
     );
     return OtpStatus.fromApi(raw);
   }
 
-  Future<OtpStatus> checkOtp(CheckOtpRequest request) async {
-    final raw = await _client.postRaw(
+  Future<OtpStatus> checkOtp(OtpRequest request) async {
+    final raw = await _client.postRawString(
       ApiConstants.checkOtp,
       body: request.toJson(),
     );
     return OtpStatus.fromApi(raw);
   }
 
-  Future<void> resendOtp(ResendOtpRequest request) async {
-    await _client.postEmpty(
-      ApiConstants.resendOtp,
-      body: request.toJson(),
-    );
+  Future<void> resendOtp({required String email}) async {
+    await _client.post(ApiConstants.resendOtp, body: {'email': email});
   }
 
-  Future<TokenResponse> refreshToken(RefreshTokenRequest request) async {
-    final json = await _client.postJson(
+  Future<AuthenticationResponse> refreshToken(String refreshToken) async {
+    final json = await _client.post(
       ApiConstants.refresh,
-      body: request.toJson(),
+      body: {'refreshToken': refreshToken},
     );
-    if (json == null) {
-      throw const ApiException(message: 'Boş cavab alındı');
-    }
-    return TokenResponse.fromJson(json);
+    return _auth(json);
   }
 
   Future<void> logout({required String refreshToken}) async {
-    await _client.postEmpty(
+    await _client.post(
       ApiConstants.logout,
+      auth: true,
       headers: {'Refresh-Token': refreshToken},
-      auth: true,
     );
   }
 
-  Future<void> forgotPassword(ForgotPasswordRequest request) async {
-    await _client.postEmpty(
+  Future<void> forgotPassword({required String email}) async {
+    await _client.post(
       ApiConstants.forgotPassword,
-      body: request.toJson(),
+      body: {'email': email},
     );
   }
 
-  Future<void> setPassword(SetPasswordRequest request) async {
-    await _client.postEmpty(
-      ApiConstants.setPassword,
-      body: request.toJson(),
-      auth: true,
-    );
-  }
-
-  Future<void> changePassword(ChangePasswordRequest request) async {
-    await _client.postEmpty(
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    await _client.post(
       ApiConstants.changePassword,
-      body: request.toJson(),
       auth: true,
+      body: {
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+        'confirmPassword': confirmPassword,
+      },
     );
   }
 
-  Future<AuthenticationResponse> callback({required String code}) async {
-    final json = await _client.getJson(
-      ApiConstants.callback,
-      query: {'code': code},
+  Future<void> setPassword({
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    await _client.post(
+      ApiConstants.setPassword,
+      auth: true,
+      body: {
+        'newPassword': newPassword,
+        'confirmPassword': confirmPassword,
+      },
     );
+  }
+
+  Future<void> updateUser(UpdateUserRequest request) async {
+    await _client.put(
+      ApiConstants.updateUser,
+      auth: true,
+      body: request.toJson(),
+    );
+  }
+
+  AuthenticationResponse _auth(Map<String, dynamic>? json) {
     if (json == null) {
       throw const ApiException(message: 'Boş cavab alındı');
     }

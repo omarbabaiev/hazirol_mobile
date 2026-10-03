@@ -1,11 +1,8 @@
 class ApiException implements Exception {
-  final int? statusCode;
   final String message;
+  final int? status;
 
-  const ApiException({
-    this.statusCode,
-    required this.message,
-  });
+  const ApiException({required this.message, this.status});
 
   @override
   String toString() => message;

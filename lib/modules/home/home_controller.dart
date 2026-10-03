@@ -1,20 +1,30 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/app/routes/app_routes.dart';
+import 'package:hazirol_mobile/app/routes/auth_navigation.dart';
 import 'package:hazirol_mobile/core/constants/storage_keys.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
 import 'package:hazirol_mobile/core/utils/xp_level.dart';
-import 'package:hazirol_mobile/data/mock/test_mock_data.dart';
+import 'package:hazirol_mobile/data/models/catalog_models.dart';
+import 'package:hazirol_mobile/data/repositories/gamification_repository.dart';
 import 'package:hazirol_mobile/data/models/home_models.dart';
-import 'package:hazirol_mobile/data/models/test_models.dart';
+import 'package:hazirol_mobile/data/models/profile_models.dart';
+import 'package:hazirol_mobile/data/models/mobile_models.dart';
+import 'package:hazirol_mobile/data/models/progress_api_models.dart';
 import 'package:hazirol_mobile/data/models/test_session_models.dart';
 import 'package:hazirol_mobile/data/models/user_progress_models.dart';
-import 'package:hazirol_mobile/modules/home/widgets/streak_claim_sheet.dart';
 import 'package:hazirol_mobile/modules/main/main_controller.dart';
 import 'package:hazirol_mobile/services/auth_service.dart';
+import 'package:hazirol_mobile/services/catalog_service.dart';
+import 'package:hazirol_mobile/services/home_service.dart';
 import 'package:hazirol_mobile/services/prep_profile_service.dart';
+import 'package:hazirol_mobile/modules/home/widgets/streak_claim_sheet.dart';
+import 'package:hazirol_mobile/modules/profile/widgets/devices_sheet.dart';
+import 'package:hazirol_mobile/services/device_service.dart';
+import 'package:hazirol_mobile/services/me_sync_service.dart';
 import 'package:hazirol_mobile/services/storage_service.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
 
@@ -23,10 +33,15 @@ class HomeController extends GetxController {
   final UserProgressService _progress = Get.find<UserProgressService>();
   final StorageService _storage = Get.find<StorageService>();
   final PrepProfileService _prep = Get.find<PrepProfileService>();
+  final CatalogService _catalog = Get.find<CatalogService>();
+  final HomeService _home = Get.find<HomeService>();
 
-  final isLoading = true.obs;
+  final isLoading = false.obs;
   final dailyQuestionGoal = 10.obs;
-  final expandedSubjectId = RxnString();
+  final catalogVersion = 0.obs;
+
+  /// Yearly leaderboard place. Null until it loads or when the user has none.
+  final leaderboardPosition = RxnInt();
 
   String get userName => _auth.currentUser?.name ?? 'İstifadəçi';
 
@@ -38,70 +53,98 @@ class HomeController extends GetxController {
 
   Rx<UserProgressState> get progressRx => _progress.progress;
 
-  /// Greeting line under the name — countdown when exam date is set.
-  String get greetingSubtitle {
-    final days = _prep.profile.value.daysUntilExam;
-    if (days == null) {
-      if (!_prep.profile.value.setupCompleted) {
-        return 'home_greeting_subtitle_set_date'.tr;
+  MobileHome? get _homeData => _home.home.value;
+
+  /// `banners` from `/mobile/home` (home placements only).
+  List<AppBanner> get banners => [
+        for (final b in _homeData?.banners ?? const <AppBanner>[])
+          if (b.placement.isEmpty || b.placement.startsWith('HOME')) b,
+      ];
+
+  /// Maps a banner `deepLink` to an in-app screen; unknown web links are
+  /// copied to the clipboard (no url launcher in the app).
+  void onBannerTap(AppBanner banner) {
+    final link = banner.deepLink?.trim() ?? '';
+    if (link.isEmpty) return;
+    final uri = Uri.tryParse(link);
+    final isWeb =
+        uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
+    final segments = <String>[
+      if (uri != null && !isWeb && uri.host.isNotEmpty) uri.host.toLowerCase(),
+      ...?uri?.pathSegments.map((s) => s.toLowerCase()),
+    ];
+    final actions = <String, VoidCallback>{
+      'subjects': onAllTests,
+      'tests': onAllTests,
+      'topics': onAllTests,
+      'mock-exam': onCheckReadiness,
+      'mock': onCheckReadiness,
+      'exam': onCheckReadiness,
+      'store': () => Get.toNamed(AppRoutes.store),
+      'shop': () => Get.toNamed(AppRoutes.store),
+      'subscription': () => Get.toNamed(AppRoutes.subscription),
+      'premium': () => Get.toNamed(AppRoutes.subscription),
+      'plans': () => Get.toNamed(AppRoutes.subscription),
+      'promo': () => Get.toNamed(AppRoutes.promo),
+      'mistakes': () => Get.toNamed(AppRoutes.mistakes),
+      'stats': () => Get.toNamed(AppRoutes.stats),
+      'saved': () => Get.toNamed(AppRoutes.saved),
+      'achievements': () => Get.toNamed(AppRoutes.achievements),
+      'referral': () => Get.toNamed(AppRoutes.referral),
+      'leaderboard': () => Get.find<MainController>().goToLeaderboard(),
+      'profile': onProfileTap,
+    };
+    for (final segment in segments) {
+      final action = actions[segment];
+      if (action != null) {
+        action();
+        return;
       }
-      return dailyMotivationKey.tr;
     }
-    if (days > 0) {
-      return 'home_greeting_subtitle_countdown'.trParams({'days': '$days'});
+    if (isWeb) {
+      Clipboard.setData(ClipboardData(text: link));
+      SnackbarHelper.showSuccess('home_banner_link_copied'.tr);
     }
-    if (days == 0) return 'home_greeting_subtitle_exam_today'.tr;
-    return 'home_greeting_subtitle_exam_passed'.tr;
   }
 
-  int get energyPoints => progressRx.value.energyPoints;
+  List<AchievementModel> get achievements => _progress.achievements;
 
-  int get streakDays => progressRx.value.streakDays;
-
-  /// Streak count after today's login claim (preview before claiming).
-  int get streakDaysPreview {
-    if (isActiveToday) {
-      return streakDays == 0 ? 1 : streakDays;
-    }
-    final last = progressRx.value.lastActiveDate;
-    final now = DateTime.now();
-    final yesterday = DateTime(now.year, now.month, now.day - 1);
-    final yesterdayIso =
-        '${yesterday.year.toString().padLeft(4, '0')}-'
-        '${yesterday.month.toString().padLeft(2, '0')}-'
-        '${yesterday.day.toString().padLeft(2, '0')}';
-    if (last == yesterdayIso) return streakDays + 1;
-    return 1;
+  /// Last unlocked badge in catalog order. There is no earned-at timestamp.
+  AchievementModel? get latestAchievement {
+    final unlocked = achievements.where((item) => item.unlocked);
+    if (unlocked.isEmpty) return null;
+    return unlocked.last;
   }
 
-  bool get isActiveToday => progressRx.value.isActiveToday;
-
-  int get streakRewardXp => UserProgressService.streakRewardXp;
-
-  bool get streakRewardClaimedToday => _progress.streakRewardClaimedToday;
-
-  DashboardStatsModel get dashboardStats => _progress.dashboardStats;
-
-  /// Consecutive login days (up to 7), counted from the day the streak
-  /// started — not aligned to calendar weekdays.
-  List<StreakDayModel> get weekStreak {
-    final streak = streakDays;
-    final filled = streak.clamp(0, 7);
-    final activeToday = isActiveToday;
-
-    return List.generate(7, (index) {
-      final completed = index < filled;
-      final isToday = activeToday && filled > 0 && index == filled - 1;
-      return StreakDayModel(
-        label: '${index + 1}',
-        completed: completed,
-        isToday: isToday,
-      );
-    });
+  /// Backend total XP (`/gamification/profile`, falling back to `/mobile/home`).
+  int get energyPoints {
+    final profile = _progress.profile.value;
+    if (profile != null) return profile.totalXp;
+    final homeXp = _homeData?.xpTotal ?? 0;
+    if (homeXp > 0) return homeXp;
+    return progressRx.value.energyPoints;
   }
 
-  int get activeDaysThisWeek =>
-      weekStreak.where((day) => day.completed).length;
+  DashboardStatsModel get dashboardStats {
+    final home = _homeData;
+    final overview = _progress.overview.value;
+    final base = _progress.dashboardStats;
+    final total =
+        (home?.totalTopics ?? 0) > 0 ? home!.totalTopics : overview.totalTopics;
+    final completed = (home?.totalTopics ?? 0) > 0
+        ? home!.completedTopics
+        : overview.completedTopics;
+    final done = completed.clamp(0, total);
+    return DashboardStatsModel(
+      overallPreparationPercent:
+          total == 0 ? 0 : (done * 100 ~/ total).clamp(0, 100),
+      averageScore: base.averageScore,
+      completedTopics: done,
+      openTopics: total - done,
+      questionsUntilNextStage: base.questionsUntilNextStage,
+      isActiveToday: home?.activeToday ?? base.isActiveToday,
+    );
+  }
 
   String get timeGreetingKey {
     final hour = DateTime.now().hour;
@@ -156,45 +199,46 @@ class HomeController extends GetxController {
     return _motivationKeys[dayIndex % _motivationKeys.length];
   }
 
+  HomeContinueCard? get _continueCard => _homeData?.continueCard;
+
+  /// Backend continue card (`IN_PROGRESS` attempt or `NEXT_TOPIC` quiz).
   ContinueTopicModel? get continueTopic {
-    final inProgress = TestMockData.course.topics
-        .where((topic) => topic.status == TestTopicStatus.inProgress)
-        .toList()
-      ..sort(
-        (a, b) => (b.progressPercent ?? 0).compareTo(a.progressPercent ?? 0),
-      );
+    catalogVersion.value;
+    final card = _continueCard;
+    if (card == null) return null;
 
-    if (inProgress.isEmpty) return null;
+    final total = card.questionCount;
+    final answered =
+        total > 0 ? card.answeredCount.clamp(0, total) : card.answeredCount;
+    final percent = total == 0 ? 0 : (answered * 100 ~/ total).clamp(0, 100);
+    final next = total > 0 ? (answered + 1).clamp(1, total) : answered + 1;
 
-    final topic = inProgress.first;
-    final categoryTopics = TestMockData.course.topics
-        .where((t) => t.category == topic.category)
-        .toList();
-    final topicIndex =
-        categoryTopics.indexWhere((t) => t.id == topic.id).clamp(0, 999) + 1;
-    final answered = ((topic.progressPercent ?? 0) * topic.questionCount / 100)
-        .round()
-        .clamp(0, topic.questionCount);
-    final next = (answered + 1).clamp(1, topic.questionCount);
+    final subjectTopics = card.subjectId == null
+        ? const <CatalogTopic>[]
+        : (_catalog.cachedTopics(card.subjectId!) ?? const <CatalogTopic>[]);
+    final topicIndex = subjectTopics.indexWhere((t) => t.id == card.topicId);
+    final topicName = _catalog.topicById(card.topicId)?.name;
+    final title = card.title.trim().isNotEmpty
+        ? card.title
+        : (topicName ?? 'home_cta_daily_practice'.tr);
 
     return ContinueTopicModel(
-      id: topic.id,
-      title: topic.title,
-      categoryLabel: _categoryLabel(topic.category),
-      progressPercent: topic.progressPercent ?? 0,
+      id: card.topicId ?? card.quizId ?? card.attemptId ?? '',
+      title: title,
+      categoryLabel: _subjectLabel(card.subjectId),
+      progressPercent: percent,
       answeredCount: answered,
-      totalQuestions: topic.questionCount,
+      totalQuestions: total,
       nextQuestionNumber: next,
-      topicIndex: topicIndex,
-      categoryTopicCount: categoryTopics.length,
-      accentColor: _categoryColor(topic.category),
-      icon: _categoryIcon(topic.category),
+      topicIndex: topicIndex < 0 ? 0 : topicIndex + 1,
+      categoryTopicCount: subjectTopics.length,
+      accentColor: _subjectColor(card.subjectId),
+      icon: _subjectIcon(card.subjectId),
     );
   }
 
-  String get primaryCtaButtonLabel => continueTopic != null
-      ? 'home_cta_continue'.tr
-      : 'home_start_button'.tr;
+  String get primaryCtaButtonLabel =>
+      continueTopic != null ? 'home_cta_continue'.tr : 'home_start_button'.tr;
 
   String get primaryCtaTitle {
     final topic = continueTopic;
@@ -205,11 +249,14 @@ class HomeController extends GetxController {
   String get primaryCtaSubtitle {
     final topic = continueTopic;
     if (topic != null) {
-      return 'home_cta_category_topic'.trParams({
-        'category': topic.categoryLabel,
-        'index': '${topic.topicIndex}',
-        'total': '${topic.categoryTopicCount}',
-      });
+      if (topic.topicIndex > 0 && topic.categoryTopicCount > 0) {
+        return 'home_cta_category_topic'.trParams({
+          'category': topic.categoryLabel,
+          'index': '${topic.topicIndex}',
+          'total': '${topic.categoryTopicCount}',
+        });
+      }
+      return topic.categoryLabel;
     }
     return 'home_cta_daily_practice_subtitle'.trParams({
       'count': '${dailyQuestionGoal.value}',
@@ -218,7 +265,7 @@ class HomeController extends GetxController {
 
   String? get primaryCtaProgressLabel {
     final topic = continueTopic;
-    if (topic == null) return null;
+    if (topic == null || topic.totalQuestions == 0) return null;
     return 'home_cta_questions_done'.trParams({
       'done': '${topic.answeredCount}',
       'total': '${topic.totalQuestions}',
@@ -227,9 +274,9 @@ class HomeController extends GetxController {
 
   String? get primaryCtaNextLabel {
     final topic = continueTopic;
-    if (topic == null) return null;
-    final left =
-        (topic.totalQuestions - topic.answeredCount).clamp(0, topic.totalQuestions);
+    if (topic == null || topic.totalQuestions == 0) return null;
+    final left = (topic.totalQuestions - topic.answeredCount)
+        .clamp(0, topic.totalQuestions);
     return 'home_cta_questions_left'.trParams({
       'total': '${topic.totalQuestions}',
       'left': '$left',
@@ -251,49 +298,37 @@ class HomeController extends GetxController {
       id: 'questions',
       titleKey: 'home_goal_solve_questions',
       titleParams: {'count': '$goal'},
-      xpReward: 20,
+      xpReward: 0,
       completed: questions >= goal,
       progress: goal == 0 ? 0 : (questions / goal).clamp(0.0, 1.0),
     );
   }
 
+  ScorePrediction? get _prediction => _home.prediction.value;
+
+  /// Weak topics recommended by `/progress/prediction`.
   List<WeakTopicModel> get weakTopics {
-    final items = TestMockData.course.topics.map((topic) {
-      final percent = _topicMastery(topic);
+    catalogVersion.value;
+    final recs = _prediction?.recommendations ?? const <TopicRecommendation>[];
+    final items = recs.map((r) {
+      final percent = r.currentPct.round().clamp(0, 100);
       return WeakTopicModel(
-        id: topic.id,
-        title: topic.title,
-        categoryLabel: _categoryLabel(topic.category),
+        id: r.topicId,
+        title: r.name,
+        categoryLabel: _subjectLabel(r.subjectId),
         percent: percent,
-        accentColor: _categoryColor(topic.category),
+        accentColor: _subjectColor(r.subjectId),
         critical: percent < 45,
       );
     }).toList()
       ..sort((a, b) => a.percent.compareTo(b.percent));
-
-    return items.where((t) => t.percent < 70).take(3).toList();
+    return items.take(3).toList();
   }
 
+  /// Readiness = backend predicted exam score.
   ReadinessSummaryModel get readinessSummary {
     final state = progressRx.value;
-    final topics = TestMockData.course.topics;
-    final topicAvg = topics.isEmpty
-        ? 0
-        : topics.fold<int>(0, (sum, t) => sum + _topicMastery(t)) ~/
-            topics.length;
-    final accuracy = state.accuracyPercent;
-    final mockScores = state.recentMockScores;
-    final mockAvg = mockScores.isEmpty
-        ? topicAvg
-        : mockScores.reduce((a, b) => a + b) ~/ mockScores.length;
-    final completion = state.overallPreparationPercent(topics.length);
-
-    final percent = (topicAvg * 0.40 +
-            accuracy * 0.25 +
-            mockAvg * 0.25 +
-            completion * 0.10)
-        .round()
-        .clamp(0, 100);
+    final percent = (_prediction?.predictedPct ?? 0).round().clamp(0, 100);
 
     final level = percent >= 75
         ? ReadinessLevel.ready
@@ -301,56 +336,64 @@ class HomeController extends GetxController {
             ? ReadinessLevel.medium
             : ReadinessLevel.risky;
 
+    final recs = _prediction?.recommendations ?? const <TopicRecommendation>[];
+    final riskCount = recs.where((r) => r.currentPct < 50).length;
     final weak = weakTopics;
-    final riskCount = weak.where((t) => t.critical || t.percent < 50).length;
 
     return ReadinessSummaryModel(
       percent: percent,
       level: level,
       riskTopicCount: riskCount,
       focusTopic: weak.isEmpty ? null : weak.first,
-      recentMockScores: mockScores,
+      recentMockScores: state.recentMockScores,
     );
   }
 
-  List<SubjectProgressModel> get subjectProgress => [
-        SubjectProgressModel(
-          id: 'logic',
-          title: 'test_category_logic'.tr,
-          percent: _categoryPercent(TestCategory.logic),
-          accentColor: AppColors.primary,
-          icon: AppIcons.logic,
-          subtitleKey: 'home_subject_progress',
-          topics: _topicsFor(TestCategory.logic),
-        ),
-        SubjectProgressModel(
-          id: 'informatics',
-          title: 'test_category_informatics'.tr,
-          percent: _categoryPercent(TestCategory.informatics),
-          accentColor: AppColors.skyDark,
-          icon: AppIcons.code,
-          subtitleKey: 'home_subject_progress',
-          topics: _topicsFor(TestCategory.informatics),
-        ),
-        SubjectProgressModel(
-          id: 'english',
-          title: 'home_subject_english'.tr,
-          percent: 42,
-          accentColor: AppColors.secondary,
-          icon: AppIcons.translate,
-          subtitleKey: 'home_subject_progress',
-        ),
-      ];
+  int get streakDays =>
+      _progress.profile.value?.currentStreak ?? _progress.streakDays;
 
-  String get rankLabel => XpLevel.tierFor(energyPoints).labelKey.tr;
+  String get rankLabel {
+    final remote = _progress.rankLabel;
+    if (remote.isNotEmpty) return remote;
+    final homeLabel = _homeData?.rankLabel;
+    if (homeLabel != null && homeLabel.isNotEmpty) return homeLabel;
+    return XpLevel.tierFor(energyPoints).labelKey.tr;
+  }
 
-  List<DailyGoalModel> get dailyGoals => [todayMainGoal];
+  List<PlanItem> get _planItems => _home.dailyPlan.value.items;
 
-  int get dailyGoalsCompleted => todayMainGoal.completed ? 1 : 0;
+  /// Daily plan from `/progress/daily-plan`.
+  List<DailyGoalModel> get dailyGoals {
+    final items = _planItems;
+    if (items.isEmpty) return [todayMainGoal];
+    return [
+      for (var i = 0; i < items.length; i++)
+        DailyGoalModel(
+          id: '$i',
+          titleKey: items[i].title.isNotEmpty
+              ? items[i].title
+              : 'home_cta_daily_practice',
+          xpReward: 0,
+          completed: items[i].done,
+          progress: items[i].done ? 1 : 0,
+        ),
+    ];
+  }
+
+  int get dailyGoalsCompleted => dailyGoals.where((g) => g.completed).length;
 
   List<HomeAlertModel> get homeAlerts => const [];
 
-  void onMissionTap(DailyGoalModel goal) => onTodayGoalTap();
+  void onMissionTap(DailyGoalModel goal) {
+    final index = int.tryParse(goal.id);
+    final items = _planItems;
+    if (index == null || index < 0 || index >= items.length) {
+      onTodayGoalTap();
+      return;
+    }
+    if (items[index].done) return;
+    _startPlanItem(items[index]);
+  }
 
   void onAlertTap(HomeAlertModel alert) => onPrimaryCta();
 
@@ -368,25 +411,119 @@ class HomeController extends GetxController {
   @override
   void onReady() {
     super.onReady();
-    _maybeShowStreakClaimSheet();
+    if (Get.find<DeviceService>().limitReached) {
+      Future<void>.delayed(Duration.zero, _promptDeviceLimit);
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _maybeShowStreakCelebration();
+    });
   }
 
-  Future<void> _maybeShowStreakClaimSheet() async {
-    if (streakRewardClaimedToday) return;
-    await Future<void>.delayed(const Duration(milliseconds: 400));
-    if (isClosed) return;
+  Future<void> _promptDeviceLimit() async {
+    if (!Get.find<DeviceService>().limitReached) return;
+    final result = await showDevicesSheet(limitReached: true);
+    if (result != DevicesSheetResult.continued) return;
+    try {
+      await Get.find<MeSyncService>().syncAll();
+    } catch (_) {}
+    await refreshDashboard();
+    await _maybeShowStreakCelebration();
+  }
+
+  /// Opens the streak sheet in the claim animation when this session's
+  /// check-in was the first one today.
+  Future<void> _maybeShowStreakCelebration() async {
+    final pending = _progress.takePendingStreakCelebration();
+    if (pending == null || !pending.firstToday) return;
     final context = Get.context;
-    if (context == null || !context.mounted) return;
-    await showStreakClaimSheet(context);
+    if (context == null) return;
+    await showStreakClaimSheet(
+      context,
+      autoCelebrateXp: pending.xpGained,
+    );
   }
 
   Future<void> loadDashboard() async {
-    isLoading.value = true;
+    if (!_auth.hasAccount) {
+      isLoading.value = false;
+      return;
+    }
+    isLoading.value = _homeData == null;
     try {
-      await Future<void>.delayed(const Duration(milliseconds: 250));
+      await Future.wait([
+        if (_homeData == null) _home.refreshHome(),
+        _loadLeaderboardPosition(),
+      ]);
+      await _loadCatalogContext();
     } finally {
       isLoading.value = false;
     }
+  }
+
+  /// Pull-to-refresh: `/mobile/home`, plan, prediction and gamification.
+  Future<void> refreshDashboard() async {
+    if (!_auth.hasAccount) return;
+    await Future.wait([
+      _home.refreshHome(),
+      _progress.syncRemote(),
+      _loadLeaderboardPosition(),
+    ]);
+    await _loadCatalogContext();
+  }
+
+  /// Subject names / topic order for the continue card labels.
+  Future<void> _loadCatalogContext() async {
+    try {
+      await _catalog.loadSubjects();
+      final subjectId = _continueCard?.subjectId;
+      if (subjectId != null) await _catalog.loadTopics(subjectId);
+    } catch (_) {
+      // Labels fall back to generic text.
+    }
+    catalogVersion.value++;
+  }
+
+  Future<void> _loadLeaderboardPosition() async {
+    if (!_auth.hasAccount || !Get.isRegistered<GamificationRepository>()) {
+      return;
+    }
+    try {
+      final board =
+          await Get.find<GamificationRepository>().getYearlyLeaderboard();
+      final me = board.me;
+      leaderboardPosition.value = me != null && me.eligible ? me.position : null;
+    } catch (_) {
+      // Keep the last known place.
+    }
+  }
+
+  void onXpTap() {
+    if (!_auth.hasAccount) {
+      AuthNavigation.toLogin();
+      return;
+    }
+    Get.toNamed(AppRoutes.xpHistory);
+  }
+
+  void onLeagueTap() {
+    if (!_auth.hasAccount) {
+      AuthNavigation.toLogin();
+      return;
+    }
+    Get.toNamed(AppRoutes.rankMap);
+  }
+
+  void onRatingTap() => Get.find<MainController>().goToLeaderboard();
+
+  Future<void> onStreakTap() async {
+    if (!_auth.hasAccount) {
+      AuthNavigation.toLogin();
+      return;
+    }
+    final context = Get.context;
+    if (context == null) return;
+    await showStreakClaimSheet(context);
   }
 
   void onViewAllTopics() => onAllTests();
@@ -395,73 +532,64 @@ class HomeController extends GetxController {
     Get.find<MainController>().goToProfile();
   }
 
-  Future<void> onStreakCardTap() async {
-    if (streakRewardClaimedToday) {
-      SnackbarHelper.showInfo(
-        'home_streak_title'.tr,
-        'home_streak_reward_already'.tr,
-      );
+  void onNotificationsTap() {
+    if (!_auth.hasAccount) {
+      AuthNavigation.toLogin();
       return;
     }
-
-    final context = Get.context;
-    if (context == null) return;
-    await showStreakClaimSheet(context);
-  }
-
-  /// Claims today's streak reward from the sheet. Returns XP earned.
-  Future<int> claimStreakFromSheet() async {
-    if (streakRewardClaimedToday) return 0;
-    return _progress.claimStreakReward();
-  }
-
-  void onNotificationsTap() {
-    SnackbarHelper.showInfo('coming_soon'.tr, 'feature_coming_soon'.tr);
+    Get.toNamed(AppRoutes.notifications);
   }
 
   void onPrimaryCta() => onContinueTopic();
 
-  void onCheckReadiness() {
-    Get.toNamed(
-      AppRoutes.testSession,
-      arguments: TestSessionArgs(
-        topicId: 'mock_diagnostic',
-        topicTitle: 'home_readiness_check_title'.tr,
-        mode: SessionMode.mockExam,
-        questionLimit: 20,
-      ),
-    );
-  }
+  void onCheckReadiness() => Get.toNamed(AppRoutes.mockExam);
 
   void onContinueTopic() {
-    final topic = continueTopic;
-    if (topic != null) {
-      _openTopic(topic.id, topic.title);
-      return;
+    final card = _continueCard;
+    if (card != null) {
+      final title = continueTopic?.title ?? card.title;
+      final mode = _modeForFormat(card.format);
+      if (card.isInProgress && card.attemptId != null) {
+        _openSession(TestSessionArgs(
+          topicId: card.topicId ?? card.quizId ?? card.attemptId!,
+          topicTitle: title,
+          mode: mode,
+          attemptId: card.attemptId,
+          quizId: card.quizId,
+          subjectId: card.subjectId,
+        ));
+        return;
+      }
+      if (card.quizId != null) {
+        _openSession(TestSessionArgs(
+          topicId: card.topicId ?? card.quizId!,
+          topicTitle: title,
+          mode: mode,
+          quizId: card.quizId,
+          subjectId: card.subjectId,
+        ));
+        return;
+      }
     }
 
-    final open = TestMockData.course.topics
-        .where((t) => t.status != TestTopicStatus.completed)
-        .toList();
-    if (open.isNotEmpty) {
-      _openTopic(open.first.id, open.first.title);
+    final nextPlanItem = _planItems.firstWhereOrNull((i) => !i.done);
+    if (nextPlanItem != null) {
+      _startPlanItem(nextPlanItem);
       return;
     }
 
     onAllTests();
   }
 
-  void onWeakTopicTap(WeakTopicModel topic) {
-    _openTopic(topic.id, topic.title);
-  }
+  void onWeakTopicTap(WeakTopicModel topic) => _openWeakTopic(topic);
 
   void onPracticeWeakTopics() {
-    if (weakTopics.isEmpty) {
+    final weak = weakTopics;
+    if (weak.isEmpty) {
       onAllTests();
       return;
     }
-    final first = weakTopics.first;
-    _openTopic(first.id, first.title);
+    _openWeakTopic(weak.first);
   }
 
   void onAllTests() {
@@ -472,116 +600,149 @@ class HomeController extends GetxController {
     Get.toNamed(AppRoutes.subjects);
   }
 
-  void onSubjectTap(SubjectProgressModel subject) {
-    if (subject.comingSoon) {
-      SnackbarHelper.showInfo(
-        'home_subject_english'.tr,
-        subject.lockReason ?? 'feature_coming_soon'.tr,
-      );
-      return;
-    }
-
-    if (expandedSubjectId.value == subject.id) {
-      expandedSubjectId.value = null;
-    } else {
-      expandedSubjectId.value = subject.id;
-    }
-  }
-
-  void onSubjectTopicTap(SubjectTopicProgress topic) {
-    _openTopic(topic.id, topic.title);
-  }
-
   void onTodayGoalTap() {
     if (todayMainGoal.completed) return;
     onPrimaryCta();
   }
 
-  void _openTopic(String id, String title) {
-    final resolved = _resolvePlayableQuiz(id, title);
-    Get.toNamed(
-      AppRoutes.testSession,
-      arguments: TestSessionArgs(
-        topicId: resolved.id,
-        topicTitle: resolved.title,
-        mode: SessionMode.practice,
-      ),
-    );
+  void _startPlanItem(PlanItem item) {
+    final title =
+        item.title.isNotEmpty ? item.title : 'home_cta_daily_practice'.tr;
+    switch (item.type) {
+      case 'MISTAKE_REPLAY':
+      case 'REVIEW_DUE':
+        _openSession(TestSessionArgs(
+          topicId: item.topicId ?? item.subjectId ?? 'mistakes',
+          topicTitle: title,
+          mode: SessionMode.mistakesReview,
+          review: ReviewKind.mistakes,
+          subjectId: item.subjectId,
+        ));
+        return;
+      case 'SUBJECT_MOCK':
+      case 'GENERAL_MOCK':
+        if (item.quizId == null) {
+          Get.toNamed(AppRoutes.mockExam);
+          return;
+        }
+        _openSession(TestSessionArgs(
+          topicId: item.quizId!,
+          topicTitle: title,
+          mode: SessionMode.mockExam,
+          quizId: item.quizId,
+          subjectId: item.subjectId,
+        ));
+        return;
+      case 'WEAK_TOPIC_QUIZ':
+        if (item.quizId == null) {
+          _openSession(TestSessionArgs(
+            topicId: item.topicId ?? item.subjectId ?? 'weak_topics',
+            topicTitle: title,
+            mode: SessionMode.practice,
+            review: ReviewKind.weakTopics,
+            subjectId: item.subjectId,
+          ));
+          return;
+        }
+        _openSession(TestSessionArgs(
+          topicId: item.topicId ?? item.quizId!,
+          topicTitle: title,
+          mode: SessionMode.practice,
+          quizId: item.quizId,
+          subjectId: item.subjectId,
+        ));
+        return;
+      default:
+        if (item.quizId == null) {
+          onAllTests();
+          return;
+        }
+        _openSession(TestSessionArgs(
+          topicId: item.topicId ?? item.quizId!,
+          topicTitle: title,
+          mode: SessionMode.practice,
+          quizId: item.quizId,
+          subjectId: item.subjectId,
+        ));
+    }
   }
 
-  /// Mövzu id → first incomplete quiz; quiz id stays as-is.
-  ({String id, String title}) _resolvePlayableQuiz(String id, String title) {
-    final topic = TestMockData.course.topicById(id);
-    if (topic == null || topic.quizzes.isEmpty) {
-      return (id: id, title: title);
-    }
+  /// Recommendation → first unfinished accessible topic quiz, else a
+  /// server-built weak-topic review.
+  Future<void> _openWeakTopic(WeakTopicModel topic) async {
+    final subjectId = _prediction?.recommendations
+        .firstWhereOrNull((r) => r.topicId == topic.id)
+        ?.subjectId;
 
-    for (final quiz in topic.quizzes) {
-      if (_progress.bestScoreFor(quiz.id) < 70) {
-        return (id: quiz.id, title: '${topic.title} · ${quiz.title}');
-      }
-    }
-
-    final first = topic.quizzes.first;
-    return (id: first.id, title: '${topic.title} · ${first.title}');
-  }
-
-  int _topicMastery(TestTopicModel topic) {
-    if (topic.quizzes.isNotEmpty) {
-      final scores = topic.quizzes
-          .map((q) => _progress.bestScoreFor(q.id))
-          .where((s) => s > 0)
+    CatalogQuiz? quiz;
+    try {
+      final quizzes = await _catalog.loadQuizzes(topic.id);
+      final playable = quizzes
+          .where((q) => q.accessible && q.format == QuizFormats.topicQuiz)
           .toList();
-      if (scores.isNotEmpty) {
-        return scores.reduce((a, b) => a + b) ~/ scores.length;
-      }
+      quiz =
+          playable.firstWhereOrNull((q) => _progress.bestScoreFor(q.id) < 70) ??
+              playable.firstOrNull;
+    } catch (_) {
+      quiz = null;
     }
-    if (topic.isCompleted) return topic.bestScore ?? 100;
-    if (topic.status == TestTopicStatus.inProgress) {
-      return topic.progressPercent ?? topic.bestScore ?? 0;
+
+    if (quiz != null) {
+      _openSession(TestSessionArgs(
+        topicId: topic.id,
+        topicTitle: quiz.title.isNotEmpty
+            ? '${topic.title} · ${quiz.title}'
+            : topic.title,
+        mode: SessionMode.practice,
+        quizId: quiz.id,
+        subjectId: subjectId,
+      ));
+      return;
     }
-    return topic.bestScore ?? 0;
+
+    _openSession(TestSessionArgs(
+      topicId: topic.id,
+      topicTitle: topic.title,
+      mode: SessionMode.practice,
+      review: ReviewKind.weakTopics,
+      subjectId: subjectId,
+    ));
   }
 
-  List<SubjectTopicProgress> _topicsFor(TestCategory category) {
-    return TestMockData.course.topics
-        .where((topic) => topic.category == category)
-        .map((topic) {
-      final percent = _topicMastery(topic);
-      return SubjectTopicProgress(
-        id: topic.id,
-        title: topic.title,
-        percent: percent,
-        isWeak: percent < 50,
-      );
-    }).toList()
-      ..sort((a, b) => a.percent.compareTo(b.percent));
+  void _openSession(TestSessionArgs args) {
+    Get.toNamed(AppRoutes.testSession, arguments: args);
   }
 
-  int _categoryPercent(TestCategory category) {
-    final topics =
-        TestMockData.course.topics.where((topic) => topic.category == category);
-    if (topics.isEmpty) return 0;
-
-    final total = topics.fold<int>(0, (sum, topic) => sum + _topicMastery(topic));
-    return total ~/ topics.length;
+  SessionMode _modeForFormat(String? format) {
+    return format == QuizFormats.subjectMock ||
+            format == QuizFormats.generalMock
+        ? SessionMode.mockExam
+        : SessionMode.practice;
   }
 
-  String _categoryLabel(TestCategory category) {
-    return category == TestCategory.logic
-        ? 'test_category_logic'.tr
-        : 'test_category_informatics'.tr;
+  String _subjectCode(String? subjectId) =>
+      _catalog.subjectById(subjectId)?.code.toLowerCase() ?? '';
+
+  String _subjectLabel(String? subjectId) {
+    final name = _catalog.subjectById(subjectId)?.name;
+    if (name != null && name.trim().isNotEmpty) return name;
+    final code = _subjectCode(subjectId);
+    if (code.contains('inf')) return 'test_category_informatics'.tr;
+    if (code.contains('eng')) return 'home_subject_english'.tr;
+    return 'test_category_logic'.tr;
   }
 
-  Color _categoryColor(TestCategory category) {
-    return category == TestCategory.logic
-        ? AppColors.primary
-        : AppColors.skyDark;
+  Color _subjectColor(String? subjectId) {
+    final code = _subjectCode(subjectId);
+    if (code.contains('inf')) return AppColors.skyDark;
+    if (code.contains('eng')) return AppColors.secondary;
+    return AppColors.primary;
   }
 
-  IconData _categoryIcon(TestCategory category) {
-    return category == TestCategory.logic
-        ? AppIcons.logic
-        : AppIcons.code;
+  IconData _subjectIcon(String? subjectId) {
+    final code = _subjectCode(subjectId);
+    if (code.contains('inf')) return AppIcons.code;
+    if (code.contains('eng')) return AppIcons.translate;
+    return AppIcons.logic;
   }
 }

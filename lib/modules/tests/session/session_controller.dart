@@ -1,30 +1,38 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/app/routes/app_routes.dart';
-import 'package:hazirol_mobile/core/constants/storage_keys.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
+import 'package:hazirol_mobile/core/theme/app_colors.dart';
+import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
-import 'package:hazirol_mobile/core/utils/quiz_stars.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
-import 'package:hazirol_mobile/data/mock/question_mock_data.dart';
-import 'package:hazirol_mobile/data/models/prep_profile_models.dart';
+import 'package:hazirol_mobile/core/widgets/soft_dialog.dart';
+import 'package:hazirol_mobile/data/models/exam_models.dart';
 import 'package:hazirol_mobile/data/models/test_session_models.dart';
+import 'package:hazirol_mobile/data/repositories/exam_repository.dart';
 import 'package:hazirol_mobile/modules/tests/widgets/question_navigator_sheet.dart';
 import 'package:hazirol_mobile/services/auth_service.dart';
 import 'package:hazirol_mobile/services/mistakes_service.dart';
-import 'package:hazirol_mobile/services/storage_service.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
 
+/// Server-side exam attempt: answers and flags are persisted immediately,
+/// so an unfinished attempt can be resumed later (home "continue" card).
 class SessionController extends GetxController {
   final UserProgressService _progress = Get.find<UserProgressService>();
-  final StorageService _storage = Get.find<StorageService>();
+  final ExamRepository _exam = Get.find<ExamRepository>();
   late final TestSessionArgs args;
   final questions = <QuestionModel>[].obs;
   late DateTime _startedAt;
   PageController? _pageController;
+  ExamAttempt? _attempt;
 
   PageController get pageController => _pageController!;
 
   final isLoading = true.obs;
+
+  /// Attempt loaded but the quiz has no questions — view shows empty state.
+  final hasNoQuestions = false.obs;
+  final isFinishing = false.obs;
   final currentIndex = 0.obs;
   final selectedOptionId = RxnString();
   final answers = <String, String>{}.obs;
@@ -32,6 +40,7 @@ class SessionController extends GetxController {
   final isTransitioning = false.obs;
 
   final _questionDurations = <String, int>{};
+  final _pendingWrites = <Future<void>>{};
   DateTime? _currentQuestionStartedAt;
   bool _sessionCompleted = false;
 
@@ -45,32 +54,24 @@ class SessionController extends GetxController {
 
   int get answeredCount => answers.length;
 
+  DateTime? get expiresAt => _attempt?.expiresAt;
+
   bool get isCurrentQuestionFlagged =>
       flaggedQuestionIds.contains(currentQuestion.id);
 
   Set<int> get answeredIndices {
-    return questions
-        .asMap()
-        .entries
-        .where((entry) {
-          return answers.containsKey(entry.value.id);
-        })
-        .map((entry) => entry.key)
-        .toSet();
+    return {
+      for (var i = 0; i < questions.length; i++)
+        if (answers.containsKey(questions[i].id)) i,
+    };
   }
 
   Set<int> get flaggedIndices {
-    return questions
-        .asMap()
-        .entries
-        .where((entry) {
-          return flaggedQuestionIds.contains(entry.value.id);
-        })
-        .map((entry) => entry.key)
-        .toSet();
+    return {
+      for (var i = 0; i < questions.length; i++)
+        if (flaggedQuestionIds.contains(questions[i].id)) i,
+    };
   }
-
-  String get _draftKey => TestSessionArgs.draftKey(args.topicId, args.mode);
 
   @override
   void onInit() {
@@ -78,66 +79,96 @@ class SessionController extends GetxController {
     args = TestSessionArgs.fromArguments(Get.arguments);
     _pageController = PageController();
     _startedAt = DateTime.now();
-    _loadQuestions();
+    _loadAttempt();
   }
 
-  Future<void> _loadQuestions() async {
+  Future<void> _loadAttempt() async {
     isLoading.value = true;
     try {
-      await Future<void>.delayed(const Duration(milliseconds: 500));
-
-      List<QuestionModel> loaded;
-      if (args.presetQuestions != null && args.presetQuestions!.isNotEmpty) {
-        loaded = List<QuestionModel>.from(args.presetQuestions!);
-      } else if (args.mode == SessionMode.mockExam) {
-        loaded = QuestionMockData.pooled(
-          limit: args.questionLimit ?? 60,
-        );
-      } else {
-        loaded = QuestionMockData.forTopic(args.topicId);
-        final limit = args.questionLimit;
-        if (limit != null && loaded.length > limit) {
-          loaded = loaded.take(limit).toList();
-        }
+      if (!Get.find<AuthService>().hasAccount) {
+        throw ApiException(message: 'auth_required_for_tests'.tr);
       }
 
-      questions.assignAll(loaded);
+      final attempt = await _startOrResume();
+      _attempt = attempt;
+      if (attempt.startedAt != null) _startedAt = attempt.startedAt!;
 
+      questions.assignAll(attempt.questions.map(QuestionModel.fromAttempt));
       if (questions.isEmpty) {
-        SnackbarHelper.showError('test_session_no_questions'.tr);
-        Future.microtask(Get.back);
+        hasNoQuestions.value = true;
         return;
       }
 
-      final initialIndex = args.initialQuestionIndex;
-      if (initialIndex != null) {
+      for (final q in attempt.questions) {
+        final label = q.selectedLabel;
+        if (label != null) answers[q.questionId] = label;
+        if (q.flagged) flaggedQuestionIds.add(q.questionId);
+      }
+
+      final initialIndex = args.initialQuestionIndex ?? _firstUnansweredIndex();
+      if (initialIndex > 0) {
         await _applyInitialIndex(initialIndex);
-        _startQuestionTimer();
-        return;
+      } else {
+        selectedOptionId.value = answers[currentQuestion.id];
       }
-
-      final draft = _readDraft();
-      if (draft != null) {
-        final shouldResume = await _askResumeDraft();
-        if (shouldResume == true) {
-          _restoreDraft(draft);
-        } else if (shouldResume == false) {
-          await _clearDraft();
-        }
-      }
-
       _startQuestionTimer();
+    } on ApiException catch (e) {
+      if (isClosed) return;
+      SnackbarHelper.showError(e.message);
+      Future.microtask(Get.back);
+    } catch (_) {
+      if (isClosed) return;
+      SnackbarHelper.showError('error_generic'.tr);
+      Future.microtask(Get.back);
     } finally {
-      isLoading.value = false;
+      if (!isClosed) isLoading.value = false;
     }
+  }
+
+  Future<ExamAttempt> _startOrResume() async {
+    final attemptId = args.attemptId;
+    if (attemptId != null) return _exam.getAttempt(attemptId);
+
+    switch (args.review) {
+      case ReviewKind.mistakes:
+        return _exam.replayMistakes(subjectId: args.subjectId);
+      case ReviewKind.weakTopics:
+        return _exam.reviewWeakTopics(subjectId: args.subjectId);
+      case null:
+        break;
+    }
+
+    final quizId = args.quizId;
+    if (quizId == null) {
+      throw ApiException(message: 'test_session_no_questions'.tr);
+    }
+    try {
+      return await _exam.startAttempt(quizId);
+    } on ApiException catch (e) {
+      if (e.status != 409) rethrow;
+      final inProgress = await _exam.getInProgress();
+      for (final attempt in inProgress) {
+        if (attempt.quizId == quizId) return attempt;
+      }
+      rethrow;
+    }
+  }
+
+  int _firstUnansweredIndex() {
+    if (answers.isEmpty) return 0;
+    for (var i = 0; i < questions.length; i++) {
+      if (!answers.containsKey(questions[i].id)) return i;
+    }
+    return 0;
   }
 
   Future<void> _applyInitialIndex(int index) async {
     final safeIndex = index.clamp(0, questions.length - 1);
     currentIndex.value = safeIndex;
-    await Future<void>.delayed(Duration.zero);
-    pageController.jumpToPage(safeIndex);
     selectedOptionId.value = answers[currentQuestion.id];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (pageController.hasClients) pageController.jumpToPage(safeIndex);
+    });
   }
 
   void _startQuestionTimer() {
@@ -147,7 +178,6 @@ class SessionController extends GetxController {
   void _recordQuestionTime(String questionId) {
     final startedAt = _currentQuestionStartedAt;
     if (startedAt == null) return;
-
     final elapsed = DateTime.now().difference(startedAt).inSeconds;
     _questionDurations[questionId] =
         (_questionDurations[questionId] ?? 0) + elapsed;
@@ -156,51 +186,75 @@ class SessionController extends GetxController {
 
   @override
   void onClose() {
-    if (!_sessionCompleted) {
-      _saveDraft();
-    }
     _pageController?.dispose();
     super.onClose();
   }
 
   void selectOption(String optionId) {
-    if (isTransitioning.value) return;
+    if (isTransitioning.value || isFinishing.value) return;
+    final questionId = currentQuestion.id;
 
     if (selectedOptionId.value == optionId) {
       selectedOptionId.value = null;
-      answers.remove(currentQuestion.id);
+      answers.remove(questionId);
       HapticHelper.light();
-      _saveDraft();
+      _sendAnswer(questionId, null);
       return;
     }
 
     HapticHelper.selection();
     selectedOptionId.value = optionId;
-    answers[currentQuestion.id] = optionId;
-    _saveDraft();
+    answers[questionId] = optionId;
+    _sendAnswer(questionId, optionId);
   }
 
   void toggleFlag() {
-    if (isTransitioning.value) return;
+    if (isTransitioning.value || isFinishing.value) return;
 
     final questionId = currentQuestion.id;
-    if (flaggedQuestionIds.contains(questionId)) {
-      flaggedQuestionIds.remove(questionId);
-      HapticHelper.light();
-    } else {
+    final flagged = !flaggedQuestionIds.contains(questionId);
+    if (flagged) {
       flaggedQuestionIds.add(questionId);
       HapticHelper.medium();
+    } else {
+      flaggedQuestionIds.remove(questionId);
+      HapticHelper.light();
     }
-    _saveDraft();
+    final attemptId = _attempt?.attemptId;
+    if (attemptId == null) return;
+    _track(
+      _exam
+          .flag(attemptId: attemptId, questionId: questionId, flagged: flagged)
+          .catchError((_) {}),
+    );
   }
 
-  void _saveCurrentSelection() {
-    final selected = selectedOptionId.value;
-    if (selected != null) {
-      answers[currentQuestion.id] = selected;
-    } else {
-      answers.remove(currentQuestion.id);
-    }
+  void _sendAnswer(String questionId, String? label) {
+    final attemptId = _attempt?.attemptId;
+    if (attemptId == null) return;
+    _track(() async {
+      try {
+        await _exam.answer(
+          attemptId: attemptId,
+          questionId: questionId,
+          label: label,
+        );
+      } on ApiException catch (e) {
+        if (e.status == 410) {
+          SnackbarHelper.showError('test_attempt_expired'.tr);
+          await _finishSession();
+          return;
+        }
+        SnackbarHelper.showError(e.message);
+      } catch (_) {
+        SnackbarHelper.showError('error_generic'.tr);
+      }
+    }());
+  }
+
+  void _track(Future<void> future) {
+    _pendingWrites.add(future);
+    future.whenComplete(() => _pendingWrites.remove(future));
   }
 
   Future<void> goToQuestion(int targetIndex) async {
@@ -208,7 +262,6 @@ class SessionController extends GetxController {
     if (targetIndex == currentIndex.value) return;
     if (targetIndex < 0 || targetIndex >= questions.length) return;
 
-    _saveCurrentSelection();
     _recordQuestionTime(currentQuestion.id);
     HapticHelper.medium();
 
@@ -219,11 +272,9 @@ class SessionController extends GetxController {
         duration: _pageDuration,
         curve: _pageCurve,
       );
-
       currentIndex.value = targetIndex;
       selectedOptionId.value = answers[currentQuestion.id];
       _startQuestionTimer();
-      _saveDraft();
     } finally {
       isTransitioning.value = false;
     }
@@ -231,7 +282,6 @@ class SessionController extends GetxController {
 
   Future<void> openQuestionNavigator() async {
     if (isTransitioning.value) return;
-
     HapticHelper.light();
 
     final targetIndex = await QuestionNavigatorSheet.show(
@@ -246,21 +296,17 @@ class SessionController extends GetxController {
   }
 
   Future<void> goNext() async {
-    if (isTransitioning.value) return;
-
-    _saveCurrentSelection();
+    if (isTransitioning.value || isFinishing.value) return;
 
     if (isLastQuestion) {
-      final unanswered = questions
-          .where((question) => !answers.containsKey(question.id))
-          .length;
+      final unanswered =
+          questions.where((q) => !answers.containsKey(q.id)).length;
       if (unanswered > 0) {
         final confirmed = await _confirmFinish(unanswered);
         if (!confirmed) return;
       }
-
       HapticHelper.success();
-      _finishSession();
+      await _finishSession();
       return;
     }
 
@@ -298,223 +344,89 @@ class SessionController extends GetxController {
     return result ?? false;
   }
 
-  Future<bool?> _askResumeDraft() async {
-    return Get.dialog<bool>(
-      AlertDialog(
-        title: Text('test_resume_session_title'.tr),
-        content: Text('test_resume_session_message'.tr),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back(result: false),
-            child: Text('test_resume_new'.tr),
-          ),
-          TextButton(
-            onPressed: () => Get.back(result: true),
-            child: Text('test_resume_confirm'.tr),
-          ),
-        ],
-      ),
-      barrierDismissible: false,
-    );
-  }
-
-  void _restoreDraft(SavedTestSession draft) {
-    answers.assignAll(draft.answers);
-    flaggedQuestionIds
-      ..clear()
-      ..addAll(draft.flaggedQuestionIds);
-    _questionDurations
-      ..clear()
-      ..addAll(draft.questionDurations);
-    _startedAt = DateTime.tryParse(draft.startedAtIso) ?? DateTime.now();
-
-    final safeIndex = draft.currentIndex.clamp(0, questions.length - 1);
-    currentIndex.value = safeIndex;
-    selectedOptionId.value = answers[currentQuestion.id];
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (pageController.hasClients) {
-        pageController.jumpToPage(safeIndex);
-      }
-    });
-  }
-
-  SavedTestSession? _readDraft() {
-    final allDrafts =
-        _storage.read<Map<String, dynamic>>(StorageKeys.testSessionDrafts);
-    if (allDrafts == null) return null;
-
-    final raw = allDrafts[_draftKey];
-    if (raw is! Map) return null;
-
-    return SavedTestSession.fromJson(Map<String, dynamic>.from(raw));
-  }
-
-  Future<void> _saveDraft() async {
-    if (questions.isEmpty) return;
-
-    final allDrafts = Map<String, dynamic>.from(
-      _storage.read<Map<String, dynamic>>(StorageKeys.testSessionDrafts) ?? {},
-    );
-
-    final draft = SavedTestSession(
-      topicId: args.topicId,
-      topicTitle: args.topicTitle,
-      mode: args.mode,
-      currentIndex: currentIndex.value,
-      answers: Map<String, String>.from(answers),
-      flaggedQuestionIds: flaggedQuestionIds.toList(),
-      questionDurations: Map<String, int>.from(_questionDurations),
-      startedAtIso: _startedAt.toIso8601String(),
-      savedAtIso: DateTime.now().toIso8601String(),
-    );
-
-    allDrafts[_draftKey] = draft.toJson();
-    await _storage.write(StorageKeys.testSessionDrafts, allDrafts);
-  }
-
-  Future<void> _clearDraft() async {
-    final allDrafts =
-        _storage.read<Map<String, dynamic>>(StorageKeys.testSessionDrafts);
-    if (allDrafts == null || !allDrafts.containsKey(_draftKey)) return;
-
-    final updated = Map<String, dynamic>.from(allDrafts)..remove(_draftKey);
-    if (updated.isEmpty) {
-      await _storage.remove(StorageKeys.testSessionDrafts);
-      return;
-    }
-    await _storage.write(StorageKeys.testSessionDrafts, updated);
-  }
-
   Future<void> _finishSession() async {
-    _recordQuestionTime(currentQuestion.id);
+    final attempt = _attempt;
+    if (attempt == null || _sessionCompleted || isFinishing.value) return;
+    isFinishing.value = true;
+    if (questions.isNotEmpty) _recordQuestionTime(currentQuestion.id);
 
-    final questionStats = <QuestionResultStat>[];
-    var correctCount = 0;
+    try {
+      if (_pendingWrites.isNotEmpty) {
+        await Future.wait(_pendingWrites.toList());
+      }
+      final previousBest =
+          attempt.quizId == null ? 0 : _progress.bestStarsFor(attempt.quizId!);
+      final apiResult = await _exam.finish(attempt.attemptId);
+      _sessionCompleted = true;
 
-    for (var i = 0; i < questions.length; i++) {
-      final question = questions[i];
-      final selected = answers[question.id];
-      final wasAnswered = selected != null;
-      final isCorrect = wasAnswered && selected == question.correctOptionId;
-      if (isCorrect) correctCount++;
-
-      questionStats.add(
-        QuestionResultStat(
-          questionNumber: i + 1,
-          questionId: question.id,
-          durationSeconds: _questionDurations[question.id] ?? 0,
-          isCorrect: isCorrect,
-          wasAnswered: wasAnswered,
-          wasFlagged: flaggedQuestionIds.contains(question.id),
-        ),
+      final result = _toResultModel(apiResult, previousBest);
+      final earnedXp = await _progress.recordTestResult(result);
+      if (Get.isRegistered<MistakesService>()) {
+        Get.find<MistakesService>().syncRemote();
+      }
+      Get.offNamed(
+        AppRoutes.testResult,
+        arguments: _toResultModel(apiResult, previousBest, earnedXp: earnedXp),
       );
+    } on ApiException catch (e) {
+      SnackbarHelper.showError(e.message);
+    } catch (_) {
+      SnackbarHelper.showError('error_generic'.tr);
+    } finally {
+      isFinishing.value = false;
     }
+  }
 
-    final duration = DateTime.now().difference(_startedAt).inSeconds;
-    final countsTowardProgress = args.mode != SessionMode.startFresh &&
-        args.mode != SessionMode.mistakesReview;
-
-    final provisional = TestResultModel(
+  TestResultModel _toResultModel(
+    AttemptResult api,
+    int previousBest, {
+    int earnedXp = 0,
+  }) {
+    return TestResultModel.fromAttemptResult(
+      api,
       topicId: args.topicId,
       topicTitle: args.topicTitle,
       mode: args.mode,
-      totalQuestions: questions.length,
-      correctCount: correctCount,
-      durationSeconds: duration,
-      questionStats: questionStats,
-      countsTowardProgress: countsTowardProgress,
-    );
-
-    final earnedXp = countsTowardProgress
-        ? UserProgressService.calculateEnergyPoints(provisional)
-        : 0;
-    final earnedStars = countsTowardProgress
-        ? QuizStars.fromScore(provisional.scorePercent)
-        : 0;
-    final previousBest = _progress.bestStarsFor(args.topicId);
-    final isNewStarRecord =
-        countsTowardProgress && earnedStars > previousBest;
-
-    final result = TestResultModel(
-      topicId: provisional.topicId,
-      topicTitle: provisional.topicTitle,
-      mode: provisional.mode,
-      totalQuestions: provisional.totalQuestions,
-      correctCount: provisional.correctCount,
-      durationSeconds: provisional.durationSeconds,
-      questionStats: provisional.questionStats,
-      countsTowardProgress: countsTowardProgress,
+      questionIds: [for (final q in questions) q.id],
+      answers: answers,
+      flaggedQuestionIds: flaggedQuestionIds,
+      questionDurations: _questionDurations,
+      previousBest: previousBest,
+      fallbackDurationSeconds: DateTime.now().difference(_startedAt).inSeconds,
+      fallbackQuizId: _attempt?.quizId,
+      review: args.review,
+      subjectId: args.subjectId,
       earnedXp: earnedXp,
-      earnedStars: earnedStars,
-      isNewStarRecord: isNewStarRecord,
-      bestStars: isNewStarRecord
-          ? earnedStars
-          : (countsTowardProgress
-              ? (previousBest > 0 ? previousBest : earnedStars)
-              : previousBest),
     );
-
-    _sessionCompleted = true;
-    await _clearDraft();
-
-    if (Get.isRegistered<MistakesService>()) {
-      await Get.find<MistakesService>().recordFromSession(
-        topicId: args.topicId,
-        topicTitle: args.topicTitle,
-        questions: questions.toList(),
-        answers: Map<String, String>.from(answers),
-      );
-    }
-
-    await _progress.recordTestResult(result);
-    Get.offNamed(AppRoutes.testResult, arguments: result);
   }
-
-  bool get isOnboardingDiagnostic =>
-      args.topicId == PrepCatalog.onboardingDiagnosticTopicId;
 
   bool handleBackPress() {
-    if (isTransitioning.value) return false;
+    if (isTransitioning.value || isFinishing.value) return false;
 
-    if (answeredCount == 0 &&
-        selectedOptionId.value == null &&
-        flaggedQuestionIds.isEmpty) {
-      _clearDraft();
+    if (answeredCount == 0 && flaggedQuestionIds.isEmpty) {
       leaveSession();
       return false;
     }
 
-    Get.dialog(
-      AlertDialog(
-        title: Text('test_exit_title'.tr),
-        content: Text('test_exit_message'.tr),
-        actions: [
-          TextButton(
-            onPressed: Get.back,
-            child: Text('cancel'.tr),
-          ),
-          TextButton(
-            onPressed: () async {
-              await _saveDraft();
-              Get.back();
-              leaveSession();
-            },
-            child: Text('test_exit_confirm'.tr),
-          ),
-        ],
-      ),
+    SoftDialog.show(
+      title: 'test_exit_title'.tr,
+      message: 'test_exit_message'.tr,
+      icon: AppIcons.logout,
+      iconBackground: AppColors.sky.withValues(alpha: 0.9),
+      iconColor: AppColors.primary,
+      cancelLabel: 'cancel'.tr,
+      confirmLabel: 'test_exit_confirm'.tr,
+      confirmBackground: AppColors.primary,
+      confirmForeground: AppColors.primaryDark,
+      onConfirm: () {
+        Get.back();
+        leaveSession();
+      },
     );
     return false;
   }
 
   void leaveSession() {
-    if (isOnboardingDiagnostic) {
-      final loggedIn =
-          Get.isRegistered<AuthService>() && Get.find<AuthService>().isLoggedIn;
-      Get.offAllNamed(loggedIn ? AppRoutes.home : AppRoutes.login);
-      return;
-    }
     Get.back();
   }
 }

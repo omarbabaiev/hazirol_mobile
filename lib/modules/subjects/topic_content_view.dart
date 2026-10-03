@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:hazirol_mobile/core/theme/app_colors.dart';
+import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
+import 'package:hazirol_mobile/core/widgets/app_empty_state.dart';
 import 'package:hazirol_mobile/modules/subjects/subjects_controller.dart';
 import 'package:hazirol_mobile/modules/subjects/subjects_models.dart';
 import 'package:hazirol_mobile/modules/subjects/widgets/quiz_expand_tile.dart';
+import 'package:hazirol_mobile/modules/subjects/widgets/topic_note_card.dart';
 import 'package:hazirol_mobile/modules/subjects/widgets/topic_progress_gauge.dart';
 import 'package:hazirol_mobile/services/mistakes_service.dart';
 import 'package:hazirol_mobile/services/subscription_service.dart';
@@ -35,7 +37,8 @@ class _TopicContentViewState extends State<TopicContentView> {
     return Obx(() {
       final subject = controller.selectedSubject;
       final topic = controller.selectedTopic;
-      Get.find<SubscriptionService>().state.value;
+      Get.find<SubscriptionService>().access.value;
+      controller.catalogVersion.value;
       if (Get.isRegistered<MistakesService>()) {
         Get.find<MistakesService>().mistakes.length;
       }
@@ -49,13 +52,18 @@ class _TopicContentViewState extends State<TopicContentView> {
         );
       }
 
+      // Extra room so the note FAB never covers the last quiz tile.
       final bottomPadding =
-          AppSpacing.lg + MediaQuery.paddingOf(context).bottom;
+          AppSpacing.lg + 72 + MediaQuery.paddingOf(context).bottom;
 
       return Scaffold(
         appBar: AppBar(
           title: Text(topic.title),
           leading: AppBackButton(onPressed: Get.back),
+        ),
+        floatingActionButton: TopicNoteFab(
+          topicId: topic.id,
+          accent: subject.accentColor,
         ),
         body: _QuizzesList(
           topic: topic,
@@ -83,16 +91,14 @@ class _QuizzesList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     if (topic.quizzes.isEmpty) {
-      return Center(
-        child: Text(
-          'subjects_empty'.tr,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary(isDark),
-              ),
-        ),
+      return AppEmptyState(
+        icon: AppIcons.quiz,
+        title: 'empty_quizzes_title'.tr,
+        message: 'empty_quizzes_desc'.tr,
+        actionLabel: 'empty_refresh'.tr,
+        onAction: Get.find<SubjectsController>().refreshSelectedSubject,
+        bottomPadding: bottomPadding,
       );
     }
 
@@ -108,7 +114,16 @@ class _QuizzesList extends StatelessWidget {
       separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.xs + 2),
       itemBuilder: (context, index) {
         if (index == 0) {
-          return TopicProgressGauge(topic: topic, accent: accent);
+          return Column(
+            children: [
+              TopicProgressGauge(topic: topic, accent: accent),
+              TopicNoteCard(
+                key: ValueKey('note_${topic.id}'),
+                topicId: topic.id,
+                accent: accent,
+              ),
+            ],
+          );
         }
         final quiz = topic.quizzes[index - 1];
         return QuizExpandTile(

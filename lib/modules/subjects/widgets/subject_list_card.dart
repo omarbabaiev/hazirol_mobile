@@ -85,7 +85,7 @@ class SubjectListCard extends StatelessWidget {
                     background: chipBg,
                     label: 'subjects_topics_chip'.trParams({
                       'done': '${subject.completedTopicCount}',
-                      'total': '${subject.topics.length}',
+                      'total': '${subject.totalTopicCount}',
                     }),
                     foreground: mutedColor,
                   ),

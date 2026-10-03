@@ -1,60 +1,172 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:hazirol_mobile/app/routes/auth_navigation.dart';
 import 'package:hazirol_mobile/app/routes/app_routes.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
+import 'package:hazirol_mobile/core/utils/quiz_stars.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
-import 'package:hazirol_mobile/data/mock/test_mock_data.dart';
+import 'package:hazirol_mobile/data/models/catalog_models.dart';
+import 'package:hazirol_mobile/data/models/entitlement_models.dart';
+import 'package:hazirol_mobile/data/models/progress_api_models.dart';
 import 'package:hazirol_mobile/data/models/subscription_models.dart';
-import 'package:hazirol_mobile/data/models/test_models.dart';
 import 'package:hazirol_mobile/data/models/test_session_models.dart';
 import 'package:hazirol_mobile/modules/store/paywall_sheet.dart';
 import 'package:hazirol_mobile/modules/subjects/subjects_models.dart';
+import 'package:hazirol_mobile/services/catalog_service.dart';
 import 'package:hazirol_mobile/services/subscription_service.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
 
 class SubjectsController extends GetxController {
   final SubscriptionService _subscription = Get.find<SubscriptionService>();
   final UserProgressService _progress = Get.find<UserProgressService>();
+  final CatalogService _catalog = Get.find<CatalogService>();
 
-  final selectedSubjectId = 'logic'.obs;
+  final selectedSubjectId = ''.obs;
   final selectedTopicId = RxnString();
   final expandedQuizId = RxnString();
   final searchQuery = ''.obs;
   final isSearchOpen = false.obs;
+  final isLoading = false.obs;
+  final isTopicsLoading = false.obs;
+  final catalogVersion = 0.obs;
   String? pendingTopicId;
+
+  List<CatalogSubject> _subjects = const [];
+  final Map<String, List<CatalogTopic>> _topics = {};
+  final Map<String, List<CatalogQuiz>> _quizzes = {};
+  final Map<String, List<TopicProgressApi>> _topicProgress = {};
+  final Set<String> _topicsLoadedFor = {};
+
+  bool get hasRemoteCatalog => _subjects.isNotEmpty;
+
+  /// Catalog is auth-only; guests get a login prompt instead of data.
+  bool get requiresLogin => !_catalog.canUseRemote;
+
+  @override
+  void onInit() {
+    super.onInit();
+    ever<EntitlementSummary>(_subscription.access, (_) => _onAccessChanged());
+    debounce<ProgressOverview>(
+      _progress.overview,
+      (_) => _reloadTopicProgress(),
+      time: const Duration(milliseconds: 400),
+    );
+    loadSubjects();
+  }
+
+  /// Subjects tab: `GET /catalog/subjects` + per-subject topic progress.
+  Future<void> loadSubjects({bool force = false}) async {
+    if (requiresLogin) {
+      _clearAll();
+      return;
+    }
+    if (_subjects.isNotEmpty && !force) return;
+    if (isLoading.value && !force) return;
+
+    isLoading.value = true;
+    try {
+      final subjects = await _catalog.loadSubjects(force: force);
+      _subjects = [...subjects]..sort((a, b) => a.ordinal.compareTo(b.ordinal));
+      if (selectedSubjectId.value.isEmpty && _subjects.isNotEmpty) {
+        selectedSubjectId.value = _subjects.first.id;
+      }
+      await _reloadTopicProgress();
+      catalogVersion.value++;
+    } on ApiException catch (e) {
+      SnackbarHelper.showError(e.message);
+    } catch (_) {
+      // Keep last known subjects.
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  /// Pull-to-refresh: subjects + clear cached topics so detail reloads.
+  Future<void> refreshSubjects() async {
+    _topicsLoadedFor.clear();
+    _topics.clear();
+    _quizzes.clear();
+    await loadSubjects(force: true);
+  }
+
+  Future<void> refreshSelectedSubject() {
+    return loadSubjectTopics(selectedSubjectId.value, force: true);
+  }
+
+  /// Subject detail: topics (+ quizzes + topic progress) for one fənn only.
+  Future<void> loadSubjectTopics(String subjectId, {bool force = false}) async {
+    if (subjectId.isEmpty || requiresLogin) return;
+    if (!force && _topicsLoadedFor.contains(subjectId)) return;
+    if (isTopicsLoading.value) return;
+
+    isTopicsLoading.value = true;
+    try {
+      final results = await Future.wait([
+        _catalog.loadTopics(subjectId, force: force),
+        _loadTopicProgress(subjectId),
+      ]);
+      final topics = [...results[0] as List<CatalogTopic>]
+          .where((t) => t.subjectId.isEmpty || t.subjectId == subjectId)
+          .toList()
+        ..sort((a, b) => a.ordinal.compareTo(b.ordinal));
+
+      final quizLists = await Future.wait(
+        topics.map((topic) async {
+          try {
+            return await _catalog.loadQuizzes(topic.id, force: force);
+          } catch (_) {
+            return const <CatalogQuiz>[];
+          }
+        }),
+      );
+
+      for (var i = 0; i < topics.length; i++) {
+        _quizzes[topics[i].id] = [...quizLists[i]]..sort(_compareQuizzes);
+      }
+      _topics[subjectId] = topics;
+    } on ApiException catch (e) {
+      SnackbarHelper.showError(e.message);
+    } catch (_) {
+      // Keep empty list for this subject.
+    } finally {
+      _topicsLoadedFor.add(subjectId);
+      catalogVersion.value++;
+      isTopicsLoading.value = false;
+    }
+  }
+
+  Future<void> ensureSubjectTopics([String? subjectId]) async {
+    if (_subjects.isEmpty) await loadSubjects();
+    final id = subjectId ?? selectedSubjectId.value;
+    return loadSubjectTopics(
+      id.isNotEmpty ? id : (_subjects.isEmpty ? '' : _subjects.first.id),
+    );
+  }
 
   List<SubjectsSubjectItem> get subjects {
     _progress.progress.value;
-    _subscription.state.value;
+    _progress.overview.value;
+    _subscription.access.value;
+    catalogVersion.value;
 
-    return [
-      _buildSubject(
-        id: 'logic',
-        titleKey: 'test_category_logic',
-        category: TestCategory.logic,
-        subjectId: SubjectId.logic,
-        accent: AppColors.primary,
-        icon: AppIcons.logic,
-      ),
-      _buildEnglishSubject(),
-      _buildSubject(
-        id: 'informatics',
-        titleKey: 'test_category_informatics',
-        category: TestCategory.informatics,
-        subjectId: SubjectId.informatics,
-        accent: AppColors.skyDark,
-        icon: AppIcons.code,
-      ),
-    ];
+    return [for (final s in _subjects) _buildSubject(s)];
   }
 
   SubjectsSubjectItem get selectedSubject {
-    return subjects.firstWhere(
-      (s) => s.id == selectedSubjectId.value,
-      orElse: () => subjects.first,
-    );
+    final all = subjects;
+    return all.firstWhereOrNull((s) => s.id == selectedSubjectId.value) ??
+        (all.isNotEmpty
+            ? all.first
+            : const SubjectsSubjectItem(
+                id: '',
+                title: '',
+                percent: 0,
+                accentColor: AppColors.primary,
+                icon: AppIcons.books,
+              ));
   }
 
   SubjectsTopicItem? get selectedTopic {
@@ -112,6 +224,11 @@ class SubjectsController extends GetxController {
     expandedQuizId.value = null;
   }
 
+  void openLogin() {
+    HapticHelper.selection();
+    AuthNavigation.toLogin();
+  }
+
   void openSubject(SubjectsSubjectItem subject) {
     HapticHelper.selection();
     if (subject.comingSoon) {
@@ -125,10 +242,9 @@ class SubjectsController extends GetxController {
     selectedSubjectId.value = subject.id;
     selectedTopicId.value = null;
     expandedQuizId.value = null;
-    Get.toNamed(
-      AppRoutes.subjectContent,
-      arguments: subject.id,
-    );
+    searchQuery.value = '';
+    isSearchOpen.value = false;
+    Get.toNamed(AppRoutes.subjectContent, arguments: subject.id);
   }
 
   void openNextTopic(SubjectsSubjectItem subject) {
@@ -145,6 +261,8 @@ class SubjectsController extends GetxController {
     selectedSubjectId.value = subject.id;
     selectedTopicId.value = null;
     expandedQuizId.value = null;
+    searchQuery.value = '';
+    isSearchOpen.value = false;
     pendingTopicId = next?.id;
 
     Get.toNamed(AppRoutes.subjectContent, arguments: subject.id);
@@ -168,23 +286,8 @@ class SubjectsController extends GetxController {
       return;
     }
 
-    if (topic.lockKind == SubjectsTopicLock.starGate) {
-      SnackbarHelper.showInfo(
-        topic.title,
-        'subjects_star_gate_hint'.tr,
-      );
-      return;
-    }
-
     if (topic.isLocked) {
-      final subjectId = _subjectIdFor(selectedSubject.id);
-      if (subjectId != null) {
-        showPaywallSheet(
-          reason: PaywallReason.lockedTopic,
-          subject: subjectId,
-          topicId: topic.id,
-        );
-      }
+      _showPaywall(topicId: topic.id, decision: topic.paywall);
       return;
     }
 
@@ -215,8 +318,6 @@ class SubjectsController extends GetxController {
 
   void onSearchChanged(String value) => searchQuery.value = value;
 
-  SubjectId? _subjectIdFor(String id) => SubjectIdX.tryParse(id);
-
   Future<void> onQuizTap(SubjectsQuizItem quiz) async {
     HapticHelper.light();
     final topic = selectedTopic ?? topicForQuiz(quiz);
@@ -231,96 +332,180 @@ class SubjectsController extends GetxController {
     }
 
     if (quiz.isLocked || topic.isLocked) {
-      if (topic.lockKind == SubjectsTopicLock.starGate) {
-        SnackbarHelper.showInfo(
-          topic.title,
-          'subjects_star_gate_hint'.tr,
-        );
-        return;
-      }
-      final subjectId = _subjectIdFor(selectedSubject.id);
-      if (subjectId != null) {
-        await showPaywallSheet(
-          reason: PaywallReason.lockedTopic,
-          subject: subjectId,
-          topicId: topic.id,
-        );
-      }
+      await _showPaywall(
+        topicId: topic.id,
+        decision: quiz.paywall ?? topic.paywall,
+      );
       return;
     }
 
     Get.toNamed(
       AppRoutes.testSession,
       arguments: TestSessionArgs(
-        topicId: quiz.id,
+        topicId: topic.id,
+        quizId: quiz.id,
         topicTitle: '${topic.title} · ${quiz.title}',
         mode: SessionMode.practice,
+        subjectId: selectedSubject.id.isEmpty ? null : selectedSubject.id,
       ),
     );
   }
 
-  SubjectsSubjectItem _buildSubject({
-    required String id,
-    required String titleKey,
-    required TestCategory category,
-    required SubjectId subjectId,
-    required Color accent,
-    required IconData icon,
+  Future<void> _showPaywall({
+    required String topicId,
+    PaywallDecision? decision,
   }) {
-    final topics = _topicsFor(category, subjectId, accent);
-    return _composeSubject(
-      id: id,
-      title: titleKey.tr,
-      percent: _categoryPercent(category),
-      accent: accent,
-      icon: icon,
-      topics: topics,
+    return showPaywallSheet(
+      reason: PaywallReasonApi.fromApi(decision?.reason),
+      subject: SubjectIdX.fromCode(selectedSubject.code),
+      topicId: topicId,
+      decision: decision,
     );
   }
 
-  SubjectsSubjectItem _buildEnglishSubject() {
-    final topics = _englishTopics();
-    return _composeSubject(
-      id: 'english',
-      title: 'home_subject_english'.tr,
-      percent: 42,
-      accent: AppColors.secondary,
-      icon: AppIcons.translate,
-      topics: topics,
-    );
+  void _clearAll() {
+    _subjects = const [];
+    _topics.clear();
+    _quizzes.clear();
+    _topicProgress.clear();
+    _topicsLoadedFor.clear();
+    catalogVersion.value++;
   }
 
-  SubjectsSubjectItem _composeSubject({
-    required String id,
-    required String title,
-    required int percent,
-    required Color accent,
-    required IconData icon,
-    required List<SubjectsTopicItem> topics,
-  }) {
+  /// Plan / promo / purchase changed → backend `accessible` flags may differ.
+  void _onAccessChanged() {
+    if (_topicsLoadedFor.isEmpty) return;
+    _topicsLoadedFor.clear();
+    final current = selectedSubjectId.value;
+    if (current.isNotEmpty) loadSubjectTopics(current, force: true);
+  }
+
+  Future<List<TopicProgressApi>> _loadTopicProgress(String subjectId) async {
+    try {
+      final list = await _progress.loadSubjectTopicProgress(subjectId);
+      _topicProgress[subjectId] = list;
+      return list;
+    } catch (_) {
+      return _topicProgress[subjectId] ?? const [];
+    }
+  }
+
+  Future<void> _reloadTopicProgress() async {
+    if (requiresLogin || _subjects.isEmpty) return;
+    await Future.wait(_subjects.map((s) => _loadTopicProgress(s.id)));
+    catalogVersion.value++;
+  }
+
+  static int _compareQuizzes(CatalogQuiz a, CatalogQuiz b) {
+    final byVariant = a.variantOrdinal.compareTo(b.variantOrdinal);
+    return byVariant != 0 ? byVariant : a.ordinal.compareTo(b.ordinal);
+  }
+
+  static ({Color accent, IconData icon, String labelKey}) _visualsFor(
+    SubjectId? id,
+  ) {
+    return switch (id) {
+      SubjectId.logic => (
+          accent: AppColors.primary,
+          icon: AppIcons.logic,
+          labelKey: 'test_category_logic',
+        ),
+      SubjectId.informatics => (
+          accent: AppColors.skyDark,
+          icon: AppIcons.code,
+          labelKey: 'test_category_informatics',
+        ),
+      SubjectId.english => (
+          accent: AppColors.secondary,
+          icon: AppIcons.translate,
+          labelKey: 'home_subject_english',
+        ),
+      null => (
+          accent: AppColors.primary,
+          icon: AppIcons.books,
+          labelKey: '',
+        ),
+    };
+  }
+
+  SubjectsSubjectItem _buildSubject(CatalogSubject subject) {
+    final visuals = _visualsFor(SubjectIdX.fromCode(subject.code));
+    final topicsLoaded = _topicsLoadedFor.contains(subject.id);
+    final topics = topicsLoaded
+        ? _topicsFor(subject.id, visuals.accent)
+        : const <SubjectsTopicItem>[];
+    final progressList = _topicProgress[subject.id];
+    final overview = _progress.overview.value.subject(subject.id);
+
+    final title = subject.name.isNotEmpty
+        ? subject.name
+        : (visuals.labelKey.isNotEmpty ? visuals.labelKey.tr : subject.code);
+
+    final int percent;
+    final int stars;
+    if (topics.isNotEmpty) {
+      percent = topics.fold<int>(0, (s, t) => s + t.percent) ~/ topics.length;
+      stars = SubjectsVisuals.subjectStarsFromTopicStars(
+        topics.map((t) => t.bestStars),
+      );
+    } else if (progressList != null && progressList.isNotEmpty) {
+      percent = progressList.fold<int>(
+            0,
+            (s, t) => s + (t.bestQuizScorePct ?? 0).round(),
+          ) ~/
+          progressList.length;
+      stars = SubjectsVisuals.subjectStarsFromTopicStars(
+        progressList.map(_starsFromTopicProgress),
+      );
+    } else {
+      percent = 0;
+      stars = 0;
+    }
+
+    final totalTopics = overview?.totalTopics ??
+        (topicsLoaded ? topics.length : progressList?.length ?? 0);
+    final completedTopics = overview?.completedTopics ??
+        (topicsLoaded
+            ? topics.where((t) => t.completed).length
+            : progressList?.where((t) => t.completed).length ?? 0);
+
+    final noTopics = totalTopics == 0 &&
+        progressList != null &&
+        progressList.isEmpty &&
+        (!topicsLoaded || topics.isEmpty);
+
     final allQuizzes = topics.expand((t) => t.quizzes).toList();
-    final completed =
-        allQuizzes.where((q) => q.status == SubjectsQuizStatus.completed).length;
     return SubjectsSubjectItem(
-      id: id,
+      id: subject.id,
+      code: subject.code,
       title: title,
-      percent: percent,
-      accentColor: accent,
-      icon: icon,
+      percent: percent.clamp(0, 100),
+      accentColor: visuals.accent,
+      icon: visuals.icon,
       topics: topics,
-      completedQuizCount: completed,
+      completedQuizCount: allQuizzes
+          .where((q) => q.status == SubjectsQuizStatus.completed)
+          .length,
       totalQuizCount: allQuizzes.length,
       nextTopic: _nextTopicFor(topics),
-      stars: SubjectsVisuals.subjectStarsFromTopics(topics),
+      stars: stars,
+      comingSoon: noTopics,
+      lockReason: noTopics ? 'feature_coming_soon'.tr : null,
+      completedTopicCount: completedTopics,
+      totalTopicCount: totalTopics,
     );
+  }
+
+  int _starsFromTopicProgress(TopicProgressApi? tp) {
+    final best = tp?.bestQuizScorePct;
+    if (tp == null || best == null || tp.quizAttempts <= 0) return 0;
+    return QuizStars.fromScore(best.round());
   }
 
   SubjectsNextTopic? _nextTopicFor(List<SubjectsTopicItem> topics) {
     for (final topic in topics) {
       if (topic.isLocked || topic.comingSoon) continue;
-      if (!topic.hasStar ||
-          topic.percent < SubjectsVisuals.completionThreshold ||
-          topic.quizzes.any((q) => q.status != SubjectsQuizStatus.completed)) {
+      if (!topic.completed) {
         return SubjectsNextTopic(id: topic.id, title: topic.title);
       }
     }
@@ -332,24 +517,22 @@ class SubjectsController extends GetxController {
     return null;
   }
 
-  SubjectsQuizItem _quizItem({
-    required String id,
-    required String title,
+  SubjectsQuizItem _quizItem(
+    CatalogQuiz quiz, {
     required int index,
-    required int questionCount,
-    required int percent,
-    required bool locked,
+    required bool topicLocked,
   }) {
-    final attempt = _progress.lastAttemptFor(id);
-    final stars = _starsForQuiz(id, percent);
+    final attempt = _progress.lastAttemptFor(quiz.id);
+    final percent = _progress.bestScoreFor(quiz.id);
     return SubjectsQuizItem(
-      id: id,
-      title: title,
+      id: quiz.id,
+      title: quiz.title.isNotEmpty ? quiz.title : '#$index',
       index: index,
-      questionCount: questionCount,
+      questionCount: quiz.questionCount,
       percent: percent,
-      bestStars: stars,
-      isLocked: locked,
+      bestStars: _progress.bestStarsFor(quiz.id),
+      isLocked: topicLocked || !quiz.accessible,
+      paywall: quiz.paywall,
       status: SubjectsVisuals.statusForPercent(percent),
       lastCorrect: attempt?.correctCount,
       lastWrong: attempt?.wrongCount,
@@ -358,179 +541,50 @@ class SubjectsController extends GetxController {
     );
   }
 
-  int _starsForQuiz(String quizId, int percent) {
-    return _progress.bestStarsFor(quizId);
-  }
-
-  int _quizMastery(TestQuizModel quiz) {
-    final best = _progress.bestScoreFor(quiz.id);
-    if (best > 0) return best;
-    return 0;
-  }
-
-  int _topicMastery(TestTopicModel topic) {
-    if (topic.quizzes.isEmpty) return 0;
-    final scores = topic.quizzes.map(_quizMastery).toList();
-    final played = scores.where((s) => s > 0).toList();
-    if (played.isNotEmpty) {
-      return played.reduce((a, b) => a + b) ~/ played.length;
-    }
-    if (topic.isCompleted) return topic.bestScore ?? 100;
-    if (topic.status == TestTopicStatus.inProgress) {
-      return topic.progressPercent ?? topic.bestScore ?? 0;
-    }
-    return topic.bestScore ?? 0;
-  }
-
-  int _topicBestStars(List<SubjectsQuizItem> quizzes, int masteryPercent) {
-    var best = 0;
-    for (final quiz in quizzes) {
-      if (quiz.bestStars > best) best = quiz.bestStars;
-    }
-    return best;
-  }
-
-  SubjectsTopicLock _lockKind({
-    required bool premiumLocked,
-    required bool starLocked,
-  }) {
-    if (starLocked) return SubjectsTopicLock.starGate;
-    if (premiumLocked) return SubjectsTopicLock.premium;
-    return SubjectsTopicLock.none;
-  }
-
-  int _answeredQuestions(List<SubjectsQuizItem> quizzes) {
-    var answered = 0;
-    for (final quiz in quizzes) {
-      if (quiz.percent <= 0) continue;
-      answered += (quiz.questionCount * quiz.percent / 100).round();
-    }
-    return answered;
-  }
-
-  int _categoryPercent(TestCategory category) {
-    final topics =
-        TestMockData.course.topics.where((t) => t.category == category);
-    if (topics.isEmpty) return 0;
-    final total =
-        topics.fold<int>(0, (sum, topic) => sum + _topicMastery(topic));
-    return total ~/ topics.length;
-  }
-
-  List<SubjectsTopicItem> _topicsFor(
-    TestCategory category,
-    SubjectId subjectId,
-    Color accent,
-  ) {
-    final topics = TestMockData.course.topics
-        .where((t) => t.category == category)
-        .toList();
-
+  List<SubjectsTopicItem> _topicsFor(String subjectId, Color accent) {
+    final topics = _topics[subjectId] ?? const <CatalogTopic>[];
     final built = <SubjectsTopicItem>[];
     for (var i = 0; i < topics.length; i++) {
       final topic = topics[i];
-      final percent = _topicMastery(topic);
-      final premiumLocked = !_subscription.canAccessTopic(
-        subject: subjectId,
-        topicIndexZeroBased: i,
-        topicId: topic.id,
-      );
-      final starLocked = i > 0 && !built[i - 1].hasStar;
-      final lockKind = _lockKind(
-        premiumLocked: premiumLocked,
-        starLocked: starLocked,
-      );
-      final locked = lockKind != SubjectsTopicLock.none;
+      final locked = !topic.accessible;
+      final tp = _progress.topicProgressFor(topic.id);
+      final catalogQuizzes = _quizzes[topic.id] ?? const <CatalogQuiz>[];
 
-      final quizzes = List.generate(topic.quizzes.length, (qi) {
-        final quiz = topic.quizzes[qi];
-        return _quizItem(
-          id: quiz.id,
-          title: quiz.title,
-          index: qi + 1,
-          questionCount: quiz.questionCount,
-          percent: _quizMastery(quiz),
-          locked: locked,
-        );
-      });
+      final quizzes = [
+        for (var qi = 0; qi < catalogQuizzes.length; qi++)
+          _quizItem(catalogQuizzes[qi], index: qi + 1, topicLocked: locked),
+      ];
+
+      final played = quizzes.where((q) => q.percent > 0).toList();
+      final percent = tp?.bestQuizScorePct?.round() ??
+          (played.isEmpty
+              ? 0
+              : played.fold<int>(0, (s, q) => s + q.percent) ~/ played.length);
+
+      var stars = _starsFromTopicProgress(tp);
+      for (final q in quizzes) {
+        if (q.bestStars > stars) stars = q.bestStars;
+      }
 
       built.add(
         SubjectsTopicItem(
           id: topic.id,
-          title: topic.title,
+          title: topic.name,
           index: i + 1,
-          percent: percent,
-          quizCount: topic.quizCount,
-          totalQuestions: topic.questionCount,
-          answeredQuestions: _answeredQuestions(quizzes),
+          percent: percent.clamp(0, 100),
+          quizCount: quizzes.length,
+          totalQuestions:
+              catalogQuizzes.fold<int>(0, (s, q) => s + q.questionCount),
+          answeredQuestions: tp?.answeredCount ??
+              quizzes.fold<int>(0, (s, q) => s + q.answeredCount),
           icon:
               SubjectsVisuals.topicIcons[i % SubjectsVisuals.topicIcons.length],
           accent: accent,
           isLocked: locked,
-          lockKind: lockKind,
-          bestStars: _topicBestStars(quizzes, percent),
-          quizzes: quizzes,
-        ),
-      );
-    }
-    return built;
-  }
-
-  List<SubjectsTopicItem> _englishTopics() {
-    const titles = [
-      'Feil zamanları',
-      'Lüğət',
-      'Oxu mətni',
-      'Qrammatika',
-      'Yazı',
-    ];
-    const percents = [80, 55, 40, 30, 15];
-    final built = <SubjectsTopicItem>[];
-    for (var i = 0; i < titles.length; i++) {
-      final premiumLocked = !_subscription.canAccessTopic(
-        subject: SubjectId.english,
-        topicIndexZeroBased: i,
-        topicId: 'english_$i',
-      );
-      final starLocked = i > 0 && !built[i - 1].hasStar;
-      final lockKind = _lockKind(
-        premiumLocked: premiumLocked,
-        starLocked: starLocked,
-      );
-      final locked = lockKind != SubjectsTopicLock.none;
-      final quizzes = [
-        _quizItem(
-          id: 'english_${i}_q1',
-          title: '${titles[i]} 1',
-          index: 1,
-          questionCount: 10,
-          percent: percents[i],
-          locked: locked,
-        ),
-        _quizItem(
-          id: 'english_${i}_q2',
-          title: '${titles[i]} 2',
-          index: 2,
-          questionCount: 10,
-          percent: (percents[i] * 0.8).round(),
-          locked: locked,
-        ),
-      ];
-      built.add(
-        SubjectsTopicItem(
-          id: 'english_$i',
-          title: titles[i],
-          index: i + 1,
-          percent: percents[i],
-          quizCount: 2,
-          totalQuestions: 20,
-          answeredQuestions: _answeredQuestions(quizzes),
-          icon:
-              SubjectsVisuals.topicIcons[i % SubjectsVisuals.topicIcons.length],
-          accent: AppColors.secondary,
-          isLocked: locked,
-          lockKind: lockKind,
-          bestStars: _topicBestStars(quizzes, percents[i]),
+          lockKind: locked ? SubjectsTopicLock.premium : SubjectsTopicLock.none,
+          paywall: topic.paywall,
+          bestStars: stars,
+          completed: tp?.completed ?? false,
           quizzes: quizzes,
         ),
       );

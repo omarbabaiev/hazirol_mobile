@@ -162,18 +162,18 @@ class SoftDialog extends StatelessWidget {
               PastelButton(
                 label: cancelLabel,
                 backgroundColor: AppColors.sky.withValues(
-                  alpha: isDark ? 0.4 : 0.88,
+                  alpha: isDark ? 0.45 : 0.88,
                 ),
-                foregroundColor: AppColors.skyDark,
+                foregroundColor: isDark ? Colors.white : AppColors.skyDark,
                 onPressed: onCancel ?? Get.back,
               ),
               const SizedBox(width: AppSpacing.sm),
               PastelButton(
                 label: confirmLabel,
                 backgroundColor: confirmBackground.withValues(
-                  alpha: isDark ? 0.42 : 0.88,
+                  alpha: isDark ? 0.72 : 0.88,
                 ),
-                foregroundColor: confirmForeground,
+                foregroundColor: isDark ? Colors.white : confirmForeground,
                 onPressed: onConfirm,
               ),
             ],

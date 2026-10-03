@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
+import 'package:hazirol_mobile/core/widgets/app_refresh_indicator.dart';
 import 'package:hazirol_mobile/modules/profile/profile_controller.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_achievements_section.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
@@ -25,21 +26,28 @@ class AchievementsView extends StatelessWidget {
         title: Text('achievements'.tr),
         leading: AppBackButton(onPressed: Get.back),
       ),
-      body: Obx(() {
-        Get.find<UserProgressService>().progress.value;
-        return ListView(
-          physics: const BouncingScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.screenHorizontal,
-            AppSpacing.md,
-            AppSpacing.screenHorizontal,
-            AppSpacing.xl,
-          ),
-          children: const [
-            ProfileAchievementsSection(showSectionTitle: false),
-          ],
-        );
-      }),
+      body: AppRefreshIndicator(
+        onRefresh: Get.find<UserProgressService>().syncRemote,
+        child: Obx(() {
+          final progress = Get.find<UserProgressService>();
+          progress.progress.value;
+          progress.profile.value;
+          return ListView(
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenHorizontal,
+              AppSpacing.md,
+              AppSpacing.screenHorizontal,
+              AppSpacing.xl,
+            ),
+            children: const [
+              ProfileAchievementsSection(showSectionTitle: false),
+            ],
+          );
+        }),
+      ),
     );
   }
 }
