@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
-import 'package:hazirol_mobile/core/theme/app_icons.dart';
-import 'package:hazirol_mobile/core/widgets/remote_avatar.dart';
-import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/data/models/leaderboard_models.dart';
+import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
+import 'package:hazirol_mobile/modules/leaderboard/widgets/leaderboard_list_item.dart';
+import 'package:hazirol_mobile/modules/leaderboard/widgets/leaderboard_rank_avatar.dart';
+import 'package:hazirol_mobile/modules/leaderboard/widgets/leaderboard_user_sheet.dart';
 
 class LeaderboardPodium extends StatelessWidget {
   final List<LeaderboardEntry> topThree;
@@ -18,36 +18,46 @@ class LeaderboardPodium extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (topThree.length < 3) return const SizedBox.shrink();
+    if (topThree.isEmpty) return const SizedBox.shrink();
+
+    if (topThree.length == 1) {
+      return Center(
+        child: SizedBox(
+          width: 156,
+          child: _card(topThree.first, featured: true),
+        ),
+      );
+    }
+
+    final second = topThree.length > 1 ? topThree[1] : null;
+    final first = topThree.first;
+    final third = topThree.length > 2 ? topThree[2] : null;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        Expanded(
-          child: _PodiumCard(
-            entry: topThree[1],
-            initial: initialFor(topThree[1].name),
-            accent: AppColors.skyDark,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _PodiumCard(
-            entry: topThree[0],
-            initial: initialFor(topThree[0].name),
-            accent: AppColors.secondary,
-            featured: true,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _PodiumCard(
-            entry: topThree[2],
-            initial: initialFor(topThree[2].name),
-            accent: AppColors.peach,
-          ),
-        ),
+        if (second != null) Expanded(child: _card(second)),
+        if (second != null) const SizedBox(width: 8),
+        Expanded(child: _card(first, featured: true)),
+        if (third != null) ...[
+          const SizedBox(width: 8),
+          Expanded(child: _card(third)),
+        ],
       ],
+    );
+  }
+
+  Widget _card(LeaderboardEntry entry, {bool featured = false}) {
+    final accent = switch (entry.rank) {
+      1 => AppColors.secondary,
+      2 => AppColors.skyDark,
+      _ => AppColors.peach,
+    };
+    return _PodiumCard(
+      entry: entry,
+      initial: initialFor(entry.label),
+      accent: accent,
+      featured: featured,
     );
   }
 }
@@ -70,6 +80,7 @@ class _PodiumCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
     final xp = entry.displayXp;
+    final publicName = entry.label;
 
     final cardBg = featured
         ? AppColors.accentFillStrong(accent, isDark)
@@ -83,6 +94,7 @@ class _PodiumCard extends StatelessWidget {
       showShadow: false,
       borderRadius: BorderRadius.circular(20),
       padding: EdgeInsets.fromLTRB(10, featured ? 14 : 12, 10, 12),
+      onTap: () => openLeaderboardProfile(entry),
       child: Column(
         children: [
           Text(
@@ -96,50 +108,34 @@ class _PodiumCard extends StatelessWidget {
             ),
           ),
           SizedBox(height: featured ? 10 : 8),
-          RemoteAvatar(
+          LeaderboardRankAvatar(
             fileId: entry.photoFileId,
             initial: initial,
             xp: xp,
+            rankLabel: entry.rankLabel,
+            surfaceColor: cardBg,
             size: featured ? 58 : 50,
-            showProgressRing: false,
           ),
           const SizedBox(height: 8),
           Text(
-            entry.isCurrentUser ? 'you'.tr : entry.name,
+            publicName,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
-            style: textTheme.labelLarge?.copyWith(
+            style: textTheme.labelMedium?.copyWith(
               fontWeight: FontWeight.w800,
               color: titleColor,
+              fontSize: 12,
+              letterSpacing: -0.2,
             ),
           ),
           const SizedBox(height: 8),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-            decoration: BoxDecoration(
-              color: chipBg,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(AppIcons.flash, size: 13, color: accent),
-                const SizedBox(width: 3),
-                Flexible(
-                  child: Text(
-                    '${entry.points}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: textTheme.labelSmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: mutedColor,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          LeaderboardXpChip(
+            points: entry.points,
+            accent: accent,
+            background: chipBg,
+            textColor: mutedColor,
+            expand: true,
           ),
         ],
       ),

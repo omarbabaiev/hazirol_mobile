@@ -63,6 +63,7 @@ class PaywallOffer {
 }
 
 class LimitUsage {
+  final String? trackId;
   final String limitType;
   final String? periodKey;
   final int used;
@@ -70,6 +71,7 @@ class LimitUsage {
   final int remaining;
 
   const LimitUsage({
+    this.trackId,
     required this.limitType,
     this.periodKey,
     required this.used,
@@ -77,13 +79,22 @@ class LimitUsage {
     required this.remaining,
   });
 
-  factory LimitUsage.fromJson(Map<String, dynamic> json) => LimitUsage(
-        limitType: jStr(json['limitType']) ?? '',
-        periodKey: jStr(json['periodKey']),
-        used: jInt(json['used']),
-        allowance: jInt(json['allowance']),
-        remaining: jInt(json['remaining']),
-      );
+  factory LimitUsage.fromJson(Map<String, dynamic> json) {
+    final used = jInt(json['used']);
+    final allowance = jInt(json['allowance']);
+    final remaining = jIntOrNull(json['remaining']) ??
+        (jBool(json['exhausted'])
+            ? 0
+            : (allowance - used).clamp(0, allowance));
+    return LimitUsage(
+      trackId: jStr(json['trackId']),
+      limitType: jStr(json['limitType']) ?? jStr(json['type']) ?? '',
+      periodKey: jStr(json['periodKey']),
+      used: used,
+      allowance: allowance,
+      remaining: remaining,
+    );
+  }
 }
 
 /// `EntitlementDecisionResponse` / `EntitlementDecision`.
@@ -95,6 +106,8 @@ class PaywallDecision {
   final List<PaywallOffer> offers;
   final int? cap;
   final LimitUsage? usage;
+  final String? credit;
+  final bool denied;
 
   const PaywallDecision({
     required this.allowed,
@@ -102,6 +115,8 @@ class PaywallDecision {
     this.offers = const [],
     this.cap,
     this.usage,
+    this.credit,
+    this.denied = false,
   });
 
   static PaywallDecision? tryParse(Object? json) {
@@ -118,6 +133,8 @@ class PaywallDecision {
         usage: jMap(json['usage']) == null
             ? null
             : LimitUsage.fromJson(jMap(json['usage'])!),
+        credit: jStr(json['credit']),
+        denied: jBool(json['denied']),
       );
 
   PaywallOffer? get primaryOffer {
@@ -130,6 +147,7 @@ class PaywallDecision {
 
 /// `GET /entitlements/access`.
 class EntitlementSummary {
+  final String? trackId;
   final PlanTier tier;
   final String? planSubjectId;
   final DateTime? planExpiresAt;
@@ -140,6 +158,7 @@ class EntitlementSummary {
   final List<LimitUsage> usages;
 
   const EntitlementSummary({
+    this.trackId,
     this.tier = PlanTier.free,
     this.planSubjectId,
     this.planExpiresAt,
@@ -152,6 +171,7 @@ class EntitlementSummary {
 
   factory EntitlementSummary.fromJson(Map<String, dynamic> json) =>
       EntitlementSummary(
+        trackId: jStr(json['trackId']),
         tier: PlanTier.fromApi(json['tier']),
         planSubjectId: jStr(json['planSubjectId']),
         planExpiresAt: jDate(json['planExpiresAt']),

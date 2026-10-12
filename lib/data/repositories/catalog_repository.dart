@@ -8,6 +8,12 @@ class CatalogRepository {
 
   final ApiClient _client;
 
+  Future<List<CatalogTrack>> getTracks() async {
+    final list = await _client.getList(ApiConstants.catalogTracks, auth: true);
+    return jList(list, CatalogTrack.fromJson)
+      ..sort((a, b) => a.ordinal.compareTo(b.ordinal));
+  }
+
   Future<List<CatalogSubject>> getSubjects() async {
     final list = await _client.getList(ApiConstants.subjects, auth: true);
     return jList(list, CatalogSubject.fromJson)

@@ -2,49 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
-import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/modules/profile/profile_controller.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_setting_tile.dart';
-
-class ProfileMenuSection extends GetView<ProfileController> {
-  const ProfileMenuSection({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _MenuGroup(
-          title: 'profile_menu_group_learning'.tr,
-          tiles: [
-            ProfileMenuTile(
-              icon: AppIcons.activity,
-              iconBackground: AppColors.sand.withValues(alpha: 0.95),
-              iconColor: AppColors.secondaryDark,
-              title: 'profile_menu_xp_history'.tr,
-              onTap: controller.openXpHistory,
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.lg),
-        _MenuGroup(
-          title: 'profile_menu_group_settings'.tr,
-          tiles: [
-            ProfileMenuTile(
-              icon: AppIcons.settings,
-              iconBackground: AppColors.sky.withValues(alpha: 0.9),
-              iconColor: AppColors.primary,
-              title: 'settings'.tr,
-              onTap: controller.openSettings,
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-}
 
 class ProfileMenuGroup extends StatelessWidget {
   final List<Widget> tiles;
@@ -59,44 +20,6 @@ class ProfileMenuGroup extends StatelessWidget {
       children.add(tiles[i]);
     }
     return ProfileSettingsGroup(children: children);
-  }
-}
-
-class _MenuGroup extends StatelessWidget {
-  final String title;
-  final List<Widget> tiles;
-
-  const _MenuGroup({
-    required this.title,
-    required this.tiles,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final children = <Widget>[];
-    for (var i = 0; i < tiles.length; i++) {
-      if (i > 0) children.add(const ProfileSettingsDivider());
-      children.add(tiles[i]);
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: AppSpacing.sm),
-          child: Text(
-            title,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.15,
-                  color: AppColors.textSecondary(isDark),
-                ),
-          ),
-        ),
-        ProfileSettingsGroup(children: children),
-      ],
-    );
   }
 }
 
@@ -149,15 +72,39 @@ class ProfileTitleActions extends GetView<ProfileController> {
     return Row(
       children: [
         Expanded(
-          child: Text(
-            'profile'.tr,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
+          child: Obx(() {
+            controller.userVersion.value;
+            final name = controller.userName.trim();
+            final handle = controller.username.trim();
+            final muted = AppColors.textSecondary(isDark);
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  name.isNotEmpty ? name : 'profile'.tr,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.4,
+                      ),
                 ),
-          ),
+                if (handle.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    '@$handle',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: muted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                ],
+              ],
+            );
+          }),
         ),
         _HeaderIconButton(
           icon: AppIcons.settings,

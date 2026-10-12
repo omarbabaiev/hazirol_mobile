@@ -72,9 +72,10 @@ class MainView extends GetView<MainController> {
               ),
             );
           }),
-          SafeArea(
-            top: false,
-            minimum: const EdgeInsets.only(bottom: 6),
+          Padding(
+            padding: EdgeInsets.only(
+              bottom: MediaQuery.paddingOf(context).bottom > 20 ? 10 : 8,
+            ),
             child: Align(
               alignment: Alignment.bottomCenter,
               child: Obx(

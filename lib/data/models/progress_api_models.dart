@@ -371,6 +371,44 @@ class DailyPlan {
       );
 }
 
+/// One day of `ExamPrepView`.
+class PrepDay {
+  final DateTime? day;
+  final List<PlanItem> items;
+
+  const PrepDay({this.day, this.items = const []});
+
+  factory PrepDay.fromJson(Map<String, dynamic> json) => PrepDay(
+        day: jDate(json['day']),
+        items: jList(json['items'], PlanItem.fromJson),
+      );
+}
+
+/// `ExamPrepView` — last 14 days before the exam. Full plan only.
+class ExamPrep {
+  final DateTime? examDate;
+  final int daysLeft;
+  final bool active;
+  final DateTime? startsOn;
+  final List<PrepDay> days;
+
+  const ExamPrep({
+    this.examDate,
+    this.daysLeft = 0,
+    this.active = false,
+    this.startsOn,
+    this.days = const [],
+  });
+
+  factory ExamPrep.fromJson(Map<String, dynamic> json) => ExamPrep(
+        examDate: jDate(json['examDate']),
+        daysLeft: jInt(json['daysLeft']),
+        active: jBool(json['active']),
+        startsOn: jDate(json['startsOn']),
+        days: jList(json['days'], PrepDay.fromJson),
+      );
+}
+
 /// `ExamGoalView`.
 class ExamGoal {
   final int? targetScorePct;

@@ -8,11 +8,10 @@ import 'package:http/testing.dart';
 
 void main() {
   group('ApiClient', () {
-    test('sends bearer token and X-Device-Id on auth requests', () async {
+    test('sends bearer token on auth requests', () async {
       late http.Request captured;
       final client = ApiClient(
         tokenProvider: () => 'access-1',
-        deviceIdProvider: () => 'device-abc',
         httpClient: MockClient((request) async {
           captured = request;
           return http.Response('{"ok":true}', 200);
@@ -22,14 +21,60 @@ void main() {
       await client.get('/api/v1/catalog/subjects', auth: true);
 
       expect(captured.headers['Authorization'], 'Bearer access-1');
-      expect(captured.headers['X-Device-Id'], 'device-abc');
+      expect(captured.headers.containsKey('X-Device-Id'), isFalse);
     });
 
-    test('public requests carry no auth or device headers', () async {
+    test('sends X-Track-Id when an active track is stored', () async {
       late http.Request captured;
       final client = ApiClient(
         tokenProvider: () => 'access-1',
-        deviceIdProvider: () => 'device-abc',
+        trackIdProvider: () => 'track-1',
+        httpClient: MockClient((request) async {
+          captured = request;
+          return http.Response('{"ok":true}', 200);
+        }),
+      );
+
+      await client.get('/api/v1/mobile/home', auth: true);
+
+      expect(captured.headers['X-Track-Id'], 'track-1');
+    });
+
+    test('SESSION_REPLACED logs out without refresh', () async {
+      var refreshCalls = 0;
+      var replaced = false;
+      final client = ApiClient(
+        tokenProvider: () => 'access-1',
+        httpClient: MockClient((_) async => http.Response(
+              jsonEncode({
+                'status': 401,
+                'message': 'Signed in on another device',
+                'code': 'SESSION_REPLACED',
+              }),
+              401,
+            )),
+      );
+      client.tokenRefresher = () async {
+        refreshCalls++;
+        return true;
+      };
+      client.onSessionReplaced = () => replaced = true;
+
+      await expectLater(
+        client.get('/api/v1/mobile/home', auth: true),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.isSessionReplaced, 'replaced', isTrue),
+        ),
+      );
+      expect(refreshCalls, 0);
+      expect(replaced, isTrue);
+    });
+
+    test('public requests carry no auth header', () async {
+      late http.Request captured;
+      final client = ApiClient(
+        tokenProvider: () => 'access-1',
         httpClient: MockClient((request) async {
           captured = request;
           return http.Response('[]', 200);
@@ -39,7 +84,6 @@ void main() {
       await client.getList('/api/v1/public/support/faqs');
 
       expect(captured.headers.containsKey('Authorization'), isFalse);
-      expect(captured.headers.containsKey('X-Device-Id'), isFalse);
     });
 
     test('401 refreshes once and retries with the new token', () async {
@@ -143,7 +187,7 @@ void main() {
       );
 
       await expectLater(
-        client.post('/api/v1/users/devices', auth: true, body: {}),
+        client.post('/api/v1/billing/purchases', auth: true, body: {}),
         throwsA(
           isA<ApiException>()
               .having((e) => e.status, 'status', 409)
@@ -178,7 +222,6 @@ void main() {
       late http.Request captured;
       final client = ApiClient(
         tokenProvider: () => 'access-1',
-        deviceIdProvider: () => 'device-abc',
         httpClient: MockClient((request) async {
           captured = request;
           return http.Response('{"fileId":"f-1"}', 200);
@@ -196,7 +239,6 @@ void main() {
       expect(result, {'fileId': 'f-1'});
       expect(captured.method, 'POST');
       expect(captured.headers['Authorization'], 'Bearer access-1');
-      expect(captured.headers['X-Device-Id'], 'device-abc');
       expect(captured.headers['content-type'],
           startsWith('multipart/form-data; boundary='));
       final body = latin1.decode(captured.bodyBytes);

@@ -49,11 +49,14 @@ void main() {
     'setPassword': ApiConstants.setPassword,
     'googleMobile': ApiConstants.googleMobile,
     'updateUser': ApiConstants.updateUser,
-    'devices': ApiConstants.devices,
-    'device': ApiConstants.device(x),
     'fileImageUpload': ApiConstants.fileImageUpload,
     'fileUrl': ApiConstants.fileUrl(x),
     'fileDownload': ApiConstants.fileDownload(x),
+    'fileDelete': ApiConstants.fileDelete(x),
+    'catalogTracks': ApiConstants.catalogTracks,
+    'myTracks': ApiConstants.myTracks,
+    'myTrack': ApiConstants.myTrack(x),
+    'myTrackActive': ApiConstants.myTrackActive(x),
     'subjects': ApiConstants.subjects,
     'subjectTopics': ApiConstants.subjectTopics(x),
     'subjectMocks': ApiConstants.subjectMocks(x),
@@ -82,8 +85,11 @@ void main() {
     'gamificationProfile': ApiConstants.gamificationProfile,
     'checkIn': ApiConstants.checkIn,
     'xpHistory': ApiConstants.xpHistory,
+    'leaderboardDaily': ApiConstants.leaderboardDaily,
     'leaderboardWeekly': ApiConstants.leaderboardWeekly,
+    'leaderboardMonthly': ApiConstants.leaderboardMonthly,
     'leaderboardYearly': ApiConstants.leaderboardYearly,
+    'leaderboardAllTime': ApiConstants.leaderboardAllTime,
     'entitlementAccess': ApiConstants.entitlementAccess,
     'billingStore': ApiConstants.billingStore,
     'billingSubscription': ApiConstants.billingSubscription,
@@ -243,6 +249,16 @@ void main() {
   // class -> (file, candidate swagger schemas, parser)
   final models =
       <String, (String, List<String>, Object Function(Map<String, dynamic>))>{
+    'CatalogTrack': (
+      'catalog_models',
+      ['TrackResponse'],
+      CatalogTrack.fromJson
+    ),
+    'TrackEnrollment': (
+      'catalog_models',
+      ['TrackEnrollmentView'],
+      TrackEnrollment.fromJson
+    ),
     'CatalogSubject': (
       'catalog_models',
       ['SubjectResponse'],
@@ -341,6 +357,8 @@ void main() {
     'PlanItem': ('progress_api_models', ['PlanItemView'], PlanItem.fromJson),
     'DailyPlan': ('progress_api_models', ['DailyPlanView'], DailyPlan.fromJson),
     'ExamGoal': ('progress_api_models', ['ExamGoalView'], ExamGoal.fromJson),
+    'PrepDay': ('progress_api_models', ['PrepDay'], PrepDay.fromJson),
+    'ExamPrep': ('progress_api_models', ['ExamPrepView'], ExamPrep.fromJson),
     'GamificationProfile': (
       'gamification_models',
       ['ProfileView'],
@@ -430,6 +448,7 @@ void main() {
       ['ContinueCard'],
       HomeContinueCard.fromJson
     ),
+    'HomeTrack': ('mobile_models', ['Track'], HomeTrack.fromJson),
     'MobileHome': ('mobile_models', ['HomeView'], MobileHome.fromJson),
     'PaywallOffer': (
       'entitlement_models',
@@ -473,8 +492,6 @@ void main() {
       ['PreferenceView'],
       NotificationPreferences.fromJson
     ),
-    'UserDevice': ('support_models', ['DeviceView'], UserDevice.fromJson),
-    'UserDevices': ('support_models', ['DevicesView'], UserDevices.fromJson),
     'AuthenticationResponse': (
       'auth_models',
       ['AuthenticationResponse', 'TokenResponse'],

@@ -14,6 +14,7 @@ class AuthScreen extends StatelessWidget {
     this.leading,
     this.showLogo = false,
     this.subtitleWidget,
+    this.revealBody = false,
   });
 
   final String title;
@@ -23,6 +24,24 @@ class AuthScreen extends StatelessWidget {
   final Widget? leading;
   final bool showLogo;
   final Widget? subtitleWidget;
+
+  /// Fade the form in after the splash logo has landed on [AuthMark].
+  final bool revealBody;
+
+  static const double markExtent = 64;
+  static const double markTop = 8;
+  static const double markLeading = 24;
+
+  /// Screen rect of the login mark. Matches [SafeArea] + scroll padding.
+  static Rect markRect(BuildContext context) {
+    final padding = MediaQuery.paddingOf(context);
+    return Rect.fromLTWH(
+      padding.left + markLeading,
+      padding.top + markTop,
+      markExtent,
+      markExtent,
+    );
+  }
 
   static Color fieldFillOf(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -59,10 +78,15 @@ class AuthScreen extends StatelessWidget {
             child: LayoutBuilder(
               builder: (context, constraints) {
                 return SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 20),
+                  padding: const EdgeInsets.fromLTRB(
+                    markLeading,
+                    markTop,
+                    markLeading,
+                    20,
+                  ),
                   child: ConstrainedBox(
                     constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight - 28,
+                      minHeight: constraints.maxHeight - (markTop + 20),
                     ),
                     child: IntrinsicHeight(
                       child: Column(
@@ -70,36 +94,43 @@ class AuthScreen extends StatelessWidget {
                         children: [
                           if (leading != null) leading!,
                           if (showLogo) ...[
-                            const _AuthMark(),
+                            const AuthMark(),
                             const SizedBox(height: 56),
                           ] else
                             const SizedBox(height: 12),
-                          Text(
-                            title,
-                            style: textTheme.headlineMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 32,
-                              height: 1.15,
-                              letterSpacing: -0.6,
-                              color: isDark
-                                  ? AppColors.darkText
-                                  : AppColors.lightText,
+                          _reveal(
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  style: textTheme.headlineMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 32,
+                                    height: 1.15,
+                                    letterSpacing: -0.6,
+                                    color: isDark
+                                        ? AppColors.darkText
+                                        : AppColors.lightText,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                subtitleWidget ??
+                                    Text(
+                                      subtitle,
+                                      style: textTheme.bodyLarge?.copyWith(
+                                        color: AppColors.textSecondary(isDark),
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                const SizedBox(height: 28),
+                                child,
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 8),
-                          subtitleWidget ??
-                              Text(
-                                subtitle,
-                                style: textTheme.bodyLarge?.copyWith(
-                                  color: AppColors.textSecondary(isDark),
-                                  height: 1.35,
-                                ),
-                              ),
-                          const SizedBox(height: 28),
-                          child,
                           const Spacer(),
                           const SizedBox(height: AppSpacing.lg),
-                          footer,
+                          _reveal(footer),
                         ],
                       ),
                     ),
@@ -110,6 +141,28 @@ class AuthScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _reveal(Widget child) {
+    if (!revealBody) return child;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      child: child,
+      builder: (context, value, child) {
+        return IgnorePointer(
+          ignoring: value < 0.85,
+          child: Opacity(
+            opacity: value,
+            child: Transform.translate(
+              offset: Offset(0, (1 - value) * 18),
+              child: child,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -143,16 +196,16 @@ class AuthScreen extends StatelessWidget {
   }
 }
 
-class _AuthMark extends StatelessWidget {
-  const _AuthMark();
+class AuthMark extends StatelessWidget {
+  const AuthMark({super.key});
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Container(
-      width: 64,
-      height: 64,
+      width: AuthScreen.markExtent,
+      height: AuthScreen.markExtent,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,

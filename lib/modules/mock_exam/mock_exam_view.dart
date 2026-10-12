@@ -131,10 +131,13 @@ class MockExamView extends GetView<MockExamController> {
     required bool isDark,
   }) {
     final best = controller.bestScoreFor(quiz.id);
-    final meta = 'mock_meta'.trParams({
-      'count': '${quiz.questionCount}',
-      'minutes': '${quiz.durationMinutes}',
-    });
+    final minutes = quiz.durationMinutes;
+    final meta = minutes == null
+        ? 'mock_meta_count'.trParams({'count': '${quiz.questionCount}'})
+        : 'mock_meta'.trParams({
+            'count': '${quiz.questionCount}',
+            'minutes': '$minutes',
+          });
     final isGeneral = quiz.format == QuizFormats.generalMock;
     return _MockCard(
       icon: isGeneral ? AppIcons.clipboard : AppIcons.flash,

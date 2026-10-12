@@ -78,8 +78,28 @@ class HomeContinueCard {
   bool get isInProgress => kind == 'IN_PROGRESS';
 }
 
+/// Active direction on `/mobile/home` (`Track`).
+class HomeTrack {
+  final String trackId;
+  final String code;
+  final String name;
+
+  const HomeTrack({
+    required this.trackId,
+    required this.code,
+    required this.name,
+  });
+
+  factory HomeTrack.fromJson(Map<String, dynamic> json) => HomeTrack(
+        trackId: jStr(json['trackId']) ?? '',
+        code: jStr(json['code']) ?? '',
+        name: jStr(json['name']) ?? '',
+      );
+}
+
 /// `HomeView` from `/mobile/home`.
 class MobileHome {
+  final HomeTrack? track;
   final PlanTier planTier;
   final String? planSubjectId;
   final DateTime? planExpiresAt;
@@ -105,6 +125,7 @@ class MobileHome {
   final List<AppBanner> banners;
 
   const MobileHome({
+    this.track,
     this.planTier = PlanTier.free,
     this.planSubjectId,
     this.planExpiresAt,
@@ -138,7 +159,9 @@ class MobileHome {
     final exam = jMap(json['exam']);
     final mistakes = jMap(json['mistakes']);
     final card = jMap(json['continueCard']);
+    final track = jMap(json['track']);
     return MobileHome(
+      track: track == null ? null : HomeTrack.fromJson(track),
       planTier: PlanTier.fromApi(plan?['tier']),
       planSubjectId: jStr(plan?['subjectId']),
       planExpiresAt: jDate(plan?['expiresAt']),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
@@ -11,10 +12,6 @@ import 'package:hazirol_mobile/core/widgets/google_sign_in_button.dart';
 import 'package:hazirol_mobile/core/widgets/loading_overlay.dart';
 import 'package:hazirol_mobile/modules/auth/login/login_controller.dart';
 import 'package:hazirol_mobile/modules/auth/widgets/auth_screen.dart';
-
-/// Google/Apple sign-in are not implemented yet; enable with
-/// `--dart-define=SOCIAL_SIGN_IN=true` once they work.
-const _socialSignInEnabled = bool.fromEnvironment('SOCIAL_SIGN_IN');
 
 class LoginView extends GetView<LoginController> {
   const LoginView({super.key});
@@ -28,28 +25,14 @@ class LoginView extends GetView<LoginController> {
         isLoading: controller.isLoading.value,
         child: AuthScreen(
           showLogo: true,
+          revealBody: ModalRoute.of(context)?.settings.arguments ==
+              AppRoutes.splashLoginHandoff,
           title: 'welcome_back'.tr,
           subtitle: 'login_subtitle'.tr,
-          footer: Column(
-            children: [
-              AuthFooterLink(
-                prompt: 'no_account'.tr,
-                action: 'register'.tr,
-                onTap: controller.goToRegister,
-              ),
-              TextButton(
-                onPressed: controller.isLoading.value
-                    ? null
-                    : controller.continueAsGuest,
-                child: Text(
-                  'continue_as_guest'.tr,
-                  style: TextStyle(
-                    color: AppColors.textSecondary(isDark),
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
+          footer: AuthFooterLink(
+            prompt: 'no_account'.tr,
+            action: 'register'.tr,
+            onTap: controller.goToRegister,
           ),
           child: Form(
             key: controller.formKey,
@@ -104,27 +87,23 @@ class LoginView extends GetView<LoginController> {
                   isLoading: controller.isLoading.value,
                   onPressed: controller.login,
                 ),
-                if (_socialSignInEnabled) ...[
-                  const SizedBox(height: AppSpacing.lg),
-                  _OrDivider(isDark: isDark),
-                  const SizedBox(height: AppSpacing.lg),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (supportsAppleSignIn) ...[
-                        AppleSignInButton(
-                          isLoading: controller.isLoading.value,
-                          onPressed: controller.loginWithApple,
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                      ],
-                      GoogleSignInButton(
-                        isLoading: controller.isLoading.value,
-                        onPressed: controller.loginWithGoogle,
-                      ),
+                const SizedBox(height: AppSpacing.lg),
+                _OrDivider(isDark: isDark),
+                const SizedBox(height: AppSpacing.lg),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (supportsAppleSignIn) ...[
+                      const AppleSignInButton(onPressed: null),
+                      const SizedBox(width: AppSpacing.md),
                     ],
-                  ),
-                ],
+                    GoogleSignInButton(
+                      onPressed: controller.isLoading.value
+                          ? null
+                          : controller.loginWithGoogle,
+                    ),
+                  ],
+                ),
               ],
             ),
           ),

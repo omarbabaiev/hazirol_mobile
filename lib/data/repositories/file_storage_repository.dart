@@ -44,4 +44,8 @@ class FileStorageRepository {
   /// Streams the file through the backend (no presigned storage host).
   Future<Uint8List> download(String fileId) =>
       _client.getBytes(ApiConstants.fileDownload(fileId), auth: true);
+
+  Future<void> delete(String fileId) async {
+    await _client.delete(ApiConstants.fileDelete(fileId), auth: true);
+  }
 }

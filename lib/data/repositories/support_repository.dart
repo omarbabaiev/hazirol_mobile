@@ -3,7 +3,7 @@ import 'package:hazirol_mobile/core/network/api_client.dart';
 import 'package:hazirol_mobile/data/models/json_read.dart';
 import 'package:hazirol_mobile/data/models/support_models.dart';
 
-/// Support, notifications and devices.
+/// Support and notifications.
 class SupportRepository {
   SupportRepository(this._client);
 
@@ -119,41 +119,5 @@ class SupportRepository {
       auth: true,
       query: {'token': token},
     );
-  }
-
-  Future<UserDevices> getDevices({String? currentDeviceId}) async {
-    final json = await _client.get(
-      ApiConstants.devices,
-      auth: true,
-      headers: {if (currentDeviceId != null) 'X-Device-Id': currentDeviceId},
-    );
-    return json == null ? const UserDevices() : UserDevices.fromJson(json);
-  }
-
-  /// [platform]: ANDROID | IOS | WEB
-  Future<UserDevices> registerDevice({
-    required String deviceId,
-    String? platform,
-    String? name,
-  }) async {
-    final json = await _client.post(
-      ApiConstants.devices,
-      auth: true,
-      body: {
-        'deviceId': deviceId,
-        if (platform != null) 'platform': platform,
-        if (name != null) 'name': name,
-      },
-    );
-    return json == null ? const UserDevices() : UserDevices.fromJson(json);
-  }
-
-  Future<UserDevices> removeDevice(String id, {String? currentDeviceId}) async {
-    final json = await _client.delete(
-      ApiConstants.device(id),
-      auth: true,
-      headers: {if (currentDeviceId != null) 'X-Device-Id': currentDeviceId},
-    );
-    return json == null ? const UserDevices() : UserDevices.fromJson(json);
   }
 }

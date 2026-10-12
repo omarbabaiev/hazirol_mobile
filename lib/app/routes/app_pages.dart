@@ -9,6 +9,7 @@ import 'package:hazirol_mobile/modules/auth/forgot_password/forgot_password_view
 import 'package:hazirol_mobile/modules/auth/login/login_view.dart';
 import 'package:hazirol_mobile/modules/auth/register/register_view.dart';
 import 'package:hazirol_mobile/modules/auth/verify_otp/verify_otp_view.dart';
+import 'package:hazirol_mobile/modules/leaderboard/widgets/leaderboard_user_sheet.dart';
 import 'package:hazirol_mobile/modules/main/main_view.dart';
 import 'package:hazirol_mobile/modules/mistakes/mistakes_controller.dart';
 import 'package:hazirol_mobile/modules/mistakes/mistakes_view.dart';
@@ -18,6 +19,7 @@ import 'package:hazirol_mobile/modules/notifications/notifications_controller.da
 import 'package:hazirol_mobile/modules/notifications/notifications_view.dart';
 import 'package:hazirol_mobile/modules/onboarding/onboarding_view.dart';
 import 'package:hazirol_mobile/modules/profile/profile_edit_view.dart';
+import 'package:hazirol_mobile/modules/profile/profile_settings_view.dart';
 import 'package:hazirol_mobile/modules/profile/profile_view.dart';
 import 'package:hazirol_mobile/modules/promo/promo_controller.dart';
 import 'package:hazirol_mobile/modules/promo/promo_view.dart';
@@ -41,6 +43,7 @@ import 'package:hazirol_mobile/modules/support/legal_view.dart';
 import 'package:hazirol_mobile/modules/tests/result/result_view.dart';
 import 'package:hazirol_mobile/modules/tests/session/session_view.dart';
 import 'package:hazirol_mobile/modules/tests/start_fresh/start_fresh_view.dart';
+import 'package:hazirol_mobile/modules/tracks/track_select_view.dart';
 import 'package:hazirol_mobile/modules/payments/payments_controller.dart';
 import 'package:hazirol_mobile/modules/payments/payments_view.dart';
 import 'package:hazirol_mobile/modules/ranks/rank_map_view.dart';
@@ -60,6 +63,13 @@ abstract class AppPages {
     GetPage(
       name: AppRoutes.onboarding,
       page: () => const OnboardingView(),
+    ),
+    GetPage(
+      name: AppRoutes.trackSelect,
+      page: () => const TrackSelectView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<TrackSelectController>(() => TrackSelectController());
+      }),
     ),
     GetPage(
       name: AppRoutes.login,
@@ -230,8 +240,16 @@ abstract class AppPages {
       page: () => const RankMapView(),
     ),
     GetPage(
+      name: AppRoutes.leaderboardProfile,
+      page: () => const LeaderboardProfileView(),
+    ),
+    GetPage(
       name: AppRoutes.profileEdit,
       page: () => const ProfileEditView(),
+    ),
+    GetPage(
+      name: AppRoutes.settings,
+      page: () => const ProfileSettingsView(),
     ),
   ];
 }

@@ -26,12 +26,21 @@ class QuizExpandTile extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final locked = quiz.isLocked || quiz.comingSoon;
 
+    const quizColor = AppColors.secondary;
     final effectiveAccent = locked
-        ? Color.lerp(accent, isDark ? Colors.grey : Colors.grey.shade600, 0.55)!
-        : accent;
+        ? Color.lerp(
+            quizColor,
+            isDark ? Colors.grey : Colors.grey.shade600,
+            0.55,
+          )!
+        : quizColor;
 
-    final cardBg = AppColors.surface(isDark);
-    final chipBg = isDark ? AppColors.darkInput : AppColors.lightInput;
+    final cardBg = locked
+        ? AppColors.surface(isDark)
+        : AppColors.accentFill(quizColor, isDark);
+    final chipBg = locked
+        ? (isDark ? AppColors.darkInput : AppColors.lightInput)
+        : AppColors.accentChip(quizColor, isDark);
     final titleColor = locked
         ? AppColors.textSecondary(isDark)
         : (isDark ? AppColors.darkText : AppColors.lightText);

@@ -23,12 +23,24 @@ class GamificationRepository {
         : CheckInResult.fromJson(json);
   }
 
+  Future<LeaderboardBoard> getDailyLeaderboard() => _board(
+        ApiConstants.leaderboardDaily,
+      );
+
   Future<LeaderboardBoard> getWeeklyLeaderboard() => _board(
         ApiConstants.leaderboardWeekly,
       );
 
+  Future<LeaderboardBoard> getMonthlyLeaderboard() => _board(
+        ApiConstants.leaderboardMonthly,
+      );
+
   Future<LeaderboardBoard> getYearlyLeaderboard() => _board(
         ApiConstants.leaderboardYearly,
+      );
+
+  Future<LeaderboardBoard> getAllTimeLeaderboard() => _board(
+        ApiConstants.leaderboardAllTime,
       );
 
   Future<List<XpEntry>> getXpHistory({int page = 0, int size = 50}) async {

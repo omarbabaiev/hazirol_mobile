@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
+import 'package:hazirol_mobile/modules/tracks/track_switch_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -10,6 +11,7 @@ import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
+import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
 import 'package:hazirol_mobile/core/utils/xp_level.dart';
 import 'package:hazirol_mobile/core/widgets/soft_dialog.dart';
@@ -22,13 +24,14 @@ import 'package:hazirol_mobile/data/models/user_progress_models.dart';
 import 'package:hazirol_mobile/modules/home/widgets/streak_claim_sheet.dart';
 import 'package:hazirol_mobile/modules/main/main_controller.dart';
 import 'package:hazirol_mobile/modules/profile/profile_edit_view.dart';
+import 'package:hazirol_mobile/data/models/subscription_models.dart';
+import 'package:hazirol_mobile/modules/notifications/widgets/notification_preferences_sheet.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/change_password_sheet.dart';
-import 'package:hazirol_mobile/modules/profile/widgets/profile_settings_sheet.dart';
+import 'package:hazirol_mobile/modules/profile/widgets/profile_photo_detail_view.dart';
 import 'package:hazirol_mobile/services/auth_service.dart';
 import 'package:hazirol_mobile/services/avatar_service.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:hazirol_mobile/services/me_sync_service.dart';
-import 'package:hazirol_mobile/services/notifications_service.dart';
 import 'package:hazirol_mobile/services/storage_service.dart';
 import 'package:hazirol_mobile/services/subscription_service.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
@@ -37,7 +40,6 @@ class ProfileController extends GetxController {
   final AuthService _auth = Get.find<AuthService>();
   final StorageService _storage = Get.find<StorageService>();
   final UserProgressService _progress = Get.find<UserProgressService>();
-  final SubscriptionService _subscription = Get.find<SubscriptionService>();
   final AvatarService _avatar = Get.find<AvatarService>();
 
   final isRefreshing = false.obs;
@@ -108,6 +110,9 @@ class ProfileController extends GetxController {
   int get streakDays =>
       _progress.profile.value?.currentStreak ?? _progress.streakDays;
 
+  int get longestStreak =>
+      _progress.profile.value?.longestStreak ?? streakDays;
+
   int get streakDaysPreview {
     if (isActiveToday) {
       return streakDays == 0 ? 1 : streakDays;
@@ -165,12 +170,10 @@ class ProfileController extends GetxController {
     if (!_auth.hasAccount) return;
     isRefreshing.value = true;
     try {
+      // Profile UI only needs gamification profile + yearly place.
       await Future.wait([
-        _progress.syncRemote(),
-        _subscription.syncRemote(),
-        _loadNotificationPreferences(),
+        _progress.syncProfileRemote(),
         _loadLeaderboardPosition(),
-        Get.find<NotificationsService>().refreshBadge(),
       ]);
     } finally {
       isRefreshing.value = false;
@@ -316,6 +319,12 @@ class ProfileController extends GetxController {
 
   void openXpHistory() => _openForAccount(AppRoutes.xpHistory);
 
+  void openTrackSheet() {
+    if (!hasAccount) return;
+    HapticHelper.selection();
+    showAppSheet<void>(builder: (_) => const TrackSwitchSheet());
+  }
+
   void openPayments() => _openForAccount(AppRoutes.payments);
 
   void _openForAccount(String route) {
@@ -330,15 +339,36 @@ class ProfileController extends GetxController {
 
   void onPurchasesTap() => Get.toNamed(AppRoutes.store);
 
-  void onSubscriptionTap() => Get.toNamed(AppRoutes.subscription);
+  void onSubscriptionTap() {
+    if (!_auth.hasAccount) {
+      AuthNavigation.toLogin();
+      return;
+    }
+    if (!Get.isRegistered<SubscriptionService>()) {
+      Get.toNamed(AppRoutes.subscription);
+      return;
+    }
+    final sub = Get.find<SubscriptionService>();
+    if (sub.plan == SubscriptionPlan.full) {
+      Get.toNamed(AppRoutes.vip);
+    } else if (sub.plan == SubscriptionPlan.free) {
+      Get.toNamed(AppRoutes.store);
+    } else {
+      Get.toNamed(AppRoutes.subscription);
+    }
+  }
+
+  void openNotificationPreferences() {
+    if (!_auth.hasAccount) {
+      AuthNavigation.toLogin();
+      return;
+    }
+    showNotificationPreferencesSheet();
+  }
 
   void onPromoCodesTap() => Get.toNamed(AppRoutes.promo);
 
-  void openSettings() {
-    final context = Get.context;
-    if (context == null) return;
-    showProfileSettingsSheet(context);
-  }
+  void openSettings() => Get.toNamed(AppRoutes.settings);
 
   void openProfileEdit() {
     if (!_auth.hasAccount) {
@@ -346,6 +376,32 @@ class ProfileController extends GetxController {
       return;
     }
     Get.to(() => const ProfileEditView());
+  }
+
+  void openChangePassword() {
+    if (!_auth.hasAccount) {
+      AuthNavigation.toLogin();
+      return;
+    }
+    final context = Get.context;
+    if (context == null) return;
+    showChangePasswordSheet(context);
+  }
+
+  void openPhotoDetail() {
+    if (!_auth.hasAccount) {
+      AuthNavigation.toLogin();
+      return;
+    }
+    final context = Get.context;
+    if (context == null) return;
+    showProfilePhotoDetail(
+      context,
+      fileId: photoFileId,
+      initial: userInitial,
+      xp: energyPoints,
+      onEditPhoto: onEditAvatar,
+    );
   }
 
   void onEditAvatar() {
@@ -454,36 +510,7 @@ class ProfileController extends GetxController {
 
   void goToMockExam() => Get.toNamed(AppRoutes.mockExam);
 
-  void onAccountTap() {
-    Get.dialog(
-      AlertDialog(
-        title: Text('account'.tr),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(userEmail, style: Get.textTheme.bodyMedium),
-            const SizedBox(height: 16),
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(AppIcons.lock),
-              title: Text('change_password'.tr),
-              onTap: () {
-                Get.back();
-                final context = Get.context;
-                if (context != null) {
-                  showChangePasswordSheet(context);
-                }
-              },
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: Get.back, child: Text('close'.tr)),
-        ],
-      ),
-    );
-  }
+  void onAccountTap() => openChangePassword();
 
   Future<bool> changePassword({
     required String currentPassword,

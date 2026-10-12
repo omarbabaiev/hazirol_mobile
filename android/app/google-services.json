@@ -1,0 +1,54 @@
+{
+  "project_info": {
+    "project_number": "928093175391",
+    "project_id": "hazirol-510816",
+    "storage_bucket": "hazirol-510816.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:928093175391:android:081736dd162475312525ea",
+        "android_client_info": {
+          "package_name": "com.hazirol.mobile"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "928093175391-eialu2e1g8nas42n6b0qd0ranmns8o6j.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hazirol.mobile",
+            "certificate_hash": "8bce85b2ad71fb5f412f545713c2420e61c09f66"
+          }
+        },
+        {
+          "client_id": "928093175391-i6tej1nmp7u3p3qk6mvkngj7dfvgeb2g.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBSToAzP_lE5j6vzxoGnClTL7zs0zb6Zv8"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "928093175391-5lmo5reflc7d3713nq8hc1oi39cd3q7c.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "928093175391-b3j7ikip3gshv00vcka1p6und438kvqi.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.hazirol.mobile"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

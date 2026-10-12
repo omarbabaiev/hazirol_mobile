@@ -6,6 +6,7 @@ import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/widgets/app_refresh_indicator.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/modules/stats/stats_controller.dart';
+import 'package:hazirol_mobile/data/models/progress_api_models.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
 
 class StatsView extends GetView<StatsController> {
@@ -125,6 +126,7 @@ class StatsView extends GetView<StatsController> {
                 ),
               ],
             ),
+            _ExamPrepCard(prep: controller.examPrep.value, isDark: isDark),
             const SizedBox(height: AppSpacing.lg),
             _RecentAttemptsSection(isDark: isDark),
             const SizedBox(height: AppSpacing.lg),
@@ -448,6 +450,64 @@ class _AttemptRow extends StatelessWidget {
                       color: AppColors.textSecondary(isDark),
                     ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ExamPrepCard extends StatelessWidget {
+  const _ExamPrepCard({required this.prep, required this.isDark});
+
+  final ExamPrep? prep;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final data = prep;
+    if (data == null || data.examDate == null) return const SizedBox.shrink();
+
+    final date = data.examDate!;
+    final dateLabel =
+        '${date.day.toString().padLeft(2, '0')}.${date.month.toString().padLeft(2, '0')}.${date.year}';
+    final todayItems = data.days.isEmpty ? const <PlanItem>[] : data.days.first.items;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.lg),
+      child: PremiumCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'exam_prep_title'.tr,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              data.active
+                  ? 'exam_prep_days'.trParams({'days': '${data.daysLeft}'})
+                  : 'exam_prep_starts'.trParams({'date': dateLabel}),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary(isDark),
+                  ),
+            ),
+            if (data.active && todayItems.isNotEmpty) ...[
+              const SizedBox(height: AppSpacing.sm),
+              for (final item in todayItems)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    item.done ? '✓ ${item.title}' : item.title,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: item.done ? AppColors.textSecondary(isDark) : null,
+                    ),
+                  ),
+                ),
+            ],
           ],
         ),
       ),

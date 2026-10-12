@@ -10,7 +10,7 @@ import 'package:hazirol_mobile/core/theme/app_colors.dart';
 /// Note: `glass_bottom_navigation` requires Dart SDK ^3.11; this widget
 /// provides the same frosted / liquid-glass look for SDK 3.9.
 class FloatingBottomNav extends StatefulWidget {
-  static const clearanceHeight = 100.0;
+  static const clearanceHeight = 88.0;
   static const _barHeight = 64.0;
   static const _animDuration = Duration(milliseconds: 480);
 
@@ -76,19 +76,23 @@ class _FloatingBottomNavState extends State<FloatingBottomNav>
         .withValues(alpha: isDark ? 0.72 : 0.78);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       child: FractionallySizedBox(
         widthFactor: 0.92,
         child: SizedBox(
           height: FloatingBottomNav._barHeight,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(26),
+            borderRadius: BorderRadius.circular(
+              FloatingBottomNav._barHeight / 2,
+            ),
             child: BackdropFilter(
               filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: surface,
-                  borderRadius: BorderRadius.circular(26),
+                  borderRadius: BorderRadius.circular(
+                    FloatingBottomNav._barHeight / 2,
+                  ),
                   border: Border.all(
                     color: isDark
                         ? Colors.white.withValues(alpha: 0.1)

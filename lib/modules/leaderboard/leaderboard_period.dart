@@ -1,2 +1,2 @@
-/// Boards exposed by `/gamification/leaderboard/{weekly,yearly}`.
-enum LeaderboardRange { week, year }
+/// Boards from `/gamification/leaderboard/{weekly,monthly,all-time}`.
+enum LeaderboardRange { week, month, allTime }

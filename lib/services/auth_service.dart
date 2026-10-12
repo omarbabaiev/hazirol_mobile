@@ -1,3 +1,9 @@
+import 'dart:io' show Platform;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:get/get.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:hazirol_mobile/core/constants/api_constants.dart';
 import 'package:hazirol_mobile/core/constants/storage_keys.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/utils/jwt_claims.dart';
@@ -5,6 +11,7 @@ import 'package:hazirol_mobile/data/models/auth_models.dart';
 import 'package:hazirol_mobile/data/models/auth_response.dart';
 import 'package:hazirol_mobile/data/models/user_model.dart';
 import 'package:hazirol_mobile/data/repositories/auth_repository.dart';
+import 'package:hazirol_mobile/services/push_notification_service.dart';
 import 'package:hazirol_mobile/services/storage_service.dart';
 
 class AuthService {
@@ -218,26 +225,41 @@ class AuthService {
     await _storage.remove(StorageKeys.userEmail);
   }
 
-  Future<void> continueAsGuest() async {
-    await _storage.remove(StorageKeys.authToken);
-    await _storage.remove(StorageKeys.refreshToken);
-    await _storage.write(StorageKeys.guestMode, true);
-    await _storage.write(StorageKeys.userId, 'guest');
-    await _storage.write(StorageKeys.userName, 'Qonaq');
-    await _storage.write(StorageKeys.userEmail, 'guest@local');
-    _signedOut = false;
-  }
+  Future<AuthResponse?> loginWithGoogle() async {
+    final iosClientId = ApiConstants.googleIosClientId;
+    final google = GoogleSignIn(
+      scopes: const ['email', 'profile', 'openid'],
+      serverClientId: ApiConstants.googleServerClientId,
+      clientId: !kIsWeb && Platform.isIOS && iosClientId.isNotEmpty
+          ? iosClientId
+          : null,
+    );
 
-  Future<AuthResponse> loginWithGoogle() async {
-    throw const ApiException(message: 'Google ilə giriş hələ aktiv deyil');
-  }
+    try {
+      await google.signOut();
+    } catch (_) {}
 
-  Future<AuthResponse> loginWithApple() async {
-    throw const ApiException(message: 'Apple ilə giriş hələ aktiv deyil');
+    final account = await google.signIn();
+    if (account == null) return null;
+
+    final auth = await account.authentication;
+    final idToken = auth.idToken;
+    if (idToken == null || idToken.isEmpty) {
+      throw const ApiException(
+        message: 'Google ID token alınmadı. Yenidən cəhd edin.',
+      );
+    }
+
+    return loginWithGoogleIdToken(idToken);
   }
 
   Future<void> logout() async {
     final refresh = refreshToken;
+    try {
+      if (Get.isRegistered<PushNotificationService>()) {
+        await Get.find<PushNotificationService>().unregister();
+      }
+    } catch (_) {}
     try {
       if (!isGuest && token != null && refresh != null && refresh.isNotEmpty) {
         await _repository.logout(refreshToken: refresh);

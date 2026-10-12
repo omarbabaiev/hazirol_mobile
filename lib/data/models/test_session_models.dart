@@ -82,8 +82,9 @@ class AnswerOption {
   /// Backend option `label` (A, B, C…).
   final String id;
   final String text;
+  final String? imageUrl;
 
-  const AnswerOption({required this.id, required this.text});
+  const AnswerOption({required this.id, required this.text, this.imageUrl});
 }
 
 enum QuestionDifficulty { easy, medium, hard }
@@ -91,6 +92,7 @@ enum QuestionDifficulty { easy, medium, hard }
 class QuestionModel {
   final String id;
   final String text;
+  final String? imageUrl;
   final List<AnswerOption> options;
 
   /// Known only after the attempt is finished.
@@ -101,6 +103,7 @@ class QuestionModel {
   const QuestionModel({
     required this.id,
     required this.text,
+    this.imageUrl,
     required this.options,
     this.correctOptionId = '',
     this.explanation,
@@ -111,8 +114,10 @@ class QuestionModel {
     return QuestionModel(
       id: q.questionId,
       text: q.text,
+      imageUrl: q.imageUrl,
       options: [
-        for (final o in q.options) AnswerOption(id: o.label, text: o.text),
+        for (final o in q.options)
+          AnswerOption(id: o.label, text: o.text, imageUrl: o.imageUrl),
       ],
       difficulty: switch (q.difficulty?.toUpperCase()) {
         'EASY' => QuestionDifficulty.easy,

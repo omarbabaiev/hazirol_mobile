@@ -1,11 +1,14 @@
 import 'dart:math';
 
 import 'package:get/get.dart';
+import 'package:hazirol_mobile/app/bindings/auth_binding.dart';
 import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/core/constants/storage_keys.dart';
+import 'package:hazirol_mobile/modules/auth/login/login_view.dart';
 import 'package:hazirol_mobile/services/auth_service.dart';
 import 'package:hazirol_mobile/services/me_sync_service.dart';
 import 'package:hazirol_mobile/services/storage_service.dart';
+import 'package:hazirol_mobile/services/track_service.dart';
 
 class SplashController extends GetxController {
   final StorageService _storage = Get.find<StorageService>();
@@ -17,6 +20,11 @@ class SplashController extends GetxController {
 
   String get quoteKey => 'splash_quote_$quoteIndex';
   String get authorKey => 'splash_quote_${quoteIndex}_author';
+
+  /// Set by the splash view. Runs the logo flight, then calls [openLogin].
+  void Function()? onFlyToLogin;
+
+  var _loginOpened = false;
 
   @override
   void onInit() {
@@ -44,12 +52,30 @@ class SplashController extends GetxController {
     }
 
     if (!_auth.isLoggedIn) {
-      if (Get.currentRoute != AppRoutes.login) {
-        Get.offAllNamed(AppRoutes.login);
+      final fly = onFlyToLogin;
+      if (fly != null) {
+        fly();
+        return;
       }
+      openLogin();
       return;
     }
 
-    Get.offAllNamed(AppRoutes.home);
+    TrackService.openNext();
+  }
+
+  void openLogin() {
+    if (_loginOpened || Get.currentRoute == AppRoutes.login) return;
+    _loginOpened = true;
+    Get.offAll(
+      () => const LoginView(),
+      routeName: AppRoutes.login,
+      binding: AuthBinding(),
+      arguments: AppRoutes.splashLoginHandoff,
+      transition: Transition.noTransition,
+      duration: Duration.zero,
+      opaque: true,
+      popGesture: false,
+    );
   }
 }

@@ -5,6 +5,7 @@ import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
 import 'package:hazirol_mobile/services/auth_service.dart';
 import 'package:hazirol_mobile/services/me_sync_service.dart';
+import 'package:hazirol_mobile/services/track_service.dart';
 
 class LoginController extends GetxController {
   final AuthService _auth = Get.find<AuthService>();
@@ -44,7 +45,7 @@ class LoginController extends GetxController {
       try {
         await Get.find<MeSyncService>().syncAll();
       } catch (_) {}
-      Get.offAllNamed(AppRoutes.home);
+      TrackService.openNext();
     } on ApiException catch (e) {
       SnackbarHelper.showError(e.message);
     } catch (_) {
@@ -55,45 +56,17 @@ class LoginController extends GetxController {
   }
 
   Future<void> loginWithGoogle() async {
+    if (isLoading.value) return;
     isLoading.value = true;
     try {
-      await _auth.loginWithGoogle();
+      final result = await _auth.loginWithGoogle();
+      if (result == null) return;
       try {
         await Get.find<MeSyncService>().syncAll();
       } catch (_) {}
-      Get.offAllNamed(AppRoutes.home);
+      TrackService.openNext();
     } on ApiException catch (e) {
       SnackbarHelper.showError(e.message);
-    } catch (_) {
-      SnackbarHelper.showError('error_generic'.tr);
-    } finally {
-      isLoading.value = false;
-    }
-  }
-
-  Future<void> loginWithApple() async {
-    isLoading.value = true;
-    try {
-      await _auth.loginWithApple();
-      try {
-        await Get.find<MeSyncService>().syncAll();
-      } catch (_) {}
-      Get.offAllNamed(AppRoutes.home);
-    } on ApiException catch (e) {
-      SnackbarHelper.showError(e.message);
-    } catch (_) {
-      SnackbarHelper.showError('error_generic'.tr);
-    } finally {
-      isLoading.value = false;
-    }
-  }
-
-  Future<void> continueAsGuest() async {
-    isLoading.value = true;
-    try {
-      await _auth.continueAsGuest();
-      await Get.find<MeSyncService>().clearAll();
-      Get.offAllNamed(AppRoutes.home);
     } catch (_) {
       SnackbarHelper.showError('error_generic'.tr);
     } finally {

@@ -22,9 +22,6 @@ import 'package:hazirol_mobile/services/catalog_service.dart';
 import 'package:hazirol_mobile/services/home_service.dart';
 import 'package:hazirol_mobile/services/prep_profile_service.dart';
 import 'package:hazirol_mobile/modules/home/widgets/streak_claim_sheet.dart';
-import 'package:hazirol_mobile/modules/profile/widgets/devices_sheet.dart';
-import 'package:hazirol_mobile/services/device_service.dart';
-import 'package:hazirol_mobile/services/me_sync_service.dart';
 import 'package:hazirol_mobile/services/storage_service.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
 
@@ -411,24 +408,9 @@ class HomeController extends GetxController {
   @override
   void onReady() {
     super.onReady();
-    if (Get.find<DeviceService>().limitReached) {
-      Future<void>.delayed(Duration.zero, _promptDeviceLimit);
-      return;
-    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _maybeShowStreakCelebration();
     });
-  }
-
-  Future<void> _promptDeviceLimit() async {
-    if (!Get.find<DeviceService>().limitReached) return;
-    final result = await showDevicesSheet(limitReached: true);
-    if (result != DevicesSheetResult.continued) return;
-    try {
-      await Get.find<MeSyncService>().syncAll();
-    } catch (_) {}
-    await refreshDashboard();
-    await _maybeShowStreakCelebration();
   }
 
   /// Opens the streak sheet in the claim animation when this session's

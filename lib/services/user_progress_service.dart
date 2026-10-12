@@ -184,6 +184,13 @@ class UserProgressService extends GetxService {
     _rebuild();
   }
 
+  /// Lightweight refresh for profile UI (XP / streak / rank only).
+  Future<void> syncProfileRemote() async {
+    if (!_canUseRemote) return;
+    await _guard(() async => profile.value = await _gamification.getProfile());
+    _rebuild();
+  }
+
   Future<List<TopicProgressApi>> loadSubjectTopicProgress(
     String subjectId,
   ) async {

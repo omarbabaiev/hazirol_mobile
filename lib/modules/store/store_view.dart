@@ -209,7 +209,7 @@ class _PromoQuoteCard extends GetView<StoreController> {
             ),
             const SizedBox(height: AppSpacing.sm),
             DropdownButtonFormField<String>(
-              initialValue: selected,
+              value: selected,
               isExpanded: true,
               decoration: _inputDecoration('store_promo_product'.tr),
               items: [

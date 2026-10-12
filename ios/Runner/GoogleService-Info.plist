@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>928093175391-b3j7ikip3gshv00vcka1p6und438kvqi.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.928093175391-b3j7ikip3gshv00vcka1p6und438kvqi</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>928093175391-eialu2e1g8nas42n6b0qd0ranmns8o6j.apps.googleusercontent.com</string>
+	<key>API_KEY</key>
+	<string>AIzaSyCr2GsVyOSviXBfYau_p1ug6GO3sbe7VSY</string>
+	<key>GCM_SENDER_ID</key>
+	<string>928093175391</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.hazirol.mobile</string>
+	<key>PROJECT_ID</key>
+	<string>hazirol-510816</string>
+	<key>STORAGE_BUCKET</key>
+	<string>hazirol-510816.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:928093175391:ios:905f5d442071d9032525ea</string>
+</dict>
+</plist>

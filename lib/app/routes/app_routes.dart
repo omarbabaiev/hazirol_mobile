@@ -1,6 +1,10 @@
 abstract class AppRoutes {
   static const splash = '/splash';
+
+  /// Splash → login logo flight. Login reads this to reveal the form after the mark lands.
+  static const splashLoginHandoff = 'splash-login-handoff';
   static const onboarding = '/onboarding';
+  static const trackSelect = '/tracks/select';
   static const login = '/login';
   static const register = '/register';
   static const forgotPassword = '/forgot-password';
@@ -8,6 +12,7 @@ abstract class AppRoutes {
   static const home = '/home';
   static const profile = '/profile';
   static const profileEdit = '/profile-edit';
+  static const settings = '/settings';
   static const subjects = '/subjects';
   static const subjectContent = '/subjects/content';
   static const topicContent = '/subjects/topic';
@@ -31,4 +36,5 @@ abstract class AppRoutes {
   static const payments = '/payments';
   static const referral = '/referral';
   static const rankMap = '/rank-map';
+  static const leaderboardProfile = '/leaderboard/profile';
 }

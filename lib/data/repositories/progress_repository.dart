@@ -60,6 +60,11 @@ class ProgressRepository {
     return json == null ? const DailyPlan() : DailyPlan.fromJson(json);
   }
 
+  Future<ExamPrep> getExamPrep() async {
+    final json = await _client.get(ApiConstants.progressExamPrep, auth: true);
+    return json == null ? const ExamPrep() : ExamPrep.fromJson(json);
+  }
+
   Future<ExamGoal> getGoal() async {
     final json = await _client.get(ApiConstants.progressGoal, auth: true);
     return json == null ? const ExamGoal() : ExamGoal.fromJson(json);

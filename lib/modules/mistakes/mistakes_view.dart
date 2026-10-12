@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
+import 'package:hazirol_mobile/core/widgets/remote_image.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
@@ -277,6 +278,7 @@ class _MistakeDetailSheet extends StatelessWidget {
                   height: 1.35,
                 ),
               ),
+              RemoteImage(url: item.imageUrl),
               const SizedBox(height: AppSpacing.md),
               for (final option in item.options)
                 Container(
@@ -295,7 +297,15 @@ class _MistakeDetailSheet extends StatelessWidget {
                         style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                       const SizedBox(width: AppSpacing.sm),
-                      Expanded(child: Text(option.text)),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(option.text),
+                            RemoteImage(url: option.imageUrl, maxHeight: 120),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),

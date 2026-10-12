@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
+import 'package:hazirol_mobile/core/widgets/fade_image.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
@@ -120,9 +121,8 @@ class _BannerCard extends StatelessWidget {
             Image.network(
               imageUrl,
               fit: BoxFit.cover,
+              frameBuilder: fadeImageFrame,
               errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-              loadingBuilder: (context, child, progress) =>
-                  progress == null ? child : const SizedBox.shrink(),
             ),
           if (hasImage)
             DecoratedBox(

@@ -13,12 +13,16 @@ class AppLogo extends StatelessWidget {
   final bool monochrome;
   final Color? monochromeColor;
 
+  /// Inner mark only, so a flight animation can read its global rect.
+  final Key? markKey;
+
   const AppLogo({
     super.key,
     this.size = 36,
     this.showRings = false,
     this.monochrome = false,
     this.monochromeColor,
+    this.markKey,
   });
 
   @override
@@ -37,11 +41,20 @@ class AppLogo extends StatelessWidget {
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final mark = _LogoMark(
-      size: size,
-      isDark: isDark,
-      circular: showRings,
-    );
+    final Widget mark = markKey == null
+        ? _LogoMark(
+            size: size,
+            isDark: isDark,
+            circular: showRings,
+          )
+        : KeyedSubtree(
+            key: markKey,
+            child: _LogoMark(
+              size: size,
+              isDark: isDark,
+              circular: showRings,
+            ),
+          );
 
     if (!showRings) return mark;
 

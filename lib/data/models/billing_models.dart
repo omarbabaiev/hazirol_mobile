@@ -84,13 +84,19 @@ class ItemOffer {
 }
 
 class BundleComparison {
+  final int subjects;
+  final double allSingleSubjects;
+
+  /// Deprecated by the API. Kept so older payloads still parse.
   final double threeSingleSubjects;
   final double fullPlan;
   final double monthlySaving;
   final int savingPct;
 
   const BundleComparison({
-    required this.threeSingleSubjects,
+    this.subjects = 0,
+    this.allSingleSubjects = 0,
+    this.threeSingleSubjects = 0,
     required this.fullPlan,
     required this.monthlySaving,
     required this.savingPct,
@@ -98,6 +104,8 @@ class BundleComparison {
 
   factory BundleComparison.fromJson(Map<String, dynamic> json) =>
       BundleComparison(
+        subjects: jInt(json['subjects']),
+        allSingleSubjects: jDouble(json['allSingleSubjects']),
         threeSingleSubjects: jDouble(json['threeSingleSubjects']),
         fullPlan: jDouble(json['fullPlan']),
         monthlySaving: jDouble(json['monthlySaving']),
@@ -125,6 +133,7 @@ class ActiveDiscount {
 
 /// `StorefrontView`.
 class Storefront {
+  final String? trackId;
   final String currency;
   final List<SubscriptionOffer> subscriptions;
   final List<ItemOffer> mocks;
@@ -133,6 +142,7 @@ class Storefront {
   final ActiveDiscount? activeDiscount;
 
   const Storefront({
+    this.trackId,
     this.currency = 'AZN',
     this.subscriptions = const [],
     this.mocks = const [],
@@ -141,7 +151,8 @@ class Storefront {
     this.activeDiscount,
   });
 
-  factory Storefront.fromJson(Map<String, dynamic> json) => Storefront(
+  factory Storefront.fromJson(Map<String, dynamic> json) =>       Storefront(
+        trackId: jStr(json['trackId']),
         currency: jStr(json['currency']) ?? 'AZN',
         subscriptions: jList(json['subscriptions'], SubscriptionOffer.fromJson),
         mocks: jList(json['mocks'], ItemOffer.fromJson),
@@ -192,6 +203,7 @@ class SubscriptionChangeOption {
 /// `SubscriptionView`.
 class BillingSubscription {
   final String? subscriptionId;
+  final String? trackId;
   final String? productCode;
   final PlanTier tier;
   final String? period;
@@ -211,6 +223,7 @@ class BillingSubscription {
 
   const BillingSubscription({
     this.subscriptionId,
+    this.trackId,
     this.productCode,
     this.tier = PlanTier.free,
     this.period,
@@ -230,6 +243,7 @@ class BillingSubscription {
   factory BillingSubscription.fromJson(Map<String, dynamic> json) =>
       BillingSubscription(
         subscriptionId: jStr(json['subscriptionId']),
+        trackId: jStr(json['trackId']),
         productCode: jStr(json['productCode']),
         tier: PlanTier.fromApi(json['tier']),
         period: jStr(json['period']),

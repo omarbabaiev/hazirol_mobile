@@ -26,18 +26,38 @@ abstract class ApiConstants {
   static const setPassword = '$_v1/auth/set-password';
   static const googleMobile = '$_v1/auth/google/mobile';
 
+  /// Web OAuth client ID (hazirol-510816) — must match Keycloak audience.
+  /// Override with `--dart-define=GOOGLE_SERVER_CLIENT_ID=...`
+  static const googleServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+    defaultValue:
+        '928093175391-i6tej1nmp7u3p3qk6mvkngj7dfvgeb2g.apps.googleusercontent.com',
+  );
+
+  /// iOS OAuth client ID (hazirol-510816). Override with
+  /// `--dart-define=GOOGLE_IOS_CLIENT_ID=...`
+  static const googleIosClientId = String.fromEnvironment(
+    'GOOGLE_IOS_CLIENT_ID',
+    defaultValue:
+        '928093175391-b3j7ikip3gshv00vcka1p6und438kvqi.apps.googleusercontent.com',
+  );
+
   // Users
   static const updateUser = '$_v1/users/update';
-  static const devices = '$_v1/users/devices';
-  static String device(String id) => '$_v1/users/devices/$id';
+  static const myTracks = '$_v1/users/me/tracks';
+  static String myTrack(String trackId) => '$_v1/users/me/tracks/$trackId';
+  static String myTrackActive(String trackId) =>
+      '$_v1/users/me/tracks/$trackId/active';
 
   // File storage
   static const fileImageUpload = '$_v1/file-storage/image/upload';
   static String fileUrl(String fileId) => '$_v1/file-storage/$fileId/url';
   static String fileDownload(String fileId) =>
       '$_v1/file-storage/$fileId/download';
+  static String fileDelete(String fileId) => '$_v1/file-storage/$fileId';
 
   // Catalog
+  static const catalogTracks = '$_v1/catalog/tracks';
   static const subjects = '$_v1/catalog/subjects';
   static String subjectTopics(String subjectId) =>
       '$_v1/catalog/subjects/$subjectId/topics';
@@ -78,8 +98,11 @@ abstract class ApiConstants {
   static const gamificationProfile = '$_v1/gamification/profile';
   static const checkIn = '$_v1/gamification/check-in';
   static const xpHistory = '$_v1/gamification/xp-history';
+  static const leaderboardDaily = '$_v1/gamification/leaderboard/daily';
   static const leaderboardWeekly = '$_v1/gamification/leaderboard/weekly';
+  static const leaderboardMonthly = '$_v1/gamification/leaderboard/monthly';
   static const leaderboardYearly = '$_v1/gamification/leaderboard/yearly';
+  static const leaderboardAllTime = '$_v1/gamification/leaderboard/all-time';
 
   // Entitlements & billing
   static const entitlementAccess = '$_v1/entitlements/access';

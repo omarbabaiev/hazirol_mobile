@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
+import 'package:hazirol_mobile/core/widgets/remote_image.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 
 class QuestionOptionTile extends StatelessWidget {
   final String label;
+  final String? imageUrl;
   final String optionId;
   final bool isSelected;
   final VoidCallback? onTap;
@@ -15,6 +17,7 @@ class QuestionOptionTile extends StatelessWidget {
   const QuestionOptionTile({
     super.key,
     required this.label,
+    this.imageUrl,
     required this.optionId,
     required this.isSelected,
     this.onTap,
@@ -77,16 +80,22 @@ class QuestionOptionTile extends StatelessWidget {
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: AnimatedDefaultTextStyle(
-              duration: _animDuration,
-              curve: _animCurve,
-              style: textTheme.titleSmall!.copyWith(
-                fontWeight: isSelected ? FontWeight.w800 : FontWeight.w700,
-                color: titleColor,
-                height: 1.25,
-                letterSpacing: -0.15,
-              ),
-              child: Text(label),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AnimatedDefaultTextStyle(
+                  duration: _animDuration,
+                  curve: _animCurve,
+                  style: textTheme.titleSmall!.copyWith(
+                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w700,
+                    color: titleColor,
+                    height: 1.25,
+                    letterSpacing: -0.15,
+                  ),
+                  child: Text(label),
+                ),
+                RemoteImage(url: imageUrl, maxHeight: 140),
+              ],
             ),
           ),
           AnimatedSwitcher(

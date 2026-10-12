@@ -1,3 +1,5 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
@@ -7,11 +9,18 @@ import 'package:hazirol_mobile/app/translations/az_az.dart';
 import 'package:hazirol_mobile/core/theme/app_scroll_behavior.dart';
 import 'package:hazirol_mobile/core/theme/app_theme.dart';
 import 'package:hazirol_mobile/core/theme/theme_controller.dart';
+import 'package:hazirol_mobile/firebase_options.dart';
+import 'package:hazirol_mobile/services/push_notification_service.dart';
 
-void main() async {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await GetStorage.init();
+  await Firebase.initializeApp(
+    options: DefaultFirebaseOptions.currentPlatform,
+  );
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
   InitialBinding().dependencies();
+  await Get.find<PushNotificationService>().init();
   runApp(const HazirolApp());
 }
 

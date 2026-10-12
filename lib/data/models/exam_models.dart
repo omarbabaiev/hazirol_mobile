@@ -4,12 +4,14 @@ import 'package:hazirol_mobile/data/models/json_read.dart';
 class ExamOption {
   final String label;
   final String text;
+  final String? imageUrl;
 
-  const ExamOption({required this.label, required this.text});
+  const ExamOption({required this.label, required this.text, this.imageUrl});
 
   factory ExamOption.fromJson(Map<String, dynamic> json) => ExamOption(
         label: jStr(json['label']) ?? '',
         text: jStr(json['text']) ?? '',
+        imageUrl: jStr(json['imageUrl']),
       );
 }
 
@@ -18,6 +20,7 @@ class AttemptQuestion {
   final int position;
   final String questionId;
   final String text;
+  final String? imageUrl;
   final List<ExamOption> options;
   final String? difficulty;
   final String? selectedLabel;
@@ -27,6 +30,7 @@ class AttemptQuestion {
     required this.position,
     required this.questionId,
     required this.text,
+    this.imageUrl,
     required this.options,
     this.difficulty,
     this.selectedLabel,
@@ -38,6 +42,7 @@ class AttemptQuestion {
         position: jInt(json['position']),
         questionId: jStr(json['questionId']) ?? '',
         text: jStr(json['text']) ?? '',
+        imageUrl: jStr(json['imageUrl']),
         options: jList(json['options'], ExamOption.fromJson),
         difficulty: jStr(json['difficulty']),
         selectedLabel: jStr(json['selectedLabel']),
@@ -157,6 +162,7 @@ class ResultItem {
   final int position;
   final String questionId;
   final String text;
+  final String? imageUrl;
   final List<ExamOption> options;
   final String? selectedLabel;
   final String? correctLabel;
@@ -171,6 +177,7 @@ class ResultItem {
     required this.position,
     required this.questionId,
     required this.text,
+    this.imageUrl,
     required this.options,
     this.selectedLabel,
     this.correctLabel,
@@ -184,6 +191,7 @@ class ResultItem {
         position: jInt(json['position']),
         questionId: jStr(json['questionId']) ?? '',
         text: jStr(json['text']) ?? '',
+        imageUrl: jStr(json['imageUrl']),
         options: jList(json['options'], ExamOption.fromJson),
         selectedLabel: jStr(json['selectedLabel']),
         correctLabel: jStr(json['correctLabel']),
@@ -252,6 +260,7 @@ class ExamMistake {
   final String? subjectId;
   final String? topicId;
   final String text;
+  final String? imageUrl;
   final List<ExamOption> options;
 
   /// NOT_FIXED | FIXED
@@ -266,6 +275,7 @@ class ExamMistake {
     this.subjectId,
     this.topicId,
     required this.text,
+    this.imageUrl,
     required this.options,
     required this.status,
     required this.mistakeCount,
@@ -279,6 +289,7 @@ class ExamMistake {
         subjectId: jStr(json['subjectId']),
         topicId: jStr(json['topicId']),
         text: jStr(json['text']) ?? '',
+        imageUrl: jStr(json['imageUrl']),
         options: jList(json['options'], ExamOption.fromJson),
         status: jStr(json['status']) ?? 'NOT_FIXED',
         mistakeCount: jInt(json['mistakeCount'], 1),

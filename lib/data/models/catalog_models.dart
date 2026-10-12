@@ -1,6 +1,54 @@
 import 'package:hazirol_mobile/data/models/entitlement_models.dart';
 import 'package:hazirol_mobile/data/models/json_read.dart';
 
+/// `TrackResponse` — selectable exam direction.
+class CatalogTrack {
+  final String id;
+  final String code;
+  final String name;
+  final int ordinal;
+
+  const CatalogTrack({
+    required this.id,
+    required this.code,
+    required this.name,
+    required this.ordinal,
+  });
+
+  factory CatalogTrack.fromJson(Map<String, dynamic> json) => CatalogTrack(
+        id: jStr(json['id']) ?? '',
+        code: jStr(json['code']) ?? '',
+        name: jStr(json['name']) ?? '',
+        ordinal: jInt(json['ordinal']),
+      );
+}
+
+/// `TrackEnrollmentView`.
+class TrackEnrollment {
+  final String trackId;
+  final String code;
+  final String name;
+  final bool active;
+  final DateTime? enrolledAt;
+
+  const TrackEnrollment({
+    required this.trackId,
+    required this.code,
+    required this.name,
+    required this.active,
+    this.enrolledAt,
+  });
+
+  factory TrackEnrollment.fromJson(Map<String, dynamic> json) =>
+      TrackEnrollment(
+        trackId: jStr(json['trackId']) ?? '',
+        code: jStr(json['code']) ?? '',
+        name: jStr(json['name']) ?? '',
+        active: jBool(json['active']),
+        enrolledAt: jDate(json['enrolledAt']),
+      );
+}
+
 /// `QuizFormat`.
 abstract class QuizFormats {
   static const topicQuiz = 'TOPIC_QUIZ';
@@ -68,7 +116,9 @@ class CatalogQuiz {
   final int variantOrdinal;
   final int ordinal;
   final int questionCount;
-  final int durationMinutes;
+
+  /// Null when the quiz has no timer.
+  final int? durationMinutes;
   final bool accessible;
   final PaywallDecision? paywall;
 
@@ -79,7 +129,7 @@ class CatalogQuiz {
     required this.variantOrdinal,
     required this.ordinal,
     required this.questionCount,
-    required this.durationMinutes,
+    this.durationMinutes,
     required this.accessible,
     this.paywall,
   });
@@ -91,7 +141,7 @@ class CatalogQuiz {
         variantOrdinal: jInt(json['variantOrdinal']),
         ordinal: jInt(json['ordinal']),
         questionCount: jInt(json['questionCount']),
-        durationMinutes: jInt(json['durationMinutes']),
+        durationMinutes: jIntOrNull(json['durationMinutes']),
         accessible: jBool(json['accessible'], true),
         paywall: PaywallDecision.tryParse(json['paywall']),
       );

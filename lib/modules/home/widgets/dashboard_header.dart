@@ -14,7 +14,10 @@ import 'package:hazirol_mobile/modules/home/home_controller.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/services/avatar_service.dart';
 import 'package:hazirol_mobile/services/notifications_service.dart';
+import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
+import 'package:hazirol_mobile/modules/tracks/track_switch_sheet.dart';
 import 'package:hazirol_mobile/services/subscription_service.dart';
+import 'package:hazirol_mobile/services/track_service.dart';
 
 /// Pinned SliverAppBar: avatar, XP and plan badge stay fixed while content scrolls.
 class HomeSliverAppBar extends StatelessWidget {
@@ -95,18 +98,50 @@ class _GreetingRow extends StatelessWidget {
         }),
         const SizedBox(width: 12),
         Expanded(
-          child: Text(
-            controller.userName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontWeight: FontWeight.w800,
-              fontSize: 16,
-              letterSpacing: -0.3,
-              height: 1.1,
-              color: isDark ? AppColors.darkText : AppColors.lightText,
-            ),
-          ),
+          child: Obx(() {
+            final trackName = Get.isRegistered<TrackService>()
+                ? (Get.find<TrackService>().active?.name ?? '')
+                : '';
+            return GestureDetector(
+              onTap: trackName.isEmpty
+                  ? null
+                  : () {
+                      HapticHelper.selection();
+                      showAppSheet<void>(
+                        builder: (_) => const TrackSwitchSheet(),
+                      );
+                    },
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    controller.userName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      letterSpacing: -0.3,
+                      height: 1.1,
+                      color: isDark ? AppColors.darkText : AppColors.lightText,
+                    ),
+                  ),
+                  if (trackName.isNotEmpty)
+                    Text(
+                      trackName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                        color: AppColors.textSecondary(isDark),
+                      ),
+                    ),
+                ],
+              ),
+            );
+          }),
         ),
         const SizedBox(width: 8),
         Obx(() {

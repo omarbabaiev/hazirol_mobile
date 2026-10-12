@@ -28,8 +28,12 @@ class TopicListTile extends StatelessWidget {
         ? Color.lerp(accent, isDark ? Colors.grey : Colors.grey.shade600, 0.55)!
         : accent;
 
-    final cardBg = AppColors.surface(isDark);
-    final chipBg = isDark ? AppColors.darkInput : AppColors.lightInput;
+    final cardBg = locked
+        ? AppColors.surface(isDark)
+        : AppColors.accentFill(accent, isDark);
+    final chipBg = locked
+        ? (isDark ? AppColors.darkInput : AppColors.lightInput)
+        : AppColors.accentChip(accent, isDark);
     final titleColor = locked
         ? AppColors.textSecondary(isDark)
         : (isDark ? AppColors.darkText : AppColors.lightText);

@@ -5,6 +5,7 @@ import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
 import 'package:hazirol_mobile/core/widgets/app_button.dart';
+import 'package:hazirol_mobile/core/widgets/remote_image.dart';
 import 'package:hazirol_mobile/core/widgets/app_empty_state.dart';
 import 'package:hazirol_mobile/core/widgets/app_skeletonizer.dart';
 import 'package:hazirol_mobile/data/models/content_models.dart';
@@ -197,6 +198,7 @@ class _QuestionPage extends StatelessWidget {
             opacity: isActivePage ? 1 : 0.6,
             child: _QuestionCard(
               text: question.text,
+              imageUrl: question.imageUrl,
               number: pageIndex + 1,
             ),
           ),
@@ -214,6 +216,7 @@ class _QuestionPage extends StatelessWidget {
                 padding: const EdgeInsets.only(bottom: AppSpacing.xs + 2),
                 child: QuestionOptionTile(
                   label: option.text,
+                  imageUrl: option.imageUrl,
                   optionId: option.id,
                   isSelected: selectedId == option.id,
                   onTap: disabled || controller.currentIndex.value != pageIndex
@@ -238,10 +241,12 @@ class _QuestionCard extends StatelessWidget {
   const _QuestionCard({
     required this.text,
     required this.number,
+    this.imageUrl,
   });
 
   final String text;
   final int number;
+  final String? imageUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -274,6 +279,7 @@ class _QuestionCard extends StatelessWidget {
               letterSpacing: -0.2,
             ),
           ),
+          RemoteImage(url: imageUrl),
         ],
       ),
     );

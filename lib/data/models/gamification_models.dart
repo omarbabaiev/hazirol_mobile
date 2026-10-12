@@ -115,24 +115,24 @@ class LeaderboardMe {
       );
 }
 
-/// `LeaderboardView` (weekly / yearly).
+/// `LeaderboardView`.
 class LeaderboardBoard {
+  final String? period;
   final DateTime? since;
-  final String? minTier;
   final List<LeaderboardApiEntry> entries;
   final LeaderboardMe? me;
 
   const LeaderboardBoard({
+    this.period,
     this.since,
-    this.minTier,
     this.entries = const [],
     this.me,
   });
 
   factory LeaderboardBoard.fromJson(Map<String, dynamic> json) =>
       LeaderboardBoard(
+        period: jStr(json['period']),
         since: jDate(json['since']),
-        minTier: jStr(json['minTier']),
         entries: jList(json['entries'], LeaderboardApiEntry.fromJson)
           ..sort((a, b) => a.position.compareTo(b.position)),
         me: jMap(json['me']) == null

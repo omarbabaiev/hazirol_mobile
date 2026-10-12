@@ -14,7 +14,7 @@ class AchievementsView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!Get.isRegistered<ProfileController>()) {
-      Get.put(ProfileController());
+      Get.put(ProfileController(), permanent: true);
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;

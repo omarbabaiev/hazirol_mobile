@@ -28,6 +28,7 @@ class StatsController extends GetxController {
   final CatalogService _catalog = Get.find<CatalogService>();
 
   final isLoading = false.obs;
+  final examPrep = Rxn<ExamPrep>();
 
   /// "Son testlər" expanded to the whole loaded history.
   final showAllAttempts = false.obs;
@@ -192,10 +193,19 @@ class StatsController extends GetxController {
         _mistakes.syncRemote(),
         if (_home.prediction.value == null) _home.refreshHome(),
         _loadAnalytics(),
+        _loadExamPrep(),
       ]);
     } finally {
       isLoading.value = false;
     }
+  }
+
+  Future<void> _loadExamPrep() async {
+    try {
+      examPrep.value = await _progressRepo.getExamPrep();
+    } on ApiException catch (e) {
+      if (e.status == 403 || e.status == 409) examPrep.value = null;
+    } catch (_) {}
   }
 
   Future<void> _loadAnalytics() async {

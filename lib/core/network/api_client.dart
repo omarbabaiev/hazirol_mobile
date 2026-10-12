@@ -10,7 +10,7 @@ import 'package:hazirol_mobile/data/models/api_error.dart';
 
 typedef TokenProvider = String? Function();
 
-typedef DeviceIdProvider = String? Function();
+typedef TrackIdProvider = String? Function();
 
 /// Returns `true` when a new access token was stored, `false` when the
 /// session is definitively invalid. Throws on transient failures (timeout,
@@ -20,16 +20,20 @@ typedef TokenRefresher = Future<bool> Function();
 class ApiClient {
   ApiClient({
     required this.tokenProvider,
-    this.deviceIdProvider,
+    this.trackIdProvider,
     this.tokenRefresher,
     this.onSessionExpired,
+    this.onSessionReplaced,
     http.Client? httpClient,
   }) : _http = httpClient ?? http.Client();
 
   final TokenProvider tokenProvider;
-  final DeviceIdProvider? deviceIdProvider;
+  final TrackIdProvider? trackIdProvider;
   TokenRefresher? tokenRefresher;
   VoidCallback? onSessionExpired;
+
+  /// Another device signed in. Do not refresh — the session is dead.
+  VoidCallback? onSessionReplaced;
   final http.Client _http;
 
   Future<bool>? _refreshInFlight;
@@ -172,10 +176,7 @@ class ApiClient {
       if (token != null && token.isNotEmpty) {
         request.headers['Authorization'] = 'Bearer $token';
       }
-      final deviceId = deviceIdProvider?.call();
-      if (deviceId != null && deviceId.isNotEmpty) {
-        request.headers.putIfAbsent('X-Device-Id', () => deviceId);
-      }
+      _applyContextHeaders(request.headers);
     }
 
     _logRequest(
@@ -195,6 +196,14 @@ class ApiClient {
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return response;
+      }
+
+      if (auth &&
+          !isRetry &&
+          response.statusCode == 401 &&
+          _isSessionReplaced(response)) {
+        onSessionReplaced?.call();
+        throw _mapError(response);
       }
 
       if (auth && !isRetry && response.statusCode == 401) {
@@ -289,10 +298,7 @@ class ApiClient {
       if (token != null && token.isNotEmpty) {
         requestHeaders['Authorization'] = 'Bearer $token';
       }
-      final deviceId = deviceIdProvider?.call();
-      if (deviceId != null && deviceId.isNotEmpty) {
-        requestHeaders.putIfAbsent('X-Device-Id', () => deviceId);
-      }
+      _applyContextHeaders(requestHeaders);
     }
 
     final encoded = body == null ? null : jsonEncode(body);
@@ -330,6 +336,15 @@ class ApiClient {
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return response;
+      }
+
+      if (auth &&
+          !isRetry &&
+          response.statusCode == 401 &&
+          !_isRefreshRequest(uri) &&
+          _isSessionReplaced(response)) {
+        onSessionReplaced?.call();
+        throw _mapError(response);
       }
 
       if (auth &&
@@ -386,6 +401,23 @@ class ApiClient {
     });
   }
 
+  void _applyContextHeaders(Map<String, String> headers) {
+    final trackId = trackIdProvider?.call();
+    if (trackId != null && trackId.isNotEmpty) {
+      headers.putIfAbsent('X-Track-Id', () => trackId);
+    }
+  }
+
+  bool _isSessionReplaced(http.Response response) {
+    if (response.body.isEmpty) return false;
+    try {
+      final decoded = jsonDecode(response.body);
+      return decoded is Map && decoded['code']?.toString() == 'SESSION_REPLACED';
+    } catch (_) {
+      return false;
+    }
+  }
+
   bool _isRefreshRequest(Uri uri) {
     return uri.path.endsWith(ApiConstants.refresh) ||
         uri.path.contains('/auth/refresh');
@@ -408,11 +440,13 @@ class ApiClient {
       if (decoded is Map<String, dynamic>) {
         final error = ApiError.fromJson(decoded);
         final status = error.status != 0 ? error.status : response.statusCode;
+        final code = decoded['code']?.toString();
         return ApiException(
           message: _isInternalMessage(status, error.message)
               ? _serverErrorMessage
               : error.message,
           status: status,
+          code: code == null || code.isEmpty ? null : code,
         );
       }
     } catch (_) {}

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/data/models/gamification_models.dart';
@@ -8,24 +10,25 @@ import 'package:hazirol_mobile/services/auth_service.dart';
 import 'package:hazirol_mobile/services/avatar_service.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
 
+enum _PeriodLoad { idle, loading, ready, error }
+
 class LeaderboardController extends GetxController {
   final AuthService _auth = Get.find<AuthService>();
   final GamificationRepository _gamification =
       Get.find<GamificationRepository>();
 
-  final isLoading = true.obs;
   final selectedPeriod = LeaderboardRange.week.obs;
 
   static const _pageSwitchDuration = Duration(milliseconds: 300);
+  static const _prefetchDelay = Duration(milliseconds: 350);
 
   late final PageController pageController;
 
   final _dataByPeriod = <LeaderboardRange, LeaderboardData>{}.obs;
+  final _status = <LeaderboardRange, _PeriodLoad>{}.obs;
+  final _inflight = <LeaderboardRange, Future<void>>{};
 
-  /// Whether the "you" row should be pinned below the list, per period.
-  final _pinMe = <LeaderboardRange, bool>{};
-
-  String get currentUserName => _auth.currentUser?.name ?? 'İstifadəçi';
+  Timer? _prefetchTimer;
 
   int get _userXp {
     if (!Get.isRegistered<UserProgressService>()) return 0;
@@ -41,7 +44,8 @@ class LeaderboardController extends GetxController {
         entries: const [],
         currentUser: LeaderboardEntry(
           rank: 0,
-          name: currentUserName,
+          name: 'İstifadəçi',
+          displayName: 'İstifadəçi',
           points: 0,
           xp: _userXp,
           isCurrentUser: true,
@@ -57,40 +61,90 @@ class LeaderboardController extends GetxController {
     );
     for (final period in LeaderboardRange.values) {
       _dataByPeriod[period] = _emptyData();
-      _pinMe[period] = false;
+      _status[period] = _PeriodLoad.idle;
     }
-    loadLeaderboard();
+    if (!_auth.hasAccount) {
+      for (final period in LeaderboardRange.values) {
+        _status[period] = _PeriodLoad.ready;
+      }
+      return;
+    }
+    _schedule(selectedPeriod.value);
   }
 
   @override
   void onClose() {
+    _prefetchTimer?.cancel();
     pageController.dispose();
     super.onClose();
   }
 
-  Future<void> loadLeaderboard() async {
-    isLoading.value = true;
-    try {
-      if (!_auth.hasAccount) return;
+  bool showSkeletonFor(LeaderboardRange period) {
+    final status = _status[period];
+    return dataFor(period).entries.isEmpty &&
+        (status == null ||
+            status == _PeriodLoad.idle ||
+            status == _PeriodLoad.loading);
+  }
 
-      await Future.wait(
-        LeaderboardRange.values.map((period) async {
-          try {
-            final board = switch (period) {
-              LeaderboardRange.week =>
-                await _gamification.getWeeklyLeaderboard(),
-              LeaderboardRange.year =>
-                await _gamification.getYearlyLeaderboard(),
-            };
-            _apply(period, board);
-          } catch (_) {
-            // Keep empty data for this period.
-          }
-        }),
-      );
-    } finally {
-      isLoading.value = false;
+  bool showErrorFor(LeaderboardRange period) {
+    return _status[period] == _PeriodLoad.error &&
+        dataFor(period).entries.isEmpty;
+  }
+
+  Future<void> refreshPeriod(LeaderboardRange period) =>
+      loadPeriod(period, force: true);
+
+  Future<void> loadPeriod(LeaderboardRange period, {bool force = false}) {
+    if (!_auth.hasAccount) {
+      _status[period] = _PeriodLoad.ready;
+      return Future.value();
     }
+    if (!force && _status[period] == _PeriodLoad.ready) {
+      return Future.value();
+    }
+    if (!force) {
+      final pending = _inflight[period];
+      if (pending != null) return pending;
+    }
+
+    final future = _fetch(period);
+    _inflight[period] = future;
+    return future.whenComplete(() {
+      if (identical(_inflight[period], future)) _inflight.remove(period);
+    });
+  }
+
+  Future<void> _fetch(LeaderboardRange period) async {
+    _status[period] = _PeriodLoad.loading;
+    try {
+      final board = switch (period) {
+        LeaderboardRange.week => await _gamification.getWeeklyLeaderboard(),
+        LeaderboardRange.month => await _gamification.getMonthlyLeaderboard(),
+        LeaderboardRange.allTime => await _gamification.getAllTimeLeaderboard(),
+      };
+      if (isClosed) return;
+      _apply(period, board);
+      _status[period] = _PeriodLoad.ready;
+    } catch (_) {
+      _status[period] = _PeriodLoad.error;
+    }
+  }
+
+  void _schedule(LeaderboardRange period) {
+    loadPeriod(period);
+    _prefetchTimer?.cancel();
+    _prefetchTimer = Timer(_prefetchDelay, () {
+      if (isClosed || selectedPeriod.value != period) return;
+      _prefetch(period);
+    });
+  }
+
+  void _prefetch(LeaderboardRange period) {
+    final values = LeaderboardRange.values;
+    final index = values.indexOf(period);
+    if (index > 0) loadPeriod(values[index - 1]);
+    if (index < values.length - 1) loadPeriod(values[index + 1]);
   }
 
   void _apply(LeaderboardRange period, LeaderboardBoard board) {
@@ -105,31 +159,32 @@ class LeaderboardController extends GetxController {
           ? _sameUserId(e.userId, myId)
           : me?.position != null && e.position == me!.position;
       if (isMe) _avatar?.rememberMyPhoto(e.photoFileId);
+      final label = e.rankLabel?.trim();
+      final public = e.displayName.trim();
+      final shown = public.isEmpty ? 'İstifadəçi' : public;
       final entry = LeaderboardEntry(
         rank: e.position,
-        name: isMe
-            ? currentUserName
-            : (e.displayName.trim().isEmpty ? 'İstifadəçi' : e.displayName),
+        name: shown,
+        displayName: shown,
         points: e.xp,
         xp: isMe && _userXp > 0 ? _userXp : e.xp,
         isCurrentUser: isMe,
         photoFileId: isMe ? (e.photoFileId ?? _myPhotoFileId) : e.photoFileId,
+        rankLabel: (label == null || label.isEmpty) ? null : label,
       );
       entries.add(entry);
       if (isMe) current = entry;
     }
 
-    final pin =
-        current == null && me != null && me.eligible && me.position != null;
-    _pinMe[period] = pin;
-
     current ??= LeaderboardEntry(
       rank: me?.position ?? 0,
-      name: currentUserName,
+      name: 'İstifadəçi',
+      displayName: 'İstifadəçi',
       points: me?.xp ?? 0,
       xp: _userXp > 0 ? _userXp : (me?.xp ?? 0),
       isCurrentUser: true,
       photoFileId: _myPhotoFileId,
+      rankLabel: _profileRankLabel(),
     );
 
     _dataByPeriod[period] = LeaderboardData(
@@ -145,45 +200,45 @@ class LeaderboardController extends GetxController {
     return left.isNotEmpty && left == right;
   }
 
-  /// Sticky "Sən" row — only when the user isn't already listed and the
-  /// backend reports an eligible position.
-  bool shouldPinCurrentUser(LeaderboardRange period) {
-    _dataByPeriod[period];
-    return _pinMe[period] ?? false;
-  }
-
   LeaderboardData dataFor(LeaderboardRange period) =>
       _dataByPeriod[period] ?? _emptyData();
 
-  /// Podium needs three entries; smaller boards render as a plain list.
+  /// Up to three leaders. Fewer than three still render on the podium.
   List<LeaderboardEntry> topThreeFor(LeaderboardRange period) {
     final entries = dataFor(period).entries;
-    if (entries.length < 3) return const [];
+    if (entries.isEmpty) return const [];
     return entries.take(3).toList();
   }
 
   List<LeaderboardEntry> restFor(LeaderboardRange period) {
     final entries = dataFor(period).entries;
-    if (entries.length < 3) return entries;
+    if (entries.length <= 3) return const [];
     return entries.skip(3).toList();
   }
-
-  LeaderboardEntry currentUserEntryFor(LeaderboardRange period) =>
-      dataFor(period).currentUser;
 
   String subtitleKeyFor(LeaderboardRange period) {
     switch (period) {
       case LeaderboardRange.week:
         return 'leaderboard_subtitle_week';
-      case LeaderboardRange.year:
-        return 'leaderboard_subtitle_year';
+      case LeaderboardRange.month:
+        return 'leaderboard_subtitle_month';
+      case LeaderboardRange.allTime:
+        return 'leaderboard_subtitle_overall';
     }
   }
 
   String get subtitleKey => subtitleKeyFor(selectedPeriod.value);
 
+  String? _profileRankLabel() {
+    if (!Get.isRegistered<UserProgressService>()) return null;
+    final label = Get.find<UserProgressService>().rankLabel.trim();
+    return label.isEmpty ? null : label;
+  }
+
   void onPageChanged(int index) {
-    selectedPeriod.value = LeaderboardRange.values[index];
+    final period = LeaderboardRange.values[index];
+    selectedPeriod.value = period;
+    _schedule(period);
   }
 
   void setPeriod(LeaderboardRange period) {
@@ -195,6 +250,7 @@ class LeaderboardController extends GetxController {
     }
 
     selectedPeriod.value = period;
+    _schedule(period);
     if (!pageController.hasClients) return;
 
     pageController.animateToPage(

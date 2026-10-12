@@ -1,19 +1,23 @@
 name: hazirol_mobile
 description: "Hazırol imtahana hazırlıq tətbiqi"
 publish_to: 'none'
-version: 0.4.2+4
+version: 0.5.0+6
 
 environment:
   sdk: ^3.6.1
 
 dependencies:
   confetti: ^0.8.0
+  firebase_core: ^4.15.0
+  firebase_messaging: ^16.7.0
   flutter:
     sdk: flutter
+  flutter_local_notifications: ^22.3.1
   fluttertoast: ^9.0.0
   get: ^4.7.2
   get_storage: ^2.1.1
   google_fonts: ^6.3.2
+  google_sign_in: ^6.3.0
   http: ^1.6.0
   http_parser: ^4.1.2
   iconsax_flutter: ^1.0.1

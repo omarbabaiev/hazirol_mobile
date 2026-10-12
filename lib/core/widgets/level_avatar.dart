@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/utils/xp_level.dart';
+import 'package:hazirol_mobile/core/widgets/fade_image.dart';
 
 /// Level ring + rank-meyarlı badge (starter → gold).
 class LevelAvatar extends StatelessWidget {
@@ -68,30 +69,28 @@ class LevelAvatar extends StatelessWidget {
               ),
               clipBehavior: Clip.antiAlias,
               alignment: Alignment.center,
-              child: image != null
-                  ? Image(
-                      image: image!,
-                      width: avatarSize,
-                      height: avatarSize,
-                      fit: BoxFit.cover,
-                      loadingBuilder: (_, child, progress) => progress == null
-                          ? child
-                          : _InitialText(
-                              initial: initial,
-                              fontSize: size * 0.32,
-                              color: accent,
-                            ),
-                      errorBuilder: (_, __, ___) => _InitialText(
-                        initial: initial,
-                        fontSize: size * 0.32,
-                        color: accent,
-                      ),
-                    )
-                  : _InitialText(
+              child: Stack(
+                alignment: Alignment.center,
+                fit: StackFit.expand,
+                children: [
+                  Center(
+                    child: _InitialText(
                       initial: initial,
                       fontSize: size * 0.32,
                       color: accent,
                     ),
+                  ),
+                  if (image != null)
+                    Image(
+                      image: image!,
+                      width: avatarSize,
+                      height: avatarSize,
+                      fit: BoxFit.cover,
+                      frameBuilder: fadeImageFrame,
+                      errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                    ),
+                ],
+              ),
             ),
           ),
           if (showLevelBadge)

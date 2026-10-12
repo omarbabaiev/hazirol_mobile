@@ -7,6 +7,7 @@ import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/widgets/soft_card.dart';
 import 'package:hazirol_mobile/data/models/content_models.dart';
 import 'package:hazirol_mobile/data/models/exam_models.dart';
+import 'package:hazirol_mobile/core/widgets/remote_image.dart';
 import 'package:hazirol_mobile/modules/saved/widgets/save_toggle_button.dart';
 
 /// Per-question answer review from the finished attempt.
@@ -228,6 +229,7 @@ class _AnswerDetailSheet extends StatelessWidget {
                   ),
                 ],
               ),
+              RemoteImage(url: item.imageUrl),
               const SizedBox(height: AppSpacing.md),
               for (final option in item.options)
                 Padding(
@@ -322,7 +324,15 @@ class _OptionRow extends StatelessWidget {
             style: TextStyle(fontWeight: FontWeight.w800, color: accent),
           ),
           const SizedBox(width: AppSpacing.sm),
-          Expanded(child: Text(option.text)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(option.text),
+                RemoteImage(url: option.imageUrl, maxHeight: 120),
+              ],
+            ),
+          ),
           if (isCorrect)
             const Icon(AppIcons.check, size: 18, color: AppColors.primary)
           else if (isSelected)

@@ -18,7 +18,8 @@ class LeaderboardPeriodTabs extends StatelessWidget {
     final periods = LeaderboardRange.values;
     final labels = [
       'leaderboard_week'.tr,
-      'leaderboard_year'.tr,
+      'leaderboard_month'.tr,
+      'leaderboard_overall'.tr,
     ];
 
     return AppSegmentedTabs(
