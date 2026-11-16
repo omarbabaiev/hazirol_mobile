@@ -39,6 +39,10 @@ class TestSessionArgs {
   final String? subjectId;
   final int? initialQuestionIndex;
 
+  /// Requests a single coin-funded attempt for an otherwise locked mock.
+  /// The backend still verifies entitlement, balance and eligibility.
+  final bool payWithCoins;
+
   const TestSessionArgs({
     required this.topicId,
     required this.topicTitle,
@@ -48,6 +52,7 @@ class TestSessionArgs {
     this.review,
     this.subjectId,
     this.initialQuestionIndex,
+    this.payWithCoins = false,
   });
 
   factory TestSessionArgs.fromArguments(dynamic arguments) {
@@ -72,6 +77,7 @@ class TestSessionArgs {
         attemptId: arguments['attemptId'] as String?,
         subjectId: arguments['subjectId'] as String?,
         initialQuestionIndex: arguments['initialQuestionIndex'] as int?,
+        payWithCoins: arguments['payWithCoins'] == true,
       );
     }
     throw ArgumentError('Invalid test session arguments');

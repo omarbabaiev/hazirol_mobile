@@ -23,8 +23,8 @@ class MockExamView extends GetView<MockExamController> {
       title: 'Ümumi Magistratura Sınağı',
       variantOrdinal: 1,
       ordinal: 1,
-      questionCount: 60,
-      durationMinutes: 90,
+      questionCount: 95,
+      durationMinutes: 180,
       accessible: true,
     ),
     CatalogQuiz(

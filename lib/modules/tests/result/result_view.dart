@@ -3,16 +3,18 @@ import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
+import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
 import 'package:hazirol_mobile/core/widgets/app_button.dart';
+import 'package:hazirol_mobile/core/widgets/app_screen_background.dart';
 import 'package:hazirol_mobile/core/widgets/dot_pattern_painter.dart';
 import 'package:hazirol_mobile/core/widgets/soft_card.dart';
 import 'package:hazirol_mobile/data/models/test_session_models.dart';
 import 'package:hazirol_mobile/modules/tests/result/result_answers_review.dart';
 import 'package:hazirol_mobile/modules/tests/result/result_controller.dart';
 import 'package:hazirol_mobile/modules/tests/widgets/result_celebration_overlay.dart';
-import 'package:hazirol_mobile/modules/tests/widgets/result_question_times.dart';
 import 'package:hazirol_mobile/modules/tests/widgets/result_score_card.dart';
 import 'package:hazirol_mobile/modules/tests/widgets/result_stats_grid.dart';
+import 'package:hazirol_mobile/modules/tests/widgets/result_subject_scores.dart';
 import 'package:hazirol_mobile/modules/tests/widgets/result_stars_feedback.dart';
 import 'package:hazirol_mobile/modules/tests/widgets/result_xp_feedback.dart';
 
@@ -27,136 +29,256 @@ class ResultView extends GetView<ResultController> {
 
     final result = controller.result;
     final isFresh = result.mode == SessionMode.startFresh;
+    final hasUnanswered = controller.unansweredCount > 0;
+    var stagger = 0;
 
-    return Stack(
-      children: [
-        Scaffold(
-          appBar: AppBar(
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('test_result_title'.tr),
-                Text(
-                  result.topicTitle,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.lightTextSecondary,
-                        fontWeight: FontWeight.w500,
-                      ),
+    return AppScreenBackground(
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              title: Text(
+                result.topicTitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              leading: result.fromHistory
+                  ? AppBackButton(onPressed: controller.backToTests)
+                  : null,
+              automaticallyImplyLeading: false,
+              actions: [
+                IconButton(
+                  icon: const Icon(AppIcons.home),
+                  tooltip: 'home'.tr,
+                  onPressed: controller.goHome,
                 ),
               ],
             ),
-            automaticallyImplyLeading: result.fromHistory,
-            actions: [
-              IconButton(
-                icon: const Icon(AppIcons.home),
-                tooltip: 'home'.tr,
-                onPressed: controller.goHome,
-              ),
-            ],
-          ),
-          body: Column(
-            children: [
-              Expanded(
-                child: ListView(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.screenHorizontal,
-                    vertical: AppSpacing.lg,
-                  ),
-                  children: [
-                    ResultScoreCard(
-                      scorePercent: result.scorePercent,
-                      correctCount: result.correctCount,
-                      totalQuestions: result.totalQuestions,
-                      topicTitle: result.topicTitle,
+            body: Column(
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.screenHorizontal,
+                      AppSpacing.md,
+                      AppSpacing.screenHorizontal,
+                      AppSpacing.lg,
                     ),
-                    const SizedBox(height: AppSpacing.md),
-                    ResultStarsFeedback(result: result),
-                    if (result.countsTowardProgress && result.earnedStars > 0)
-                      const SizedBox(height: AppSpacing.md),
-                    if (!result.fromHistory)
-                      ResultXpFeedback(
-                        result: result,
-                        rankLabel: controller.rankLabel,
-                      ),
-                    const SizedBox(height: AppSpacing.lg),
-                    ResultStatsGrid(
-                      correctCount: result.correctCount,
-                      wrongCount: result.wrongCount,
-                      durationLabel: controller.durationLabel,
-                      totalQuestions: result.totalQuestions,
-                      unansweredCount: controller.unansweredCount,
-                    ),
-                    if (result.questionStats.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.lg),
-                      ResultQuestionTimes(questionStats: result.questionStats),
-                    ],
-                    if (controller.reviewItems.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.lg),
-                      ResultAnswersReview(
-                        items: controller.reviewItems,
-                        onLockedExplanation: controller.openExplanationPaywall,
-                      ),
-                    ],
-                    if (isFresh) ...[
-                      const SizedBox(height: AppSpacing.md),
-                      const _FreshResultNote(),
-                    ],
-                  ],
-                ),
-              ),
-              SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.screenHorizontal,
-                    AppSpacing.sm,
-                    AppSpacing.screenHorizontal,
-                    AppSpacing.lg,
-                  ),
-                  child: Column(
                     children: [
-                      if (controller.unansweredCount > 0) ...[
-                        AppButton(
-                          label: 'test_result_review_unanswered'.tr,
-                          onPressed: controller.reviewUnanswered,
+                      _ResultStagger(
+                        index: stagger++,
+                        child: ResultScoreCard(
+                          scorePercent: result.scorePercent,
+                          correctCount: result.correctCount,
+                          wrongCount: result.wrongCount,
+                          unansweredCount: controller.unansweredCount,
+                          totalQuestions: result.totalQuestions,
                         ),
-                        const SizedBox(height: AppSpacing.sm),
+                      ),
+                      if (result.countsTowardProgress &&
+                          result.earnedStars > 0) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _ResultStagger(
+                          index: stagger++,
+                          child: ResultStarsFeedback(result: result),
+                        ),
                       ],
-                      AppButton(
-                        label: 'test_result_retry'.tr,
-                        onPressed: controller.retry,
-                      ),
-                      const SizedBox(height: AppSpacing.sm),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: AppButton(
-                              label: 'test_result_back_to_tests'.tr,
-                              isOutlined: true,
-                              onPressed: controller.backToTests,
-                            ),
+                      if (!result.fromHistory) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _ResultStagger(
+                          index: stagger++,
+                          child: ResultXpFeedback(
+                            result: result,
+                            rankLabel: controller.rankLabel,
                           ),
-                          const SizedBox(width: AppSpacing.sm),
-                          Expanded(
-                            child: AppButton(
-                              label: 'home'.tr,
-                              isOutlined: true,
-                              onPressed: controller.goHome,
-                            ),
-                          ),
-                        ],
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+                      _ResultStagger(
+                        index: stagger++,
+                        child: ResultStatsGrid(
+                          durationLabel: controller.durationLabel,
+                          totalQuestions: result.totalQuestions,
+                        ),
                       ),
+                      if (result.subjectScores.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _ResultStagger(
+                          index: stagger++,
+                          child: ResultSubjectScores(
+                            scores: result.subjectScores,
+                            subjectLabel: controller.subjectLabel,
+                          ),
+                        ),
+                      ],
+                      if (controller.reviewItems.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.lg),
+                        _ResultStagger(
+                          index: stagger++,
+                          child: ResultAnswersReview(
+                            items: controller.reviewItems,
+                            onLockedExplanation:
+                                controller.openExplanationPaywall,
+                          ),
+                        ),
+                      ],
+                      if (isFresh) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        _ResultStagger(
+                          index: stagger++,
+                          child: const _FreshResultNote(),
+                        ),
+                      ],
                     ],
                   ),
                 ),
-              ),
-            ],
+                SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.screenHorizontal,
+                      AppSpacing.sm,
+                      AppSpacing.screenHorizontal,
+                      AppSpacing.lg,
+                    ),
+                    child: _ResultFooterActions(
+                      fromHistory: result.fromHistory,
+                      hasUnanswered: hasUnanswered,
+                      onReviewUnanswered: controller.reviewUnanswered,
+                      onRetry: controller.retry,
+                      onBackToTests: controller.backToTests,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
+          ResultCelebrationOverlay(
+            active: result.isGreatScore && !result.fromHistory,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One primary + one secondary CTA — no home duplicate (AppBar owns home).
+class _ResultFooterActions extends StatelessWidget {
+  const _ResultFooterActions({
+    required this.fromHistory,
+    required this.hasUnanswered,
+    required this.onReviewUnanswered,
+    required this.onRetry,
+    required this.onBackToTests,
+  });
+
+  final bool fromHistory;
+  final bool hasUnanswered;
+  final VoidCallback onReviewUnanswered;
+  final VoidCallback onRetry;
+  final VoidCallback onBackToTests;
+
+  @override
+  Widget build(BuildContext context) {
+    if (fromHistory) {
+      return AppButton(
+        label: 'test_result_back_to_tests'.tr,
+        onPressed: onBackToTests,
+      );
+    }
+
+    if (hasUnanswered) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppButton(
+            label: 'test_result_review_unanswered'.tr,
+            onPressed: onReviewUnanswered,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          AppButton(
+            label: 'test_result_retry'.tr,
+            isOutlined: true,
+            onPressed: onRetry,
+          ),
+        ],
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AppButton(
+          label: 'test_result_retry'.tr,
+          onPressed: onRetry,
         ),
-        ResultCelebrationOverlay(
-          active: result.isGreatScore && !result.fromHistory,
+        const SizedBox(height: AppSpacing.sm),
+        AppButton(
+          label: 'test_result_back_to_tests'.tr,
+          isOutlined: true,
+          onPressed: onBackToTests,
         ),
       ],
+    );
+  }
+}
+
+class _ResultStagger extends StatefulWidget {
+  const _ResultStagger({
+    required this.index,
+    required this.child,
+  });
+
+  final int index;
+  final Widget child;
+
+  @override
+  State<_ResultStagger> createState() => _ResultStaggerState();
+}
+
+class _ResultStaggerState extends State<_ResultStagger>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _opacity;
+  late final Animation<Offset> _slide;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+    final curve = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+    );
+    _opacity = curve;
+    _slide = Tween<Offset>(
+      begin: const Offset(0, 0.06),
+      end: Offset.zero,
+    ).animate(curve);
+    final delayMs = (40 + widget.index * 55).clamp(0, 500);
+    Future<void>.delayed(Duration(milliseconds: delayMs), () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: SlideTransition(
+        position: _slide,
+        child: widget.child,
+      ),
     );
   }
 }
@@ -172,14 +294,10 @@ class _DiagnosticResultView extends GetView<ResultController> {
     final accent = _accentForScore(score);
     final target = controller.targetScore;
 
-    return Scaffold(
-      body: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: isDark
-              ? AppColors.homeBackgroundGradientDark
-              : AppColors.homeBackgroundGradient,
-        ),
-        child: SafeArea(
+    return AppScreenBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: SafeArea(
           child: Column(
             children: [
               Padding(
@@ -189,17 +307,14 @@ class _DiagnosticResultView extends GetView<ResultController> {
                   AppSpacing.screenHorizontal,
                   0,
                 ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'diagnostic_result_title'.tr,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w900,
-                            ),
-                      ),
-                    ),
-                  ],
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'diagnostic_result_title'.tr,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w900,
+                        ),
+                  ),
                 ),
               ),
               Expanded(
@@ -268,13 +383,16 @@ class _DiagnosticResultView extends GetView<ResultController> {
                               const SizedBox(height: AppSpacing.md),
                               Container(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
+                                  horizontal: AppSpacing.md,
+                                  vertical: AppSpacing.sm,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: AppColors.primary
-                                      .withValues(alpha: isDark ? 0.22 : 0.12),
-                                  borderRadius: BorderRadius.circular(99),
+                                  color: AppColors.primary.withValues(
+                                    alpha: isDark ? 0.22 : 0.12,
+                                  ),
+                                  borderRadius: BorderRadius.circular(
+                                    AppSpacing.radiusPill,
+                                  ),
                                 ),
                                 child: Text(
                                   controller.diagnosticLevelKey.tr,
@@ -347,7 +465,9 @@ class _DiagnosticResultView extends GetView<ResultController> {
                               decoration: BoxDecoration(
                                 color:
                                     AppColors.primary.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(
+                                  AppSpacing.radiusMd,
+                                ),
                               ),
                               child: const Icon(
                                 AppIcons.target,
@@ -355,7 +475,7 @@ class _DiagnosticResultView extends GetView<ResultController> {
                                 size: 20,
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            const SizedBox(width: AppSpacing.md),
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -371,7 +491,7 @@ class _DiagnosticResultView extends GetView<ResultController> {
                                           fontWeight: FontWeight.w600,
                                         ),
                                   ),
-                                  const SizedBox(height: 2),
+                                  const SizedBox(height: AppSpacing.xs / 2),
                                   Text(
                                     'diagnostic_result_vs_target_value'
                                         .trParams({
@@ -400,7 +520,7 @@ class _DiagnosticResultView extends GetView<ResultController> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Icon(AppIcons.flash, color: AppColors.primary),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: AppSpacing.sm + 2),
                           Expanded(
                             child: Text(
                               'diagnostic_result_plan_note'.tr,
@@ -464,11 +584,14 @@ class _DiagnosticStatTile extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return SoftCard(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.sm + 2,
+        vertical: AppSpacing.sm + 4,
+      ),
       child: Column(
         children: [
           Icon(icon, color: accent, size: 18),
-          const SizedBox(height: 6),
+          const SizedBox(height: AppSpacing.sm - 2),
           Text(
             value,
             textAlign: TextAlign.center,
@@ -478,7 +601,7 @@ class _DiagnosticStatTile extends StatelessWidget {
                   fontWeight: FontWeight.w900,
                 ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: AppSpacing.xs / 2),
           Text(
             label,
             textAlign: TextAlign.center,

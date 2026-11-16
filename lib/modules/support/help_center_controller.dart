@@ -4,6 +4,7 @@ import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
 import 'package:hazirol_mobile/data/models/support_models.dart';
 import 'package:hazirol_mobile/data/repositories/support_repository.dart';
+import 'package:hazirol_mobile/app/routes/auth_navigation.dart';
 import 'package:hazirol_mobile/services/auth_service.dart';
 
 class HelpCenterController extends GetxController {
@@ -14,65 +15,39 @@ class HelpCenterController extends GetxController {
   final AuthService _auth = Get.find<AuthService>();
 
   final formKey = GlobalKey<FormState>();
-  final nameController = TextEditingController();
-  final emailController = TextEditingController();
   final subjectController = TextEditingController();
   final messageController = TextEditingController();
 
-  final faqs = <FaqItem>[].obs;
-  final faqsLoading = true.obs;
-  final faqsError = RxnString();
-
   final messages = <SupportMessage>[].obs;
-  final messagesLoading = false.obs;
-
+  final messagesLoading = true.obs;
+  final messagesError = RxnString();
   final isSending = false.obs;
-
-  bool get isGuest => !_auth.hasAccount;
-
-  /// FAQ items grouped by `category`, keeping backend ordinal order.
-  Map<String, List<FaqItem>> get groupedFaqs {
-    final map = <String, List<FaqItem>>{};
-    for (final item in faqs) {
-      map.putIfAbsent(item.category, () => []).add(item);
-    }
-    return map;
-  }
 
   @override
   void onInit() {
     super.onInit();
-    refreshAll();
+    if (!_auth.hasAccount) {
+      messagesLoading.value = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Get.back();
+        AuthNavigation.toLogin();
+      });
+      return;
+    }
+    loadMessages();
   }
 
   @override
   void onClose() {
-    nameController.dispose();
-    emailController.dispose();
     subjectController.dispose();
     messageController.dispose();
     super.onClose();
   }
 
-  Future<void> refreshAll() => Future.wait([loadFaqs(), loadMessages()]);
-
-  Future<void> loadFaqs() async {
-    faqsLoading.value = true;
-    faqsError.value = null;
-    try {
-      faqs.assignAll(await _support.getFaqs());
-    } on ApiException catch (e) {
-      faqsError.value = e.message;
-    } catch (_) {
-      faqsError.value = 'error_generic'.tr;
-    } finally {
-      faqsLoading.value = false;
-    }
-  }
-
   Future<void> loadMessages() async {
-    if (isGuest) return;
+    if (!_auth.hasAccount) return;
     messagesLoading.value = true;
+    messagesError.value = null;
     try {
       final list = await _support.getMyMessages();
       list.sort((a, b) {
@@ -81,42 +56,38 @@ class HelpCenterController extends GetxController {
         return bt.compareTo(at);
       });
       messages.assignAll(list);
+    } on ApiException catch (e) {
+      messagesError.value = e.message;
     } catch (_) {
-      // Keep the last loaded list.
+      messagesError.value = 'error_generic'.tr;
     } finally {
       messagesLoading.value = false;
     }
   }
 
-  Future<void> send() async {
-    if (isSending.value) return;
-    if (!(formKey.currentState?.validate() ?? false)) return;
+  Future<bool> send() async {
+    if (!_auth.hasAccount || isSending.value) return false;
+    if (!(formKey.currentState?.validate() ?? false)) return false;
 
     final subject = subjectController.text.trim();
     final message = messageController.text.trim();
     isSending.value = true;
     try {
-      if (isGuest) {
-        await _support.contactUs(
-          name: nameController.text.trim(),
-          email: emailController.text.trim(),
-          subject: subject.isEmpty ? null : subject,
-          message: message,
-        );
-      } else {
-        await _support.sendMessage(
-          subject: subject.isEmpty ? null : subject,
-          message: message,
-        );
-      }
+      await _support.sendMessage(
+        subject: subject.isEmpty ? null : subject,
+        message: message,
+      );
       subjectController.clear();
       messageController.clear();
       SnackbarHelper.showSuccess('help_contact_sent'.tr);
       await loadMessages();
+      return true;
     } on ApiException catch (e) {
       SnackbarHelper.showError(e.message);
+      return false;
     } catch (_) {
       SnackbarHelper.showError('error_generic'.tr);
+      return false;
     } finally {
       isSending.value = false;
     }

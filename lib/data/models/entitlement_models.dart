@@ -83,9 +83,7 @@ class LimitUsage {
     final used = jInt(json['used']);
     final allowance = jInt(json['allowance']);
     final remaining = jIntOrNull(json['remaining']) ??
-        (jBool(json['exhausted'])
-            ? 0
-            : (allowance - used).clamp(0, allowance));
+        (jBool(json['exhausted']) ? 0 : (allowance - used).clamp(0, allowance));
     return LimitUsage(
       trackId: jStr(json['trackId']),
       limitType: jStr(json['limitType']) ?? jStr(json['type']) ?? '',
@@ -107,6 +105,10 @@ class PaywallDecision {
   final int? cap;
   final LimitUsage? usage;
   final String? credit;
+
+  /// Cost of a single mock-exam attempt when it may be opened with coins.
+  /// Null means this content is not eligible for a coin attempt.
+  final int? coinCost;
   final bool denied;
 
   const PaywallDecision({
@@ -116,6 +118,7 @@ class PaywallDecision {
     this.cap,
     this.usage,
     this.credit,
+    this.coinCost,
     this.denied = false,
   });
 
@@ -134,6 +137,7 @@ class PaywallDecision {
             ? null
             : LimitUsage.fromJson(jMap(json['usage'])!),
         credit: jStr(json['credit']),
+        coinCost: jIntOrNull(json['coinCost']),
         denied: jBool(json['denied']),
       );
 

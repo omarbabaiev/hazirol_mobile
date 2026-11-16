@@ -1,10 +1,35 @@
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
+import 'package:hazirol_mobile/core/theme/app_colors.dart';
+import 'package:hazirol_mobile/core/theme/app_icons.dart';
+import 'package:hazirol_mobile/core/utils/relative_time.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
 import 'package:hazirol_mobile/data/models/gamification_models.dart';
 import 'package:hazirol_mobile/services/auth_service.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
+
+enum XpReasonCategory {
+  all,
+  quiz,
+  mock,
+  streak,
+  mistake,
+  other;
+
+  static XpReasonCategory fromReason(String reason) {
+    return switch (reason) {
+      'TOPIC_QUIZ_COMPLETED' || 'TOPIC_QUIZ_PERFECT' => quiz,
+      'SUBJECT_MOCK_COMPLETED' ||
+      'SUBJECT_MOCK_HIGH_SCORE' ||
+      'GENERAL_MOCK_COMPLETED' =>
+        mock,
+      'DAILY_STREAK' || 'STREAK_MILESTONE' => streak,
+      'MISTAKE_CORRECTED' => mistake,
+      _ => other,
+    };
+  }
+}
 
 class XpHistoryController extends GetxController {
   static const _pageSize = 30;
@@ -14,7 +39,8 @@ class XpHistoryController extends GetxController {
   final scrollController = ScrollController();
 
   final entries = <XpEntry>[].obs;
-  final isLoading = false.obs;
+  final selectedCategory = XpReasonCategory.all.obs;
+  final isLoading = true.obs;
   final isLoadingMore = false.obs;
   final hasMore = true.obs;
   final loadError = false.obs;
@@ -26,6 +52,23 @@ class XpHistoryController extends GetxController {
   int get totalXp => _progress.profile.value?.totalXp ?? _progress.energyPoints;
 
   String get rankLabel => _progress.rankLabel;
+
+  static const filterCategories = [
+    XpReasonCategory.all,
+    XpReasonCategory.quiz,
+    XpReasonCategory.mock,
+    XpReasonCategory.streak,
+    XpReasonCategory.mistake,
+    XpReasonCategory.other,
+  ];
+
+  List<XpEntry> get visibleEntries {
+    final category = selectedCategory.value;
+    if (category == XpReasonCategory.all) return entries.toList();
+    return entries
+        .where((e) => XpReasonCategory.fromReason(e.reason) == category)
+        .toList();
+  }
 
   @override
   void onInit() {
@@ -40,8 +83,16 @@ class XpHistoryController extends GetxController {
     super.onClose();
   }
 
+  void setCategory(XpReasonCategory category) {
+    if (selectedCategory.value == category) return;
+    selectedCategory.value = category;
+  }
+
   Future<void> refreshAll() async {
-    if (!hasAccount) return;
+    if (!hasAccount) {
+      isLoading.value = false;
+      return;
+    }
     isLoading.value = true;
     loadError.value = false;
     try {
@@ -96,12 +147,38 @@ class XpHistoryController extends GetxController {
     return tr == key ? 'xp_reason_other'.tr : tr;
   }
 
-  String formatDate(DateTime date) {
-    final local = date.toLocal();
-    final d = local.day.toString().padLeft(2, '0');
-    final m = local.month.toString().padLeft(2, '0');
-    final h = local.hour.toString().padLeft(2, '0');
-    final min = local.minute.toString().padLeft(2, '0');
-    return '$d.$m.${local.year}, $h:$min';
+  String categoryLabel(XpReasonCategory category) {
+    return switch (category) {
+      XpReasonCategory.all => 'xp_filter_all'.tr,
+      XpReasonCategory.quiz => 'xp_filter_quiz'.tr,
+      XpReasonCategory.mock => 'xp_filter_mock'.tr,
+      XpReasonCategory.streak => 'xp_filter_streak'.tr,
+      XpReasonCategory.mistake => 'xp_filter_mistake'.tr,
+      XpReasonCategory.other => 'xp_filter_other'.tr,
+    };
   }
+
+  IconData categoryIcon(XpReasonCategory category) {
+    return switch (category) {
+      XpReasonCategory.all => AppIcons.flash,
+      XpReasonCategory.quiz => AppIcons.quiz,
+      XpReasonCategory.mock => AppIcons.clipboard,
+      XpReasonCategory.streak => AppIcons.streak,
+      XpReasonCategory.mistake => AppIcons.danger,
+      XpReasonCategory.other => AppIcons.flash,
+    };
+  }
+
+  Color categoryColor(XpReasonCategory category) {
+    return switch (category) {
+      XpReasonCategory.all => AppColors.primary,
+      XpReasonCategory.quiz => AppColors.primary,
+      XpReasonCategory.mock => AppColors.secondaryDark,
+      XpReasonCategory.streak => AppColors.secondary,
+      XpReasonCategory.mistake => AppColors.error,
+      XpReasonCategory.other => AppColors.primaryDark,
+    };
+  }
+
+  String formatDate(DateTime date) => RelativeTime.format(date);
 }

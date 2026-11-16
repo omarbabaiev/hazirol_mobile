@@ -238,7 +238,7 @@ class _ExpandedProfileCircleState extends State<_ExpandedProfileCircle> {
 
   @override
   Widget build(BuildContext context) {
-    final accent = XpLevel.tierFor(widget.xp).accent;
+    final accent = XpLevel.paletteForXp(widget.xp).deep;
     final trimmed = widget.initial.trim();
     final letter = trimmed.isEmpty ? '?' : trimmed[0].toUpperCase();
 

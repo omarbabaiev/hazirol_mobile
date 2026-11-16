@@ -22,6 +22,7 @@ class SubscriptionService extends GetxService {
   final storefront = Rxn<Storefront>();
   final owned = const OwnedItems().obs;
   final promos = const MyPromoCodes().obs;
+  final coinWallet = const CoinWallet().obs;
   final isStoreLoading = false.obs;
 
   bool get _canUseRemote => _auth.hasAccount;
@@ -64,6 +65,7 @@ class SubscriptionService extends GetxService {
       _guard(() async => access.value = await _billing.getAccess()),
       _guard(() async => subscription.value = await _billing.getSubscription()),
       _guard(() async => promos.value = await _billing.getMyPromoCodes()),
+      _guard(() async => coinWallet.value = await _billing.getCoinWallet()),
     ]);
   }
 
@@ -130,6 +132,18 @@ class SubscriptionService extends GetxService {
 
   Future<ReferralInfo?> loadReferral() => _billing.getReferral();
 
+  Future<CoinWallet> loadCoinWallet() async {
+    final wallet = await _billing.getCoinWallet();
+    coinWallet.value = wallet;
+    return wallet;
+  }
+
+  Future<List<CoinTransaction>> loadCoinTransactions({
+    int page = 0,
+    int size = 20,
+  }) =>
+      _billing.getCoinTransactions(page: page, size: size);
+
   double discountedPrice(double base) {
     final pct = activeDiscount?.discountPct ?? 0;
     if (pct <= 0) return base;
@@ -142,6 +156,7 @@ class SubscriptionService extends GetxService {
     storefront.value = null;
     owned.value = const OwnedItems();
     promos.value = const MyPromoCodes();
+    coinWallet.value = const CoinWallet();
   }
 
   Future<void> _afterEntitlementChange() async {

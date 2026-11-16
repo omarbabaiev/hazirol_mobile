@@ -37,10 +37,10 @@ class TrackService extends GetxService {
     return catalog.where((t) => !owned.contains(t.id)).toList();
   }
 
-  /// Home when a track is active, otherwise the required picker.
+  /// Account users always pick a track (Netflix-style); guests go home.
   static void openNext() {
     final tracks = Get.find<TrackService>();
-    if (tracks.needsSelection) {
+    if (tracks._auth.hasAccount) {
       Get.offAllNamed(AppRoutes.trackSelect);
     } else {
       Get.offAllNamed(AppRoutes.home);

@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/app/routes/auth_navigation.dart';
 import 'package:hazirol_mobile/core/constants/storage_keys.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
@@ -11,6 +12,7 @@ import 'package:hazirol_mobile/core/utils/xp_level.dart';
 import 'package:hazirol_mobile/data/models/catalog_models.dart';
 import 'package:hazirol_mobile/data/repositories/gamification_repository.dart';
 import 'package:hazirol_mobile/data/models/home_models.dart';
+import 'package:hazirol_mobile/data/models/json_read.dart';
 import 'package:hazirol_mobile/data/models/profile_models.dart';
 import 'package:hazirol_mobile/data/models/mobile_models.dart';
 import 'package:hazirol_mobile/data/models/progress_api_models.dart';
@@ -34,8 +36,15 @@ class HomeController extends GetxController {
   final HomeService _home = Get.find<HomeService>();
 
   final isLoading = false.obs;
+
+  /// True when an authenticated home fetch finished with no usable payload.
+  final loadFailed = false.obs;
   final dailyQuestionGoal = 10.obs;
   final catalogVersion = 0.obs;
+
+  static const _bgMinInterval = Duration(seconds: 12);
+  DateTime? _lastBgRefresh;
+  bool _bgRefreshing = false;
 
   /// Yearly leaderboard place. Null until it loads or when the user has none.
   final leaderboardPosition = RxnInt();
@@ -51,6 +60,12 @@ class HomeController extends GetxController {
   Rx<UserProgressState> get progressRx => _progress.progress;
 
   MobileHome? get _homeData => _home.home.value;
+
+  /// Local XP / streak / overview — home UI can still render without `/mobile/home`.
+  bool get hasLocalDashboard =>
+      energyPoints > 0 ||
+      streakDays > 0 ||
+      _progress.overview.value.totalTopics > 0;
 
   /// `banners` from `/mobile/home` (home placements only).
   List<AppBanner> get banners => [
@@ -126,11 +141,15 @@ class HomeController extends GetxController {
     final home = _homeData;
     final overview = _progress.overview.value;
     final base = _progress.dashboardStats;
-    final total =
-        (home?.totalTopics ?? 0) > 0 ? home!.totalTopics : overview.totalTopics;
-    final completed = (home?.totalTopics ?? 0) > 0
-        ? home!.completedTopics
-        : overview.completedTopics;
+    // `/progress/overview` is the canonical source for completion.  The
+    // mobile home endpoint is intentionally only used as a fallback while the
+    // canonical projection has not loaded; mixing the two caused users to see
+    // different totals on the home and subject screens.
+    final hasOverview =
+        overview.totalTopics > 0 || overview.subjects.isNotEmpty;
+    final total = hasOverview ? overview.totalTopics : (home?.totalTopics ?? 0);
+    final completed =
+        hasOverview ? overview.completedTopics : (home?.completedTopics ?? 0);
     final done = completed.clamp(0, total);
     return DashboardStatsModel(
       overallPreparationPercent:
@@ -198,11 +217,23 @@ class HomeController extends GetxController {
 
   HomeContinueCard? get _continueCard => _homeData?.continueCard;
 
+  bool _isUsableContinueCard(HomeContinueCard? card) {
+    if (card == null) return false;
+    // A completed NEXT_TOPIC card is stale dashboard data, not something the
+    // user can continue.  Suppress it instead of showing 50/50 beside 0%.
+    if (!card.isInProgress &&
+        card.questionCount > 0 &&
+        card.answeredCount >= card.questionCount) {
+      return false;
+    }
+    return true;
+  }
+
   /// Backend continue card (`IN_PROGRESS` attempt or `NEXT_TOPIC` quiz).
   ContinueTopicModel? get continueTopic {
     catalogVersion.value;
     final card = _continueCard;
-    if (card == null) return null;
+    if (card == null || !_isUsableContinueCard(card)) return null;
 
     final total = card.questionCount;
     final answered =
@@ -301,12 +332,18 @@ class HomeController extends GetxController {
     );
   }
 
-  ScorePrediction? get _prediction => _home.prediction.value;
+  ScorePrediction? get prediction => _home.prediction.value;
+
+  ExamPrep? get examPrep => _home.examPrep.value;
+
+  ExamGoal get examGoal => _prep.goal.value;
+
+  final isSavingExamGoal = false.obs;
 
   /// Weak topics recommended by `/progress/prediction`.
   List<WeakTopicModel> get weakTopics {
     catalogVersion.value;
-    final recs = _prediction?.recommendations ?? const <TopicRecommendation>[];
+    final recs = prediction?.recommendations ?? const <TopicRecommendation>[];
     final items = recs.map((r) {
       final percent = r.currentPct.round().clamp(0, 100);
       return WeakTopicModel(
@@ -325,7 +362,7 @@ class HomeController extends GetxController {
   /// Readiness = backend predicted exam score.
   ReadinessSummaryModel get readinessSummary {
     final state = progressRx.value;
-    final percent = (_prediction?.predictedPct ?? 0).round().clamp(0, 100);
+    final percent = (prediction?.predictedPct ?? 0).round().clamp(0, 100);
 
     final level = percent >= 75
         ? ReadinessLevel.ready
@@ -333,7 +370,7 @@ class HomeController extends GetxController {
             ? ReadinessLevel.medium
             : ReadinessLevel.risky;
 
-    final recs = _prediction?.recommendations ?? const <TopicRecommendation>[];
+    final recs = prediction?.recommendations ?? const <TopicRecommendation>[];
     final riskCount = recs.where((r) => r.currentPct < 50).length;
     final weak = weakTopics;
 
@@ -354,8 +391,17 @@ class HomeController extends GetxController {
     if (remote.isNotEmpty) return remote;
     final homeLabel = _homeData?.rankLabel;
     if (homeLabel != null && homeLabel.isNotEmpty) return homeLabel;
-    return XpLevel.tierFor(energyPoints).labelKey.tr;
+    final band = XpLevel.bandFor(energyPoints);
+    final metal = XpLevel.metalLabelKey(band.tier).tr;
+    return band.roman.isEmpty ? metal : '$metal ${band.roman}';
   }
+
+  /// BRONZE | SILVER | GOLD | PLATINUM | DIAMOND. Empty when the profile
+  /// has not synced yet — callers fall back to the local XP tier.
+  String get rankTier => _progress.profile.value?.rankTier ?? '';
+
+  /// Backend division 1–3; 0 when unset.
+  int get rankDivision => _progress.rankDivision;
 
   List<PlanItem> get _planItems => _home.dailyPlan.value.items;
 
@@ -429,29 +475,56 @@ class HomeController extends GetxController {
   Future<void> loadDashboard() async {
     if (!_auth.hasAccount) {
       isLoading.value = false;
+      loadFailed.value = false;
       return;
     }
-    isLoading.value = _homeData == null;
+    // Skeleton only when nothing cached; otherwise paint cache and refresh.
+    isLoading.value = _homeData == null && !hasLocalDashboard;
     try {
       await Future.wait([
-        if (_homeData == null) _home.refreshHome(),
+        _home.refreshHome(),
+        _prep.syncRemote(),
         _loadLeaderboardPosition(),
       ]);
       await _loadCatalogContext();
+      loadFailed.value = _homeData == null && !hasLocalDashboard;
+      _lastBgRefresh = DateTime.now();
+    } catch (_) {
+      loadFailed.value = _homeData == null && !hasLocalDashboard;
     } finally {
       isLoading.value = false;
     }
   }
 
-  /// Pull-to-refresh: `/mobile/home`, plan, prediction and gamification.
-  Future<void> refreshDashboard() async {
+  /// Tab became visible — refresh in background without skeleton.
+  Future<void> onTabVisible() => refreshDashboard(silent: true);
+
+  /// Pull-to-refresh / silent tab reopen: `/mobile/home`, progress, gamification.
+  Future<void> refreshDashboard({bool silent = false}) async {
     if (!_auth.hasAccount) return;
-    await Future.wait([
-      _home.refreshHome(),
-      _progress.syncRemote(),
-      _loadLeaderboardPosition(),
-    ]);
-    await _loadCatalogContext();
+    if (silent) {
+      if (_bgRefreshing) return;
+      final last = _lastBgRefresh;
+      if (last != null && DateTime.now().difference(last) < _bgMinInterval) {
+        return;
+      }
+      _bgRefreshing = true;
+    }
+    try {
+      await Future.wait([
+        _home.refreshHome(),
+        _prep.syncRemote(),
+        _progress.syncRemote(),
+        _loadLeaderboardPosition(),
+      ]);
+      await _loadCatalogContext();
+      loadFailed.value = _homeData == null && !hasLocalDashboard;
+      _lastBgRefresh = DateTime.now();
+    } catch (_) {
+      loadFailed.value = _homeData == null && !hasLocalDashboard;
+    } finally {
+      if (silent) _bgRefreshing = false;
+    }
   }
 
   /// Subject names / topic order for the continue card labels.
@@ -474,7 +547,8 @@ class HomeController extends GetxController {
       final board =
           await Get.find<GamificationRepository>().getYearlyLeaderboard();
       final me = board.me;
-      leaderboardPosition.value = me != null && me.eligible ? me.position : null;
+      leaderboardPosition.value =
+          me != null && me.eligible ? me.position : null;
     } catch (_) {
       // Keep the last known place.
     }
@@ -528,7 +602,7 @@ class HomeController extends GetxController {
 
   void onContinueTopic() {
     final card = _continueCard;
-    if (card != null) {
+    if (card != null && _isUsableContinueCard(card)) {
       final title = continueTopic?.title ?? card.title;
       final mode = _modeForFormat(card.format);
       if (card.isInProgress && card.attemptId != null) {
@@ -585,6 +659,35 @@ class HomeController extends GetxController {
   void onTodayGoalTap() {
     if (todayMainGoal.completed) return;
     onPrimaryCta();
+  }
+
+  /// Persists the user's target to the server, then refreshes the adaptive
+  /// exam-prep schedule calculated from that target.
+  Future<bool> saveExamGoal({
+    required DateTime examDate,
+    required int targetScorePct,
+  }) async {
+    if (!_auth.hasAccount || isSavingExamGoal.value) return false;
+    isSavingExamGoal.value = true;
+    try {
+      await _prep.save(
+        _prep.profile.value.copyWith(
+          examDateIso: formatApiDate(examDate),
+          targetScore: targetScorePct.clamp(1, 100),
+          setupCompleted: true,
+        ),
+      );
+      await Future.wait([_prep.syncRemote(), _home.refreshHome()]);
+      return true;
+    } on ApiException catch (e) {
+      SnackbarHelper.showError(e.message);
+      return false;
+    } catch (_) {
+      SnackbarHelper.showError('error_generic'.tr);
+      return false;
+    } finally {
+      isSavingExamGoal.value = false;
+    }
   }
 
   void _startPlanItem(PlanItem item) {
@@ -652,7 +755,7 @@ class HomeController extends GetxController {
   /// Recommendation → first unfinished accessible topic quiz, else a
   /// server-built weak-topic review.
   Future<void> _openWeakTopic(WeakTopicModel topic) async {
-    final subjectId = _prediction?.recommendations
+    final subjectId = prediction?.recommendations
         .firstWhereOrNull((r) => r.topicId == topic.id)
         ?.subjectId;
 

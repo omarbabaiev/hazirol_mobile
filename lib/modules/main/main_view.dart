@@ -22,12 +22,9 @@ class MainView extends GetView<MainController> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Scaffold(
       extendBody: true,
-      backgroundColor:
-          isDark ? const Color(0xFF0E1620) : const Color(0xFFE8F1F7),
+      backgroundColor: Colors.transparent,
       body: Stack(
         alignment: Alignment.bottomCenter,
         children: [
@@ -74,7 +71,7 @@ class MainView extends GetView<MainController> {
           }),
           Padding(
             padding: EdgeInsets.only(
-              bottom: MediaQuery.paddingOf(context).bottom > 20 ? 10 : 8,
+              bottom: MediaQuery.paddingOf(context).bottom > 20 ? 20 : 18,
             ),
             child: Align(
               alignment: Alignment.bottomCenter,

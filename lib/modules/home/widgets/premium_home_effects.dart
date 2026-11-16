@@ -15,6 +15,10 @@ class PremiumCard extends StatelessWidget {
   final bool glow;
   final bool showShadow;
 
+  /// When set, replaces the default Leo hairline edge (e.g. [AppColors.border]).
+  final Color? borderColor;
+  final double borderWidth;
+
   const PremiumCard({
     super.key,
     required this.child,
@@ -25,6 +29,8 @@ class PremiumCard extends StatelessWidget {
     this.onTap,
     this.glow = false,
     this.showShadow = true,
+    this.borderColor,
+    this.borderWidth = 1,
   });
 
   @override
@@ -32,6 +38,10 @@ class PremiumCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final radius = borderRadius ?? BorderRadius.circular(AppSpacing.radiusXl);
     final surface = color ?? AppColors.surface(isDark);
+    final edge = borderColor ??
+        (isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.white.withValues(alpha: 0.9));
 
     final card = Container(
       padding: padding ?? const EdgeInsets.all(AppSpacing.md),
@@ -40,10 +50,8 @@ class PremiumCard extends StatelessWidget {
         gradient: gradient,
         borderRadius: radius,
         border: Border.all(
-          color: isDark
-              ? Colors.white.withValues(alpha: 0.08)
-              : Colors.white.withValues(alpha: 0.9),
-          width: 1,
+          color: edge,
+          width: borderWidth,
         ),
         boxShadow: showShadow
             ? [

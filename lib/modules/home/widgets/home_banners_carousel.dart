@@ -70,14 +70,17 @@ class _HomeBannersCarouselState extends State<HomeBannersCarousel> {
                   for (var i = 0; i < banners.length; i++)
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 200),
-                      margin: const EdgeInsets.symmetric(horizontal: 3),
-                      width: i == current ? 16 : 6,
+                      margin: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.xs / 2,
+                      ),
+                      width: i == current ? AppSpacing.md : 6,
                       height: 6,
                       decoration: BoxDecoration(
                         color: i == current
                             ? AppColors.primary
                             : AppColors.primary.withValues(alpha: 0.25),
-                        borderRadius: BorderRadius.circular(99),
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusPill),
                       ),
                     ),
                 ],
@@ -113,7 +116,7 @@ class _BannerCard extends StatelessWidget {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [Color(0xFF0B2E4F), Color(0xFF091F38)],
+                colors: [AppColors.primaryDark, AppColors.darkBackground],
               ),
             ),
           ),
@@ -154,19 +157,20 @@ class _BannerCard extends StatelessWidget {
                           style:
                               Theme.of(context).textTheme.titleMedium?.copyWith(
                                     fontWeight: FontWeight.w800,
-                                    color: Colors.white,
+                                    color: AppColors.darkText,
                                     height: 1.2,
                                   ),
                         ),
                       if (body.isNotEmpty) ...[
-                        const SizedBox(height: 4),
+                        const SizedBox(height: AppSpacing.xs),
                         Text(
                           body,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style:
                               Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: Colors.white.withValues(alpha: 0.8),
+                                    color: AppColors.darkText
+                                        .withValues(alpha: 0.8),
                                   ),
                         ),
                       ],
@@ -176,15 +180,15 @@ class _BannerCard extends StatelessWidget {
                 if (hasLink) ...[
                   const SizedBox(width: AppSpacing.sm),
                   Container(
-                    width: 36,
-                    height: 36,
+                    width: 44,
+                    height: 44,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.14),
+                      color: AppColors.darkText.withValues(alpha: 0.14),
                       borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
                     ),
                     child: const Icon(
                       AppIcons.chevronRight,
-                      color: Colors.white,
+                      color: AppColors.darkText,
                       size: 20,
                     ),
                   ),

@@ -30,4 +30,9 @@ extension SavedCategoryX on SavedCategory {
         SavedCategory.tests => AppColors.sky,
         SavedCategory.mocks => AppColors.lavender,
       };
+
+  int get titleMaxLines => switch (this) {
+        SavedCategory.questions => 3,
+        SavedCategory.tests || SavedCategory.mocks => 2,
+      };
 }

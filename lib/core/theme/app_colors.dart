@@ -58,17 +58,29 @@ abstract class AppColors {
     colors: [Color(0xFFC4E8FF), skyDark],
   );
 
+  /// Shared screen wash — same as istiqamət (track select).
   static const homeBackgroundGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0xFFE8F1F7), lightBackground],
+    colors: [
+      Color(0xFFE8F1F7),
+      sage,
+      lightBackground,
+    ],
   );
 
   static const homeBackgroundGradientDark = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: [Color(0xFF0E1620), darkBackground],
+    colors: [
+      Color(0xFF152433),
+      Color(0xFF0E1620),
+      darkBackground,
+    ],
   );
+
+  static LinearGradient screenBackground(bool isDark) =>
+      isDark ? homeBackgroundGradientDark : homeBackgroundGradient;
 
   /// Subtle tinted surface for premium cards (less pastel wash).
   static Color accentFill(Color color, bool isDark) => Color.lerp(

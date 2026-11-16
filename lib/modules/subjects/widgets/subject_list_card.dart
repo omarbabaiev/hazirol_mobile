@@ -4,6 +4,7 @@ import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/modules/subjects/subjects_models.dart';
+import 'package:hazirol_mobile/modules/subjects/widgets/subjects_progress_play_button.dart';
 import 'package:hazirol_mobile/modules/subjects/widgets/subjects_stars_row.dart';
 
 class SubjectListCard extends StatelessWidget {
@@ -29,6 +30,10 @@ class SubjectListCard extends StatelessWidget {
     final titleColor = isDark ? AppColors.darkText : AppColors.lightText;
     final mutedColor = AppColors.textSecondary(isDark);
 
+    final topicsDone = subject.totalTopicCount > 0 &&
+        subject.completedTopicCount >= subject.totalTopicCount;
+    final completed = topicsDone || subject.percent >= 100;
+
     return PremiumCard(
       onTap: onTap,
       color: cardBg,
@@ -47,8 +52,10 @@ class SubjectListCard extends StatelessWidget {
               ),
               const Spacer(),
               if (!subject.comingSoon)
-                _PlayButton(
+                SubjectsProgressPlayButton(
                   accent: accent,
+                  progress: (subject.percent / 100).clamp(0.0, 1.0),
+                  completed: completed,
                   onTap: onNextTap ?? onTap,
                 ),
             ],
@@ -113,36 +120,6 @@ class SubjectListCard extends StatelessWidget {
             ),
           ],
         ],
-      ),
-    );
-  }
-}
-
-class _PlayButton extends StatelessWidget {
-  const _PlayButton({
-    required this.accent,
-    required this.onTap,
-  });
-
-  final Color accent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return ScalePress(
-      onTap: onTap,
-      child: Container(
-        width: 46,
-        height: 46,
-        decoration: BoxDecoration(
-          color: accent,
-          shape: BoxShape.circle,
-        ),
-        child: const Icon(
-          Icons.play_arrow_rounded,
-          color: Colors.white,
-          size: 28,
-        ),
       ),
     );
   }

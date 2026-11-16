@@ -113,6 +113,8 @@ abstract class ApiConstants {
   static const billingPurchases = '$_v1/billing/purchases';
   static const billingPayments = '$_v1/billing/payments';
   static const billingReferral = '$_v1/billing/referral';
+  static const billingCoins = '$_v1/billing/coins';
+  static const billingCoinTransactions = '$_v1/billing/coins/transactions';
   static const promoRedeem = '$_v1/billing/promo-codes/redeem';
   static const promoQuote = '$_v1/billing/promo-codes/quote';
   static const promoMine = '$_v1/billing/promo-codes/mine';

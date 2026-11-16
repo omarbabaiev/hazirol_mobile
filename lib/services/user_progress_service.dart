@@ -58,6 +58,9 @@ class UserProgressService extends GetxService {
 
   String get rankLabel => profile.value?.rankLabel ?? '';
 
+  /// 1–3 for metal divisions; 0 when unset / diamond.
+  int get rankDivision => profile.value?.rankDivision ?? 0;
+
   int get questionsToday => progress.value.questionsToday;
 
   int get testsCompletedToday => progress.value.testsCompletedToday;

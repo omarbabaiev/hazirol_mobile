@@ -10,7 +10,7 @@ import 'package:hazirol_mobile/core/theme/app_colors.dart';
 /// Note: `glass_bottom_navigation` requires Dart SDK ^3.11; this widget
 /// provides the same frosted / liquid-glass look for SDK 3.9.
 class FloatingBottomNav extends StatefulWidget {
-  static const clearanceHeight = 88.0;
+  static const clearanceHeight = 98.0;
   static const _barHeight = 64.0;
   static const _animDuration = Duration(milliseconds: 480);
 

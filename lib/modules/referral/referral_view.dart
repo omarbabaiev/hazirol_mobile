@@ -16,9 +16,10 @@ class ReferralView extends GetView<ReferralController> {
 
   static const _placeholder = ReferralInfo(
     code: 'HAZIROL00',
-    rewardDays: 7,
+    rewardCoins: 8,
     invited: 0,
     rewarded: 0,
+    rewardsRemaining: 3,
   );
 
   @override
@@ -84,7 +85,7 @@ class ReferralView extends GetView<ReferralController> {
                 const SizedBox(height: AppSpacing.md),
                 Text(
                   'referral_headline'.trParams({
-                    'days': '${data.rewardDays}',
+                    'coins': '${data.rewardCoins}',
                   }),
                   textAlign: TextAlign.center,
                   style: textTheme.titleLarge?.copyWith(
@@ -93,7 +94,7 @@ class ReferralView extends GetView<ReferralController> {
                 ),
                 const SizedBox(height: AppSpacing.xs),
                 Text(
-                  'referral_desc'.trParams({'days': '${data.rewardDays}'}),
+                  'referral_desc'.trParams({'coins': '${data.rewardCoins}'}),
                   textAlign: TextAlign.center,
                   style: textTheme.bodyMedium?.copyWith(
                     color: AppColors.textSecondary(isDark),
@@ -154,6 +155,11 @@ class ReferralView extends GetView<ReferralController> {
                     ),
                   ],
                 ),
+                const SizedBox(height: AppSpacing.sm),
+                _StatCard(
+                  value: '${data.rewardsRemaining}',
+                  label: 'referral_remaining'.tr,
+                ),
                 const SizedBox(height: AppSpacing.lg),
                 Text(
                   'referral_how_title'.tr,
@@ -188,7 +194,7 @@ class ReferralView extends GetView<ReferralController> {
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(
                           child: Text(
-                            key.trParams({'days': '${data.rewardDays}'}),
+                            key.trParams({'coins': '${data.rewardCoins}'}),
                             style: textTheme.bodyMedium?.copyWith(height: 1.4),
                           ),
                         ),

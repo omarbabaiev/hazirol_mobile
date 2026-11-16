@@ -17,29 +17,23 @@ class ProfileAchievementsSection extends GetView<ProfileController> {
   const ProfileAchievementsSection({
     super.key,
     this.showSectionTitle = true,
+    this.showRankHeader = true,
     this.previewBadges = false,
   });
 
   final bool showSectionTitle;
 
+  /// XP / level / streak strip above the badge grid.
+  final bool showRankHeader;
+
   /// Profile preview: two side-by-side "Nailiyyətlər" tiles with arrow.
   final bool previewBadges;
 
-  static List<AchievementModel> _previewPair(List<AchievementModel> all) {
+  static AchievementModel? _previewOne(List<AchievementModel> all) {
     final unlocked = all.where((a) => a.unlocked).toList();
-    final locked = all.where((a) => !a.unlocked).toList();
-    final selected = <AchievementModel>[];
-
-    if (unlocked.length >= 2) {
-      selected.addAll(unlocked.sublist(unlocked.length - 2));
-    } else {
-      selected.addAll(unlocked);
-      for (final item in locked) {
-        if (selected.length >= 2) break;
-        selected.add(item);
-      }
-    }
-    return selected;
+    if (unlocked.isNotEmpty) return unlocked.last;
+    if (all.isNotEmpty) return all.first;
+    return null;
   }
 
   @override
@@ -49,19 +43,47 @@ class ProfileAchievementsSection extends GetView<ProfileController> {
       final achievements = controller.achievements;
 
       if (previewBadges) {
-        final pair = _previewPair(achievements);
-        if (pair.isEmpty) return const SizedBox.shrink();
-        return Row(
+        final preview = _previewOne(achievements);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            for (var i = 0; i < pair.length; i++) ...[
-              if (i > 0) const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: AspectRatio(
-                  aspectRatio: 1,
-                  child: _AchievementsPreviewTile(achievement: pair[i]),
+            Row(
+              children: [
+                Expanded(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: preview == null
+                        ? const _AchievementsEmptyPreview()
+                        : _AchievementsPreviewTile(achievement: preview),
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(width: AppSpacing.sm),
+                const Expanded(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: _XpHistoryPreviewTile(),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            const Row(
+              children: [
+                Expanded(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: _ReferralPreviewTile(),
+                  ),
+                ),
+                SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: _ShareProfilePreviewTile(),
+                  ),
+                ),
+              ],
+            ),
           ],
         );
       }
@@ -78,49 +100,51 @@ class ProfileAchievementsSection extends GetView<ProfileController> {
             ),
             const SizedBox(height: AppSpacing.sm),
           ],
-          PremiumCard(
-            padding: const EdgeInsets.all(AppSpacing.md + 2),
-            child: ProfileRankProgress(
-              rankLabel: controller.rankLabel,
-              rankTier: resolvedRankTier(
-                remoteTier: controller.rankTier,
-                xp: controller.energyPoints,
+          if (showRankHeader) ...[
+            PremiumCard(
+              padding: const EdgeInsets.all(AppSpacing.md + 2),
+              child: ProfileRankProgress(
+                rankLabel: controller.rankLabel,
+                rankTier: resolvedRankTier(
+                  remoteTier: controller.rankTier,
+                  xp: controller.energyPoints,
+                ),
+                currentXp: controller.energyPoints,
+                nextXp: controller.nextXpThreshold,
+                progress: controller.rankProgress,
+                xpToNext: controller.xpToNextRank,
+                onTap: () {
+                  HapticHelper.selection();
+                  Get.toNamed(AppRoutes.rankMap);
+                },
               ),
-              currentXp: controller.energyPoints,
-              nextXp: controller.nextXpThreshold,
-              progress: controller.rankProgress,
-              xpToNext: controller.xpToNextRank,
-              onTap: () {
-                HapticHelper.selection();
-                Get.toNamed(AppRoutes.rankMap);
-              },
             ),
-          ),
-          const SizedBox(height: AppSpacing.sm),
-          Row(
-            children: [
-              Expanded(
-                child: _MiniStatCard(
-                  label: 'profile_stat_streak'.tr,
-                  value: 'home_streak_days'.trParams({
-                    'days': '${controller.streakDays}',
-                  }),
-                  icon: AppIcons.streak,
-                  accent: AppColors.secondary,
+            const SizedBox(height: AppSpacing.sm),
+            Row(
+              children: [
+                Expanded(
+                  child: _MiniStatCard(
+                    label: 'profile_stat_streak'.tr,
+                    value: 'home_streak_days'.trParams({
+                      'days': '${controller.streakDays}',
+                    }),
+                    icon: AppIcons.streak,
+                    accent: AppColors.secondary,
+                  ),
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: _MiniStatCard(
-                  label: 'profile_stat_xp'.tr,
-                  value: '${controller.energyPoints}',
-                  icon: AppIcons.flash,
-                  accent: AppColors.sageDark,
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: _MiniStatCard(
+                    label: 'profile_stat_xp'.tr,
+                    value: '${controller.energyPoints}',
+                    icon: AppIcons.flash,
+                    accent: AppColors.sageDark,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppSpacing.md),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
@@ -138,6 +162,72 @@ class ProfileAchievementsSection extends GetView<ProfileController> {
         ],
       );
     });
+  }
+}
+
+class _AchievementsEmptyPreview extends GetView<ProfileController> {
+  const _AchievementsEmptyPreview();
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = AppColors.textSecondary(isDark);
+    final textTheme = Theme.of(context).textTheme;
+
+    return ScalePress(
+      onTap: () {
+        HapticHelper.selection();
+        controller.goToAchievements();
+      },
+      child: Container(
+        width: double.infinity,
+        height: double.infinity,
+        padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+        decoration: profileTileDecoration(isDark),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'achievements'.tr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Icon(AppIcons.chevronRight, size: 18, color: muted),
+              ],
+            ),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    AppIcons.medal,
+                    size: 36,
+                    color: AppColors.primary.withValues(alpha: 0.75),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'profile_achievements_empty'.tr,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: muted,
+                      height: 1.25,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -211,6 +301,302 @@ class _AchievementsPreviewTile extends GetView<ProfileController> {
         ],
       ),
     );
+  }
+}
+
+class _XpHistoryPreviewTile extends GetView<ProfileController> {
+  const _XpHistoryPreviewTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = AppColors.textSecondary(isDark);
+    final accent = AppColors.sageDark;
+    final last = controller.lastXpGain;
+    final textTheme = Theme.of(context).textTheme;
+
+    return ScalePress(
+      onTap: () {
+        HapticHelper.selection();
+        controller.openXpHistory();
+      },
+      child: Container(
+        width: double.infinity,
+        height: double.infinity,
+        padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+        decoration: profileTileDecoration(isDark),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'profile_menu_xp_history'.tr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Icon(AppIcons.chevronRight, size: 18, color: muted),
+              ],
+            ),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+                    ),
+                    alignment: Alignment.center,
+                    child: Icon(AppIcons.flash, size: 26, color: accent),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    last == null
+                        ? 'profile_last_xp_empty'.tr
+                        : 'profile_last_xp_gain'.trParams({'xp': '$last'}),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: last == null ? muted : accent,
+                      height: 1.15,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.06)
+                          : const Color(0xFFF2F5F8),
+                      borderRadius:
+                          BorderRadius.circular(AppSpacing.radiusPill),
+                    ),
+                    child: Text(
+                      'profile_xp_history_all'.tr,
+                      style: textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ReferralPreviewTile extends GetView<ProfileController> {
+  const _ReferralPreviewTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = AppColors.textSecondary(isDark);
+    const accent = Color(0xFFF08A24);
+    final textTheme = Theme.of(context).textTheme;
+
+    return ScalePress(
+      onTap: () {
+        HapticHelper.selection();
+        controller.openReferral();
+      },
+      child: Container(
+        width: double.infinity,
+        height: double.infinity,
+        padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+        decoration: profileTileDecoration(isDark),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'profile_menu_referral'.tr,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Icon(AppIcons.chevronRight, size: 18, color: muted),
+              ],
+            ),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    width: 52,
+                    height: 52,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: accent.withValues(alpha: isDark ? 0.22 : 0.14),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Icon(AppIcons.userAdd, size: 26, color: accent),
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'profile_referral_tile_desc'.tr,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: accent,
+                      height: 1.15,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? Colors.white.withValues(alpha: 0.06)
+                          : const Color(0xFFF2F5F8),
+                      borderRadius:
+                          BorderRadius.circular(AppSpacing.radiusPill),
+                    ),
+                    child: Text(
+                      'profile_referral_cta'.tr,
+                      style: textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ShareProfilePreviewTile extends GetView<ProfileController> {
+  const _ShareProfilePreviewTile();
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final muted = AppColors.textSecondary(isDark);
+    const accent = Color(0xFF5B8DEF);
+    final textTheme = Theme.of(context).textTheme;
+
+    return Obx(() {
+      controller.userVersion.value;
+      final handle = controller.username.trim();
+      final hasHandle = handle.isNotEmpty;
+
+      return ScalePress(
+        onTap: () {
+          HapticHelper.selection();
+          controller.shareProfile();
+        },
+        child: Container(
+          width: double.infinity,
+          height: double.infinity,
+          padding: const EdgeInsets.fromLTRB(10, 10, 8, 10),
+          decoration: profileTileDecoration(isDark),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'profile_menu_share'.tr,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  Icon(AppIcons.chevronRight, size: 18, color: muted),
+                ],
+              ),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 52,
+                      height: 52,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: accent.withValues(alpha: isDark ? 0.22 : 0.12),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(AppIcons.link, size: 26, color: accent),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      hasHandle
+                          ? 'profile_share_tile_desc'
+                              .trParams({'username': '@$handle'})
+                          : 'profile_share_tile_empty'.tr,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: hasHandle ? accent : muted,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.06)
+                            : const Color(0xFFF2F5F8),
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusPill),
+                      ),
+                      child: Text(
+                        hasHandle
+                            ? 'profile_share_cta'.tr
+                            : 'profile_edit'.tr,
+                        style: textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    });
   }
 }
 

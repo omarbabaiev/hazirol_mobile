@@ -9,11 +9,14 @@ class ExamRepository {
 
   final ApiClient _client;
 
-  Future<ExamAttempt> startAttempt(String quizId) async {
+  Future<ExamAttempt> startAttempt(
+    String quizId, {
+    bool payWithCoins = false,
+  }) async {
     final json = await _client.post(
       ApiConstants.attempts,
       auth: true,
-      body: {'quizId': quizId},
+      body: {'quizId': quizId, if (payWithCoins) 'payWithCoins': true},
     );
     return _attempt(json);
   }

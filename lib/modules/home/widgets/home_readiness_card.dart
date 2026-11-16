@@ -16,10 +16,12 @@ class HomeReadinessCard extends GetView<HomeController> {
 
     return Obx(() {
       controller.progressRx.value;
+      final prediction = controller.prediction;
       final summary = controller.readinessSummary;
       final accent = summary.accentColor;
       final scores = summary.recentMockScores;
       final focus = summary.focusTopic;
+      final hasPrediction = prediction?.hasEnoughData ?? false;
 
       return PremiumCard(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -28,36 +30,47 @@ class HomeReadinessCard extends GetView<HomeController> {
           children: [
             Row(
               children: [
-                Text(
-                  '${summary.percent}%',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        color: accent,
-                        letterSpacing: -0.4,
-                      ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  summary.levelKey.tr,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                ),
-                if (summary.riskTopicCount > 0) ...[
+                if (hasPrediction) ...[
                   Text(
-                    '  ·  ',
-                    style: TextStyle(color: AppColors.textSecondary(isDark)),
-                  ),
-                  Text(
-                    'home_readiness_risk_topics'.trParams({
-                      'count': '${summary.riskTopicCount}',
-                    }),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: AppColors.textSecondary(isDark),
-                          fontWeight: FontWeight.w500,
+                    '${summary.percent}%',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: accent,
+                          letterSpacing: -0.4,
                         ),
                   ),
-                ],
+                  const SizedBox(width: 8),
+                  Text(
+                    summary.levelKey.tr,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  if (summary.riskTopicCount > 0) ...[
+                    Text(
+                      '  ·  ',
+                      style: TextStyle(color: AppColors.textSecondary(isDark)),
+                    ),
+                    Text(
+                      'home_readiness_risk_topics'.trParams({
+                        'count': '${summary.riskTopicCount}',
+                      }),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.textSecondary(isDark),
+                            fontWeight: FontWeight.w500,
+                          ),
+                    ),
+                  ],
+                ] else
+                  Expanded(
+                    child: Text(
+                      'home_readiness_insufficient'.tr,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: AppColors.textSecondary(isDark),
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                  ),
                 const Spacer(),
                 ScalePress(
                   onTap: () {
@@ -75,7 +88,10 @@ class HomeReadinessCard extends GetView<HomeController> {
                 ),
               ],
             ),
-            if (scores.isNotEmpty || focus != null) ...[
+            if (hasPrediction &&
+                (scores.isNotEmpty ||
+                    focus != null ||
+                    prediction?.gapPct != null)) ...[
               const SizedBox(height: 10),
               Row(
                 children: [
@@ -118,6 +134,20 @@ class HomeReadinessCard extends GetView<HomeController> {
                                     fontWeight: FontWeight.w600,
                                   ),
                         ),
+                      ),
+                    ),
+                  if (focus == null && prediction?.gapPct != null)
+                    Expanded(
+                      child: Text(
+                        'home_readiness_gap'.trParams({
+                          'count': '${prediction!.gapPct!.abs().round()}',
+                        }),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: AppColors.textSecondary(isDark),
+                              fontWeight: FontWeight.w600,
+                            ),
                       ),
                     ),
                 ],

@@ -17,6 +17,7 @@ class HomeService extends GetxService {
   final home = Rxn<MobileHome>();
   final dailyPlan = const DailyPlan().obs;
   final prediction = Rxn<ScorePrediction>();
+  final examPrep = Rxn<ExamPrep>();
   final isLoading = false.obs;
 
   bool get _canUseRemote => _auth.hasAccount;
@@ -29,6 +30,7 @@ class HomeService extends GetxService {
         _guard(() async => home.value = await _mobile.getHome()),
         _guard(() async => dailyPlan.value = await _progress.getDailyPlan()),
         _guard(() async => prediction.value = await _progress.getPrediction()),
+        _guard(() async => examPrep.value = await _progress.getExamPrep()),
       ]);
     } finally {
       isLoading.value = false;
@@ -39,6 +41,7 @@ class HomeService extends GetxService {
     home.value = null;
     dailyPlan.value = const DailyPlan();
     prediction.value = null;
+    examPrep.value = null;
   }
 
   Future<void> _guard(Future<void> Function() body) async {

@@ -87,6 +87,7 @@ class PromoController extends GetxController {
   }
 
   String rewardLabel(PromoRedemption code) {
+    if (code.type == 'COIN_BONUS') return 'promo_coin_bonus'.tr;
     if (code.isTrial && (code.trialDays ?? 0) > 0) {
       return 'promo_trial_days'.trParams({'days': '${code.trialDays}'});
     }

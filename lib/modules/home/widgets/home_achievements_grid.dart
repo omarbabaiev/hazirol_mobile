@@ -26,7 +26,7 @@ class HomeAchievementsGrid extends GetView<HomeController> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SizedBox(height: AppSpacing.lg),
+          const SizedBox(height: AppSpacing.md),
           Text(
             'achievements'.tr,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(

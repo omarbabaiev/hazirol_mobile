@@ -19,6 +19,7 @@ abstract class AppIcons {
   // Auth / profile
   static const user = Iconsax.user;
   static const userFilled = Iconsax.user_copy;
+  static const userAdd = Iconsax.profile_add;
   static const edit = Iconsax.edit_2;
   static const add = Iconsax.add;
   static const phone = Iconsax.call;
@@ -90,6 +91,9 @@ abstract class AppIcons {
   static const target = Iconsax.radar;
   static const bag = Iconsax.shopping_bag;
   static const gift = Iconsax.gift;
+  static const coin = Iconsax.coin;
+  static const share = Iconsax.export_1;
+  static const link = Iconsax.link_21;
   static const school = Iconsax.teacher;
   static const rocket = Iconsax.airplane;
   static const expandLess = Icons.expand_less;

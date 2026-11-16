@@ -175,6 +175,14 @@ abstract class SubjectsVisuals {
   static const completionThreshold = 70;
   static const maxStars = 5;
 
+  /// Temporary list-card ring % until `SubjectProgressView.progressPct` ships.
+  /// Stable per subject id so the UI does not flicker between rebuilds.
+  static int mockListProgressPct(String subjectId) {
+    if (subjectId.isEmpty) return 28;
+    final hash = subjectId.codeUnits.fold<int>(0, (s, c) => s + c);
+    return 18 + (hash % 55); // 18–72
+  }
+
   /// Mövzu ulduzlarının ortalaması → fənn nailiyyəti (0–5).
   static int subjectStarsFromTopicStars(Iterable<int> topicStars) {
     final list = topicStars.toList();

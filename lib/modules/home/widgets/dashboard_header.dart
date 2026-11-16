@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/app/routes/app_routes.dart';
@@ -7,58 +5,35 @@ import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
-import 'package:hazirol_mobile/core/utils/xp_level.dart';
-import 'package:hazirol_mobile/core/widgets/remote_avatar.dart';
+import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
+import 'package:hazirol_mobile/core/widgets/plan_app_bar_button.dart';
 import 'package:hazirol_mobile/data/models/subscription_models.dart';
 import 'package:hazirol_mobile/modules/home/home_controller.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
+import 'package:hazirol_mobile/modules/leaderboard/widgets/leaderboard_rank_avatar.dart';
+import 'package:hazirol_mobile/modules/tracks/track_switch_sheet.dart';
 import 'package:hazirol_mobile/services/avatar_service.dart';
 import 'package:hazirol_mobile/services/notifications_service.dart';
-import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
-import 'package:hazirol_mobile/modules/tracks/track_switch_sheet.dart';
 import 'package:hazirol_mobile/services/subscription_service.dart';
 import 'package:hazirol_mobile/services/track_service.dart';
 
-/// Pinned SliverAppBar: avatar, XP and plan badge stay fixed while content scrolls.
-class HomeSliverAppBar extends StatelessWidget {
-  const HomeSliverAppBar({super.key});
-
-  static const toolbarHeight = 80.0;
+/// Fixed home header — continuous wash with profile; no Material AppBar chrome.
+class HomeAppBar extends StatelessWidget {
+  const HomeAppBar({super.key});
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final controller = Get.find<HomeController>();
-    final barColor =
-        (isDark ? AppColors.darkBackground : AppColors.lightBackground)
-            .withValues(alpha: isDark ? 0.92 : 0.94);
 
-    return SliverAppBar(
-      pinned: true,
-      floating: false,
-      snap: false,
-      stretch: false,
-      primary: true,
-      toolbarHeight: toolbarHeight,
-      collapsedHeight: toolbarHeight,
-      backgroundColor: barColor,
-      surfaceTintColor: Colors.transparent,
-      shadowColor: Colors.transparent,
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      automaticallyImplyLeading: false,
-      titleSpacing: 0,
-      centerTitle: false,
-      flexibleSpace: ClipRect(
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: const SizedBox.expand(),
-        ),
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.screenHorizontal,
+        MediaQuery.paddingOf(context).top + AppSpacing.lg,
+        AppSpacing.screenHorizontal,
+        AppSpacing.sm,
       ),
-      title: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.screenHorizontal,
-        ),
+      child: _SoftAppear(
         child: _GreetingRow(controller: controller, isDark: isDark),
       ),
     );
@@ -74,9 +49,18 @@ class _GreetingRow extends StatelessWidget {
     required this.isDark,
   });
 
+  String get _firstName {
+    final parts = controller.userName.trim().split(RegExp(r'\s+'));
+    return parts.isEmpty || parts.first.isEmpty ? 'İstifadəçi' : parts.first;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final muted = AppColors.textSecondary(isDark);
+
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Obx(() {
           controller.progressRx.value;
@@ -89,270 +73,284 @@ class _GreetingRow extends StatelessWidget {
               HapticHelper.light();
               controller.onProfileTap();
             },
-            child: _HomeAvatar(
+            child: LeaderboardRankAvatar(
               fileId: fileId,
               initial: controller.userInitial,
               xp: xp,
+              rankLabel: controller.rankLabel,
+              rankTier: controller.rankTier,
+              rankDivision: controller.rankDivision,
+              size: 56,
             ),
           );
         }),
-        const SizedBox(width: 12),
+        const SizedBox(width: AppSpacing.md),
         Expanded(
           child: Obx(() {
             final trackName = Get.isRegistered<TrackService>()
                 ? (Get.find<TrackService>().active?.name ?? '')
                 : '';
-            return GestureDetector(
-              onTap: trackName.isEmpty
-                  ? null
-                  : () {
+            final greeting = controller.timeGreetingKey.trParams({
+              'name': _firstName,
+            });
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  greeting,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: -0.4,
+                    height: 1.15,
+                    color: isDark ? AppColors.darkText : AppColors.lightText,
+                  ),
+                ),
+                if (trackName.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xs + 2),
+                  _TrackChip(
+                    label: trackName,
+                    isDark: isDark,
+                    muted: muted,
+                    onTap: () {
                       HapticHelper.selection();
                       showAppSheet<void>(
                         builder: (_) => const TrackSwitchSheet(),
                       );
                     },
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    controller.userName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                      letterSpacing: -0.3,
-                      height: 1.1,
-                      color: isDark ? AppColors.darkText : AppColors.lightText,
-                    ),
                   ),
-                  if (trackName.isNotEmpty)
-                    Text(
-                      trackName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                        color: AppColors.textSecondary(isDark),
-                      ),
-                    ),
                 ],
-              ),
+              ],
             );
           }),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: AppSpacing.sm),
         Obx(() {
           final unread = Get.isRegistered<NotificationsService>() &&
               Get.find<NotificationsService>().hasUnread.value;
-          return _NotifyButton(
+          return _HeaderIconButton(
+            icon: AppIcons.notification,
             isDark: isDark,
             showBadge: unread,
+            tooltip: 'notifications'.tr,
             onTap: () {
               HapticHelper.selection();
               controller.onNotificationsTap();
             },
           );
         }),
-        const SizedBox(width: 8),
-        Obx(() {
-          final sub = Get.find<SubscriptionService>();
-          sub.access.value;
-          sub.subscription.value;
-          return _PlanPill(
-            plan: sub.plan,
-            planKey: sub.planBadgeLabelKey,
-            isDark: isDark,
-            onTap: () {
-              HapticHelper.selection();
-              if (sub.plan == SubscriptionPlan.full) {
-                Get.toNamed(AppRoutes.vip);
-              } else if (sub.plan == SubscriptionPlan.free) {
-                Get.toNamed(AppRoutes.store);
-              } else {
-                Get.toNamed(AppRoutes.subscription);
-              }
-            },
-          );
-        }),
+        const SizedBox(width: AppSpacing.sm),
+        PlanAppBarButton(
+          onTap: () {
+            HapticHelper.selection();
+            final sub = Get.find<SubscriptionService>();
+            if (sub.plan == SubscriptionPlan.full) {
+              Get.toNamed(AppRoutes.vip);
+            } else if (sub.plan == SubscriptionPlan.free) {
+              Get.toNamed(AppRoutes.store);
+            } else {
+              Get.toNamed(AppRoutes.subscription);
+            }
+          },
+        ),
       ],
     );
   }
 }
 
-class _HomeAvatar extends StatelessWidget {
-  final String? fileId;
-  final String initial;
-  final int xp;
-
-  const _HomeAvatar({
-    required this.fileId,
-    required this.initial,
-    required this.xp,
-  });
-
-  static const _size = 60.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final tier = XpLevel.tierFor(xp);
-    final level = '${XpLevel.levelFor(xp)}';
-    return SizedBox(
-      width: _size,
-      height: _size,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          RemoteAvatar(
-            fileId: fileId,
-            initial: initial,
-            xp: xp,
-            size: _size,
-            showProgressRing: true,
-            showLevelBadge: false,
-          ),
-          Positioned(
-            right: -2,
-            bottom: -2,
-            child: Container(
-              height: 18,
-              constraints: const BoxConstraints(minWidth: 18),
-              padding: EdgeInsets.symmetric(horizontal: level.length > 1 ? 4 : 0),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: tier.badgeColor,
-                borderRadius: BorderRadius.circular(99),
-                border: Border.all(
-                  color: isDark ? AppColors.darkBackground : Colors.white,
-                  width: 1.5,
-                ),
-              ),
-              child: Text(
-                level,
-                style: TextStyle(
-                  fontSize: 9,
-                  fontWeight: FontWeight.w900,
-                  height: 1,
-                  color: tier.badgeTextColor,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NotifyButton extends StatelessWidget {
-  final bool isDark;
-  final bool showBadge;
-  final VoidCallback onTap;
-
-  const _NotifyButton({
+class _TrackChip extends StatelessWidget {
+  const _TrackChip({
+    required this.label,
     required this.isDark,
-    required this.showBadge,
+    required this.muted,
     required this.onTap,
   });
 
+  final String label;
+  final bool isDark;
+  final Color muted;
+  final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
-    return ScalePress(
-      onTap: onTap,
-      child: Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          color: isDark
-              ? AppColors.darkSurface.withValues(alpha: 0.85)
-              : Colors.white.withValues(alpha: 0.92),
-          shape: BoxShape.circle,
-          border: Border.all(
+    return Semantics(
+      button: true,
+      label: label,
+      child: ScalePress(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+          decoration: BoxDecoration(
             color: isDark
-                ? Colors.white.withValues(alpha: 0.08)
-                : AppColors.primary.withValues(alpha: 0.2),
-          ),
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            Icon(
-              AppIcons.notification,
-              size: 18,
-              color: isDark ? AppColors.darkText : AppColors.lightText,
+                ? AppColors.darkSurface.withValues(alpha: 0.72)
+                : AppColors.lightSurface.withValues(alpha: 0.88),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+            border: Border.all(
+              color: isDark
+                  ? AppColors.darkBorder
+                  : AppColors.primary.withValues(alpha: 0.16),
             ),
-            if (showBadge)
-              Positioned(
-                top: 7,
-                right: 8,
-                child: Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    color: AppColors.error,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: isDark ? AppColors.darkSurface : Colors.white,
-                      width: 1.2,
-                    ),
-                  ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 168),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        color: muted,
+                        height: 1.1,
+                      ),
                 ),
               ),
-          ],
+              Icon(
+                AppIcons.expandMore,
+                size: 16,
+                color: muted.withValues(alpha: 0.9),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _PlanPill extends StatelessWidget {
-  final SubscriptionPlan plan;
-  final String planKey;
-  final bool isDark;
-  final VoidCallback onTap;
-
-  const _PlanPill({
-    required this.plan,
-    required this.planKey,
+class _HeaderIconButton extends StatelessWidget {
+  const _HeaderIconButton({
+    required this.icon,
     required this.isDark,
     required this.onTap,
+    required this.tooltip,
+    this.showBadge = false,
   });
 
-  bool get _isVip => plan == SubscriptionPlan.full;
+  final IconData icon;
+  final bool isDark;
+  final VoidCallback onTap;
+  final String tooltip;
+  final bool showBadge;
+
+  static const _size = 42.0;
 
   @override
   Widget build(BuildContext context) {
-    final accent = _isVip ? const Color(0xFF3BADE0) : AppColors.primary;
-    return ScalePress(
-      onTap: onTap,
-      child: Container(
-        height: 34,
-        width: _isVip ? 34 : null,
-        padding: _isVip ? EdgeInsets.zero : const EdgeInsets.fromLTRB(12, 0, 10, 0),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: isDark
-              ? AppColors.darkSurface.withValues(alpha: 0.85)
-              : Colors.white.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(99),
-          border: Border.all(
-            color: accent.withValues(alpha: _isVip ? 0.55 : 0.35),
-          ),
-        ),
-        child: _isVip
-            ? Icon(AppIcons.diamond, size: 16, color: accent)
-            : Text(
-                planKey.tr,
-                style: TextStyle(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
-                  letterSpacing: -0.2,
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(
+        message: tooltip,
+        child: ScalePress(
+          onTap: onTap,
+          child: Container(
+            width: _size,
+            height: _size,
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.05),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+              border: Border.all(
+                color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+              ),
+            ),
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 20,
                   color: isDark ? AppColors.darkText : AppColors.lightText,
                 ),
-              ),
+                if (showBadge)
+                  Positioned(
+                    top: 9,
+                    right: 10,
+                    child: Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: AppColors.error,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isDark
+                              ? AppColors.darkSurface
+                              : AppColors.lightSurface,
+                          width: 1.2,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SoftAppear extends StatefulWidget {
+  const _SoftAppear({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SoftAppear> createState() => _SoftAppearState();
+}
+
+class _SoftAppearState extends State<_SoftAppear>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _opacity;
+  late final Animation<Offset> _offset;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 420),
+    );
+    _opacity = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+    );
+    _offset = Tween<Offset>(
+      begin: const Offset(0, 0.06),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic),
+    );
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: SlideTransition(
+        position: _offset,
+        child: widget.child,
       ),
     );
   }

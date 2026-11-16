@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
-import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
+import 'package:hazirol_mobile/core/widgets/app_logo.dart';
 
 /// Login / register chrome: mark, title, open fields, footer pinned low.
 class AuthScreen extends StatelessWidget {
@@ -201,30 +201,7 @@ class AuthMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return Container(
-      width: AuthScreen.markExtent,
-      height: AuthScreen.markExtent,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: AppColors.primary, width: 2.5),
-      ),
-      child: Container(
-        width: 50,
-        height: 50,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: isDark ? const Color(0xFF1C1C1E) : Colors.white,
-        ),
-        child: const Icon(
-          AppIcons.school,
-          color: AppColors.primary,
-          size: 26,
-        ),
-      ),
-    );
+    return const BrandMark(size: AuthScreen.markExtent);
   }
 }
 

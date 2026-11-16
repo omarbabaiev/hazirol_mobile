@@ -6,6 +6,9 @@ import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/widgets/app_logo.dart';
 import 'package:hazirol_mobile/modules/auth/widgets/auth_screen.dart';
 import 'package:hazirol_mobile/modules/splash/splash_controller.dart';
+import 'package:hazirol_mobile/modules/tracks/track_select_view.dart';
+
+enum _FlightDest { login, track }
 
 class SplashView extends StatefulWidget {
   const SplashView({super.key});
@@ -25,12 +28,22 @@ class _SplashViewState extends State<SplashView> with TickerProviderStateMixin {
   Rect? _fromRect;
   Rect? _toRect;
   var _flying = false;
+  _FlightDest _dest = _FlightDest.login;
 
   @override
   void initState() {
     super.initState();
     _controller = Get.put(SplashController());
-    _controller.onFlyToLogin = _beginFlight;
+    _controller.onFlyToLogin = () => _beginFlight(
+          dest: _FlightDest.login,
+          target: AuthScreen.markRect(context),
+          onComplete: _controller.openLogin,
+        );
+    _controller.onFlyToTrackSelect = () => _beginFlight(
+          dest: _FlightDest.track,
+          target: TrackSelectView.markRect(context),
+          onComplete: _controller.openTrackSelect,
+        );
     _revealCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1100),
@@ -50,15 +63,20 @@ class _SplashViewState extends State<SplashView> with TickerProviderStateMixin {
   @override
   void dispose() {
     _controller.onFlyToLogin = null;
+    _controller.onFlyToTrackSelect = null;
     _revealCtrl.dispose();
     _progressCtrl.dispose();
     _flightCtrl.dispose();
     super.dispose();
   }
 
-  void _beginFlight() {
+  void _beginFlight({
+    required _FlightDest dest,
+    required Rect target,
+    required VoidCallback onComplete,
+  }) {
     if (!mounted || _flying) {
-      _controller.openLogin();
+      onComplete();
       return;
     }
 
@@ -69,23 +87,23 @@ class _SplashViewState extends State<SplashView> with TickerProviderStateMixin {
         !markBox.hasSize ||
         !markBox.attached ||
         !stage.hasSize) {
-      _controller.openLogin();
+      onComplete();
       return;
     }
 
     final from = stage.globalToLocal(markBox.localToGlobal(Offset.zero));
-    final target = AuthScreen.markRect(context);
     final to = stage.globalToLocal(target.topLeft);
 
     setState(() {
       _fromRect = from & markBox.size;
       _toRect = to & target.size;
       _flying = true;
+      _dest = dest;
     });
 
     _flightCtrl.forward().whenComplete(() {
       if (!mounted) return;
-      _controller.openLogin();
+      onComplete();
     });
   }
 
@@ -169,9 +187,9 @@ class _SplashViewState extends State<SplashView> with TickerProviderStateMixin {
                     opacity: contentOpacity,
                     child: Column(
                       children: [
-                        const SizedBox(height: AppSpacing.xl),
+                        const SizedBox(height: AppSpacing.sm),
                         Text(
-                          '${'app_name'.tr}.',
+                          'app_name'.tr,
                           textAlign: TextAlign.center,
                           style: Theme.of(context)
                               .textTheme
@@ -270,7 +288,7 @@ class _SplashViewState extends State<SplashView> with TickerProviderStateMixin {
                     top: flightRect.top,
                     width: flightRect.width,
                     height: flightRect.height,
-                    child: _FlightMark(morph: morph),
+                    child: _FlightMark(morph: morph, dest: _dest),
                   ),
               ],
             ),
@@ -299,14 +317,18 @@ class _CircleRevealClipper extends CustomClipper<Path> {
 }
 
 class _FlightMark extends StatelessWidget {
-  const _FlightMark({required this.morph});
+  const _FlightMark({
+    required this.morph,
+    required this.dest,
+  });
 
   final double morph;
+  final _FlightDest dest;
 
   @override
   Widget build(BuildContext context) {
     final splashOpacity = (1 - morph).clamp(0.0, 1.0);
-    final loginOpacity = morph.clamp(0.0, 1.0);
+    final landOpacity = morph.clamp(0.0, 1.0);
 
     return IgnorePointer(
       child: SizedBox.expand(
@@ -329,13 +351,24 @@ class _FlightMark extends StatelessWidget {
                   },
                 ),
               ),
-            if (loginOpacity > 0)
+            if (landOpacity > 0)
               Opacity(
-                opacity: loginOpacity,
-                child: const FittedBox(
-                  fit: BoxFit.contain,
-                  child: AuthMark(),
-                ),
+                opacity: landOpacity,
+                child: dest == _FlightDest.login
+                    ? const FittedBox(
+                        fit: BoxFit.contain,
+                        child: AuthMark(),
+                      )
+                    : LayoutBuilder(
+                        builder: (context, constraints) {
+                          return UnconstrainedBox(
+                            child: AppLogo(
+                              size: constraints.maxWidth,
+                              showRings: true,
+                            ),
+                          );
+                        },
+                      ),
               ),
           ],
         ),

@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
+import 'package:hazirol_mobile/core/utils/whatsapp_payment.dart';
 import 'package:hazirol_mobile/data/models/billing_models.dart';
 import 'package:hazirol_mobile/data/models/catalog_models.dart';
 import 'package:hazirol_mobile/data/models/entitlement_models.dart';
@@ -10,12 +11,14 @@ import 'package:hazirol_mobile/services/auth_service.dart';
 import 'package:hazirol_mobile/services/catalog_service.dart';
 import 'package:hazirol_mobile/services/subscription_service.dart';
 
-/// Shows the real storefront; purchases need App Store / Play Billing, which
-/// is not integrated yet, so buy actions only inform the user.
-void showPurchasePendingInfo() {
-  SnackbarHelper.showInfo(
-    'store_iap_pending_title'.tr,
-    'store_iap_pending'.tr,
+/// Opens WhatsApp checkout until App Store / Play Billing is integrated.
+Future<void> openWhatsAppCheckout({
+  required String productLabel,
+  String? priceLabel,
+}) {
+  return WhatsAppPayment.openPurchase(
+    productLabel: productLabel,
+    priceLabel: priceLabel,
   );
 }
 
@@ -112,7 +115,22 @@ class StoreController extends GetxController {
     return null;
   }
 
-  void buy() => showPurchasePendingInfo();
+  Future<void> buy(SubscriptionOffer offer) {
+    final subject = offer.tier == PlanTier.singleSubject
+        ? subjects.firstWhereOrNull((s) => s.id == selectedSubjectId.value)
+        : null;
+    return openWhatsAppCheckout(
+      productLabel: subject == null
+          ? productLabel(offer.code)
+          : '${productLabel(offer.code)} — ${subject.name}',
+      priceLabel: priceLabel(offer),
+    );
+  }
+
+  Future<void> buyItem(ItemOffer offer) => openWhatsAppCheckout(
+        productLabel: productLabel(offer.code),
+        priceLabel: formatAzn(offer.price, currency: currency),
+      );
 
   String get currency => storefront.value?.currency ?? 'AZN';
 
@@ -130,15 +148,15 @@ class StoreController extends GetxController {
     });
   }
 
-  /// Product codes from the storefront that a promo code can be quoted for.
+  /// Every server-advertised product can be quoted for an eligible promo.
   List<String> get quotableProducts {
     final store = storefront.value;
     if (store == null) return const [];
-    return [
+    return {
       for (final o in store.subscriptions) o.code,
       for (final o in store.mocks) o.code,
       for (final o in store.packages) o.code,
-    ].where((c) => c.isNotEmpty).toSet().toList();
+    }.where((code) => code.isNotEmpty).toList();
   }
 
   String? get selectedQuoteProduct {

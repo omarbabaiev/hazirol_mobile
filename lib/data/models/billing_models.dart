@@ -151,7 +151,7 @@ class Storefront {
     this.activeDiscount,
   });
 
-  factory Storefront.fromJson(Map<String, dynamic> json) =>       Storefront(
+  factory Storefront.fromJson(Map<String, dynamic> json) => Storefront(
         trackId: jStr(json['trackId']),
         currency: jStr(json['currency']) ?? 'AZN',
         subscriptions: jList(json['subscriptions'], SubscriptionOffer.fromJson),
@@ -521,21 +521,101 @@ class PurchaseResult {
 /// `ReferralView`.
 class ReferralInfo {
   final String code;
-  final int rewardDays;
+  final int rewardCoins;
   final int invited;
   final int rewarded;
+  final int rewardsRemaining;
 
   const ReferralInfo({
     required this.code,
-    required this.rewardDays,
+    required this.rewardCoins,
     required this.invited,
     required this.rewarded,
+    required this.rewardsRemaining,
   });
 
   factory ReferralInfo.fromJson(Map<String, dynamic> json) => ReferralInfo(
         code: jStr(json['code']) ?? '',
-        rewardDays: jInt(json['rewardDays']),
+        rewardCoins: jInt(json['rewardCoins']),
         invited: jInt(json['invited']),
         rewarded: jInt(json['rewarded']),
+        rewardsRemaining: jInt(json['rewardsRemaining']),
+      );
+}
+
+/// Server-authoritative wallet state. Coins are rewards, not money and are
+/// only spendable on eligible mock-exam attempts.
+class CoinWallet {
+  final int balance;
+  final int walletCap;
+  final bool nearWalletCap;
+  final int xpCoinsThisMonth;
+  final int monthlyXpCoinCap;
+  final int xpToNextCoin;
+  final int subjectMockCost;
+  final int generalMockCost;
+
+  const CoinWallet({
+    this.balance = 0,
+    this.walletCap = 0,
+    this.nearWalletCap = false,
+    this.xpCoinsThisMonth = 0,
+    this.monthlyXpCoinCap = 0,
+    this.xpToNextCoin = 0,
+    this.subjectMockCost = 0,
+    this.generalMockCost = 0,
+  });
+
+  factory CoinWallet.fromJson(Map<String, dynamic> json) => CoinWallet(
+        balance: jInt(json['balance']),
+        walletCap: jInt(json['walletCap']),
+        nearWalletCap: jBool(json['nearWalletCap']),
+        xpCoinsThisMonth: jInt(json['xpCoinsThisMonth']),
+        monthlyXpCoinCap: jInt(json['monthlyXpCoinCap']),
+        xpToNextCoin: jInt(json['xpToNextCoin']),
+        subjectMockCost: jInt(json['subjectMockCost']),
+        generalMockCost: jInt(json['generalMockCost']),
+      );
+
+  double get fillRatio {
+    if (walletCap <= 0) return 0;
+    return (balance / walletCap).clamp(0.0, 1.0);
+  }
+
+  double get monthlyXpRatio {
+    if (monthlyXpCoinCap <= 0) return 0;
+    return (xpCoinsThisMonth / monthlyXpCoinCap).clamp(0.0, 1.0);
+  }
+}
+
+/// One immutable server-recorded coin movement, newest first.
+class CoinTransaction {
+  final String id;
+  final String source;
+  final int amount;
+  final int balanceAfter;
+  final String? referenceKey;
+  final String? note;
+  final DateTime? occurredAt;
+
+  const CoinTransaction({
+    required this.id,
+    required this.source,
+    required this.amount,
+    required this.balanceAfter,
+    this.referenceKey,
+    this.note,
+    this.occurredAt,
+  });
+
+  factory CoinTransaction.fromJson(Map<String, dynamic> json) =>
+      CoinTransaction(
+        id: jStr(json['id']) ?? '',
+        source: jStr(json['source']) ?? 'ADMIN',
+        amount: jInt(json['amount']),
+        balanceAfter: jInt(json['balanceAfter']),
+        referenceKey: jStr(json['referenceKey']),
+        note: jStr(json['note']),
+        occurredAt: jDate(json['occurredAt']),
       );
 }

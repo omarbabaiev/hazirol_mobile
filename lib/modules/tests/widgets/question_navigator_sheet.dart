@@ -1,10 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
+import 'package:hazirol_mobile/core/widgets/app_button.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
+
+/// Result from [QuestionNavigatorSheet]: jump to a question, or finish the test.
+class QuestionNavigatorResult {
+  const QuestionNavigatorResult.jump(this.index) : finish = false;
+  const QuestionNavigatorResult.finish()
+      : index = null,
+        finish = true;
+
+  final int? index;
+  final bool finish;
+}
 
 class QuestionNavigatorSheet extends StatelessWidget {
   final int currentIndex;
@@ -20,13 +32,13 @@ class QuestionNavigatorSheet extends StatelessWidget {
     this.flaggedIndices = const {},
   });
 
-  static Future<int?> show({
+  static Future<QuestionNavigatorResult?> show({
     required int currentIndex,
     required int total,
     required Set<int> answeredIndices,
     Set<int> flaggedIndices = const {},
   }) {
-    return showAppSheet<int>(
+    return showAppSheet<QuestionNavigatorResult>(
       builder: (_) => QuestionNavigatorSheet(
         currentIndex: currentIndex,
         total: total,
@@ -40,104 +52,107 @@ class QuestionNavigatorSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final maxHeight = MediaQuery.sizeOf(context).height * 0.6;
+    final bottomPad = AppSpacing.lg + MediaQuery.paddingOf(context).bottom;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        0,
-        AppSpacing.lg,
-        AppSpacing.lg,
+    return Container(
+      constraints: BoxConstraints(maxHeight: maxHeight),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      child: Container(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.08)
-                : Colors.white.withValues(alpha: 0.9),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: AppSpacing.md),
+          Container(
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: isDark ? AppColors.darkInput : AppColors.lightInput,
+              borderRadius: BorderRadius.circular(99),
+            ),
           ),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: AppSpacing.sm),
-            Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: isDark ? AppColors.darkInput : AppColors.lightInput,
-                borderRadius: BorderRadius.circular(99),
-              ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenHorizontal,
+              AppSpacing.md,
+              AppSpacing.sm,
+              AppSpacing.sm,
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
-                AppSpacing.md,
-                AppSpacing.md,
-                AppSpacing.sm,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'test_question_navigator_title'.tr,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.2,
-                          ),
-                    ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'test_question_navigator_title'.tr,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.2,
+                        ),
                   ),
-                  IconButton(
-                    onPressed: Get.back,
-                    icon: const Icon(AppIcons.close),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ],
-              ),
+                ),
+                IconButton(
+                  onPressed: Get.back,
+                  icon: const Icon(AppIcons.close),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.lg,
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenHorizontal,
+              0,
+              AppSpacing.screenHorizontal,
+              AppSpacing.md,
+            ),
+            child: AppButton(
+              label: 'test_finish'.tr,
+              onPressed: () {
+                HapticHelper.selection();
+                Get.back(result: const QuestionNavigatorResult.finish());
+              },
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenHorizontal,
+              0,
+              AppSpacing.screenHorizontal,
+              AppSpacing.md,
+            ),
+            child: _Legend(isDark: isDark),
+          ),
+          Flexible(
+            child: GridView.builder(
+              shrinkWrap: true,
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.screenHorizontal,
                 0,
-                AppSpacing.lg,
-                AppSpacing.md,
+                AppSpacing.screenHorizontal,
+                bottomPad,
               ),
-              child: _Legend(isDark: isDark),
-            ),
-            Flexible(
-              child: GridView.builder(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.lg,
-                  0,
-                  AppSpacing.lg,
-                  AppSpacing.lg,
-                ),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 5,
-                  mainAxisSpacing: AppSpacing.sm,
-                  crossAxisSpacing: AppSpacing.sm,
-                  childAspectRatio: 1,
-                ),
-                itemCount: total,
-                itemBuilder: (context, index) {
-                  return _QuestionGridCell(
-                    number: index + 1,
-                    isActive: index == currentIndex,
-                    isAnswered: answeredIndices.contains(index),
-                    isFlagged: flaggedIndices.contains(index),
-                    onTap: () {
-                      HapticHelper.selection();
-                      Get.back(result: index);
-                    },
-                  );
-                },
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 5,
+                mainAxisSpacing: AppSpacing.sm,
+                crossAxisSpacing: AppSpacing.sm,
+                childAspectRatio: 1,
               ),
+              itemCount: total,
+              itemBuilder: (context, index) {
+                return _QuestionGridCell(
+                  number: index + 1,
+                  isActive: index == currentIndex,
+                  isAnswered: answeredIndices.contains(index),
+                  isFlagged: flaggedIndices.contains(index),
+                  onTap: () {
+                    HapticHelper.selection();
+                    Get.back(result: QuestionNavigatorResult.jump(index));
+                  },
+                );
+              },
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

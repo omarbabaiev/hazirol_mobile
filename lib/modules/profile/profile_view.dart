@@ -1,17 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
-import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
 import 'package:hazirol_mobile/core/widgets/app_refresh_indicator.dart';
-import 'package:hazirol_mobile/core/widgets/app_skeletonizer.dart';
 import 'package:hazirol_mobile/core/widgets/floating_bottom_nav.dart';
 import 'package:hazirol_mobile/modules/profile/profile_controller.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_achievements_section.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_header.dart';
+import 'package:hazirol_mobile/modules/profile/widgets/profile_load_states.dart';
+import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
+import 'package:hazirol_mobile/core/widgets/plan_app_bar_button.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_menu_section.dart'
-    show ProfileTitleActions;
+    show ProfileSettingsAppBarButton, ProfileTitleActions;
 
 class ProfileView extends GetView<ProfileController> {
   final bool embedded;
@@ -51,13 +51,13 @@ class ProfileView extends GetView<ProfileController> {
                 onPressed: Get.back,
               ),
               actions: [
-                IconButton(
-                  icon: const Icon(AppIcons.settings),
-                  onPressed: () {
+                PlanAppBarButton(
+                  onTap: () {
                     HapticHelper.selection();
-                    controller.openSettings();
+                    controller.onSubscriptionTap();
                   },
                 ),
+                const ProfileSettingsAppBarButton(),
               ],
             ),
       body: Column(
@@ -79,9 +79,36 @@ class ProfileView extends GetView<ProfileController> {
           Expanded(
             child: AppRefreshIndicator(
               onRefresh: controller.refreshProfile,
-              child: Obx(
-                () => AppSkeletonizer(
-                  enabled: controller.isRefreshing.value,
+              child: Obx(() {
+                controller.progressRx.value;
+                final bottomPad = embedded ? _bottomScrollPadding : 0.0;
+
+                if (controller.showLoadError) {
+                  return ProfileErrorBody(bottomPadding: bottomPad);
+                }
+
+                if (controller.showInitialSkeleton) {
+                  return ListView(
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
+                    ),
+                    padding: EdgeInsets.fromLTRB(
+                      AppSpacing.screenHorizontal,
+                      embedded ? AppSpacing.md : AppSpacing.lg,
+                      AppSpacing.screenHorizontal,
+                      embedded ? _bottomScrollPadding : AppSpacing.lg,
+                    ),
+                    children: const [
+                      ProfileSkeletonBody(),
+                    ],
+                  );
+                }
+
+                final refreshing = controller.isRefreshing.value &&
+                    controller.hasLoadedOnce.value;
+
+                return _RefreshContentFade(
+                  dimmed: refreshing,
                   child: ListView(
                     physics: const BouncingScrollPhysics(
                       parent: AlwaysScrollableScrollPhysics(),
@@ -92,23 +119,50 @@ class ProfileView extends GetView<ProfileController> {
                       AppSpacing.screenHorizontal,
                       embedded ? _bottomScrollPadding : AppSpacing.lg,
                     ),
-                    children: [
-                      const _SoftAppear(
+                    children: const [
+                      _SoftAppear(
                         delay: Duration(milliseconds: 40),
                         child: ProfileHeader(),
                       ),
-                      const SizedBox(height: AppSpacing.sm + 2),
-                      const _SoftAppear(
-                        delay: Duration(milliseconds: 120),
+                      SizedBox(height: AppSpacing.sm),
+                      _SoftAppear(
+                        delay: Duration(milliseconds: 80),
                         child: ProfileAchievementsSection(previewBadges: true),
                       ),
                     ],
                   ),
-                ),
-              ),
+                );
+              }),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Soft dim while pull-to-refresh runs over existing content (no skeleton flash).
+class _RefreshContentFade extends StatelessWidget {
+  const _RefreshContentFade({
+    required this.dimmed,
+    required this.child,
+  });
+
+  final bool dimmed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedOpacity(
+      opacity: dimmed ? 0.72 : 1,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      child: AnimatedScale(
+        scale: dimmed ? 0.992 : 1,
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutCubic,
+        alignment: Alignment.topCenter,
+        child: child,
       ),
     );
   }

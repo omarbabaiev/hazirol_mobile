@@ -6,6 +6,7 @@ import 'package:get_storage/get_storage.dart';
 import 'package:hazirol_mobile/app/bindings/initial_binding.dart';
 import 'package:hazirol_mobile/app/routes/app_pages.dart';
 import 'package:hazirol_mobile/app/translations/az_az.dart';
+import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_scroll_behavior.dart';
 import 'package:hazirol_mobile/core/theme/app_theme.dart';
 import 'package:hazirol_mobile/core/theme/theme_controller.dart';
@@ -44,6 +45,16 @@ class HazirolApp extends StatelessWidget {
         theme: AppTheme.light,
         darkTheme: AppTheme.dark,
         themeMode: themeController.themeMode,
+        // Solid underlay only — each GetPage paints the full gradient itself
+        // so slide/fade transitions never flash a transparent gap.
+        builder: (context, child) {
+          final isDark = Theme.of(context).brightness == Brightness.dark;
+          return ColoredBox(
+            color:
+                isDark ? AppColors.darkBackground : AppColors.lightBackground,
+            child: child ?? const SizedBox.shrink(),
+          );
+        },
       ),
     );
   }

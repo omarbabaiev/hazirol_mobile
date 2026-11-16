@@ -13,7 +13,8 @@ class RemoteAvatar extends StatefulWidget {
     required this.xp,
     this.size = 60,
     this.showProgressRing = true,
-    this.showLevelBadge = true,
+    this.showLevelBadge = false,
+    this.solidPlaceholder = false,
   });
 
   final String? fileId;
@@ -22,6 +23,7 @@ class RemoteAvatar extends StatefulWidget {
   final double size;
   final bool showProgressRing;
   final bool showLevelBadge;
+  final bool solidPlaceholder;
 
   @override
   State<RemoteAvatar> createState() => _RemoteAvatarState();
@@ -68,6 +70,7 @@ class _RemoteAvatarState extends State<RemoteAvatar> {
       size: widget.size,
       showProgressRing: widget.showProgressRing,
       showLevelBadge: widget.showLevelBadge,
+      solidPlaceholder: widget.solidPlaceholder,
       image: _image,
     );
   }

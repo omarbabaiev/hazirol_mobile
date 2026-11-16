@@ -8,11 +8,20 @@ class ProgressRepository {
 
   final ApiClient _client;
 
-  Future<ProgressOverview> getOverview() async {
-    final json = await _client.get(ApiConstants.progressOverview, auth: true);
+  Future<ProgressOverview> getOverview({String? trackId}) async {
+    final json = await _client.get(
+      ApiConstants.progressOverview,
+      auth: true,
+      headers: _trackHeader(trackId),
+    );
     return json == null
         ? const ProgressOverview()
         : ProgressOverview.fromJson(json);
+  }
+
+  Map<String, String>? _trackHeader(String? trackId) {
+    if (trackId == null || trackId.isEmpty) return null;
+    return {'X-Track-Id': trackId};
   }
 
   Future<List<TopicProgressApi>> getSubjectTopics(String subjectId) async {
@@ -75,8 +84,10 @@ class ProgressRepository {
       ApiConstants.progressGoal,
       auth: true,
       body: {
-        if (targetScorePct != null) 'targetScorePct': targetScorePct,
-        if (examDate != null) 'examDate': formatApiDate(examDate),
+        // The API explicitly treats null as "clear this value".  Always
+        // include both keys so an edited goal cannot leave stale server data.
+        'targetScorePct': targetScorePct,
+        'examDate': formatApiDate(examDate),
       },
     );
     return json == null ? const ExamGoal() : ExamGoal.fromJson(json);

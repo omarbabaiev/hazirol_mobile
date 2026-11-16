@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:get/get.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/data/repositories/file_storage_repository.dart';
 import 'package:hazirol_mobile/services/auth_service.dart';
 
@@ -19,6 +20,9 @@ class AvatarService extends GetxService {
   final _bytes = <String, Uint8List>{};
   final _inFlight = <String, Future<ImageProvider?>>{};
 
+  /// After a local delete, ignore this id if leaderboard still echoes it.
+  String? _suppressedPhotoFileId;
+
   /// Bumped whenever the signed-in user's photo id changes.
   final myPhotoVersion = 0.obs;
 
@@ -30,7 +34,9 @@ class AvatarService extends GetxService {
   /// Adopts a photo id reported by the backend (e.g. leaderboard entry).
   Future<void> rememberMyPhoto(String? fileId) async {
     if (fileId == null || fileId.isEmpty) return;
+    if (fileId == _suppressedPhotoFileId) return;
     if (fileId == _auth.profilePhotoFileId) return;
+    _suppressedPhotoFileId = null;
     await _auth.saveProfilePhotoFileId(fileId);
     myPhotoVersion.value++;
   }
@@ -45,10 +51,30 @@ class AvatarService extends GetxService {
       filename: filename,
       contentType: contentTypeFor(filename),
     );
+    _suppressedPhotoFileId = null;
     await _auth.updateProfile(profilePhotoFileId: uploaded.fileId);
     _bytes[uploaded.fileId] = Uint8List.fromList(bytes);
     myPhotoVersion.value++;
     return uploaded.fileId;
+  }
+
+  /// Deletes the file in storage and clears the local profile photo id.
+  Future<void> removeProfilePhoto() async {
+    final fileId = _auth.profilePhotoFileId;
+    if (fileId == null || fileId.isEmpty) return;
+
+    try {
+      await _files.delete(fileId);
+    } on ApiException catch (e) {
+      // Already gone — still clear local state.
+      if (e.status != 404) rethrow;
+    }
+
+    _suppressedPhotoFileId = fileId;
+    _urls.remove(fileId);
+    _bytes.remove(fileId);
+    await _auth.clearProfilePhotoFileId();
+    myPhotoVersion.value++;
   }
 
   /// Image that can be shown right away without a request, if any.

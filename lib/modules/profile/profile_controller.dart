@@ -43,7 +43,13 @@ class ProfileController extends GetxController {
   final AvatarService _avatar = Get.find<AvatarService>();
 
   final isRefreshing = false.obs;
+  final loadError = false.obs;
+  final hasLoadedOnce = false.obs;
   final notificationsEnabled = true.obs;
+
+  static const _bgMinInterval = Duration(seconds: 12);
+  DateTime? _lastBgRefresh;
+  bool _bgRefreshing = false;
 
   /// Bumped after a profile update so name-bound widgets rebuild.
   final userVersion = 0.obs;
@@ -60,9 +66,6 @@ class ProfileController extends GetxController {
 
   bool get hasAccount => _auth.hasAccount;
 
-  /// Backend has no phone field; only a locally stored value is shown.
-  String get userPhone => _storage.read<String>(StorageKeys.userPhone) ?? '';
-
   String get userInitial {
     final name = userName.trim();
     if (name.isEmpty) return '?';
@@ -71,26 +74,45 @@ class ProfileController extends GetxController {
 
   bool get hasProfile => userName.isNotEmpty;
 
+  bool get hasRemoteProfile => _progress.profile.value != null;
+
+  /// First open with no cached remote profile yet (covers the pre-refresh frame).
+  bool get showInitialSkeleton =>
+      hasAccount &&
+      !hasRemoteProfile &&
+      !hasLoadedOnce.value &&
+      !loadError.value;
+
+  /// Failed first load with nothing to show.
+  bool get showLoadError =>
+      hasAccount &&
+      loadError.value &&
+      !hasRemoteProfile &&
+      !hasLoadedOnce.value;
+
   Rx<UserProgressState> get progressRx => _progress.progress;
 
   int get energyPoints =>
       _progress.profile.value?.totalXp ?? _progress.energyPoints;
 
-  int get levelNumber => XpLevel.levelFor(energyPoints);
-
   /// Yearly leaderboard place. Null until it loads or when the user has none.
   final leaderboardPosition = RxnInt();
 
-  /// Backend rank (e.g. "Silver II"); falls back to the local tier label.
+  /// Backend rank (e.g. "Silver II"); falls back to the local ladder label.
   String get rankLabel {
     final remote = _progress.rankLabel;
     if (remote.isNotEmpty) return remote;
-    return XpLevel.tierFor(energyPoints).labelKey.tr;
+    final band = XpLevel.bandFor(energyPoints);
+    final metal = XpLevel.metalLabelKey(band.tier).tr;
+    return band.roman.isEmpty ? metal : '$metal ${band.roman}';
   }
 
   /// BRONZE | SILVER | GOLD | PLATINUM | DIAMOND. Empty when the profile
   /// has not synced yet — callers fall back to the local XP tier.
   String get rankTier => _progress.profile.value?.rankTier ?? '';
+
+  /// Backend division 1–3; 0 when unset.
+  int get rankDivision => _progress.rankDivision;
 
   int? get nextXpThreshold => _progress.profile.value?.nextThreshold;
 
@@ -110,8 +132,30 @@ class ProfileController extends GetxController {
   int get streakDays =>
       _progress.profile.value?.currentStreak ?? _progress.streakDays;
 
-  int get longestStreak =>
-      _progress.profile.value?.longestStreak ?? streakDays;
+  int get longestStreak => _progress.profile.value?.longestStreak ?? streakDays;
+
+  int? get lastXpGain {
+    final gain = _progress.profile.value?.lastXpGain;
+    if (gain == null || gain <= 0) return null;
+    return gain;
+  }
+
+  DateTime? get lastXpGainAt => _progress.profile.value?.lastXpGainAt;
+
+  /// Next streak milestone day target from `/gamification/profile`.
+  int? get nextMilestone {
+    final milestone = _progress.profile.value?.nextMilestone;
+    if (milestone == null || milestone <= 0) return null;
+    return milestone;
+  }
+
+  /// Days left until [nextMilestone], or null when already reached / unknown.
+  int? get daysToNextMilestone {
+    final milestone = nextMilestone;
+    if (milestone == null) return null;
+    final left = milestone - streakDays;
+    return left > 0 ? left : null;
+  }
 
   int get streakDaysPreview {
     if (isActiveToday) {
@@ -162,21 +206,61 @@ class ProfileController extends GetxController {
     super.onInit();
     notificationsEnabled.value =
         _storage.read<bool>(StorageKeys.notificationsEnabled) ?? true;
+    if (hasRemoteProfile) {
+      hasLoadedOnce.value = true;
+    }
     _loadNotificationPreferences();
-    _loadLeaderboardPosition();
+    // Cached profile paints immediately; sync runs without dimming overlay.
+    refreshProfile(silent: hasRemoteProfile);
   }
 
-  Future<void> refreshProfile() async {
+  /// Tab became visible — soft sync, keep current content on screen.
+  Future<void> onTabVisible() => refreshProfile(silent: true);
+
+  Future<void> refreshProfile({bool silent = false}) async {
     if (!_auth.hasAccount) return;
-    isRefreshing.value = true;
+    if (isRefreshing.value || _bgRefreshing) return;
+    if (silent) {
+      final last = _lastBgRefresh;
+      if (last != null && DateTime.now().difference(last) < _bgMinInterval) {
+        return;
+      }
+    }
+    final hadData = hasRemoteProfile || hasLoadedOnce.value;
+    if (silent) {
+      _bgRefreshing = true;
+    } else {
+      isRefreshing.value = true;
+      if (!hadData) loadError.value = false;
+      HapticHelper.light();
+    }
     try {
       // Profile UI only needs gamification profile + yearly place.
+      // Errors are swallowed by UserProgressService._guard — detect via state.
       await Future.wait([
         _progress.syncProfileRemote(),
         _loadLeaderboardPosition(),
+        if (Get.isRegistered<SubscriptionService>())
+          Get.find<SubscriptionService>().syncRemote(),
       ]);
+      if (hasRemoteProfile || hadData) {
+        loadError.value = false;
+        hasLoadedOnce.value = true;
+        if (!silent && hadData) HapticHelper.selection();
+      } else if (!silent) {
+        loadError.value = true;
+      }
+      _lastBgRefresh = DateTime.now();
+    } catch (_) {
+      if (!silent && !hasRemoteProfile && !hadData) {
+        loadError.value = true;
+      }
     } finally {
-      isRefreshing.value = false;
+      if (silent) {
+        _bgRefreshing = false;
+      } else {
+        isRefreshing.value = false;
+      }
     }
   }
 
@@ -310,7 +394,7 @@ class ProfileController extends GetxController {
     }
   }
 
-  void openHelpCenter() => Get.toNamed(AppRoutes.helpCenter);
+  void openHelpCenter() => _openForAccount(AppRoutes.helpCenter);
 
   /// [type]: TERMS | PRIVACY
   void openLegal(String type) => Get.toNamed(AppRoutes.legal, arguments: type);
@@ -319,6 +403,24 @@ class ProfileController extends GetxController {
 
   void openXpHistory() => _openForAccount(AppRoutes.xpHistory);
 
+  /// Copies a shareable profile handle (`@username`) to the clipboard.
+  Future<void> shareProfile() async {
+    if (!_auth.hasAccount) {
+      AuthNavigation.toLogin();
+      return;
+    }
+    final handle = username.trim();
+    if (handle.isEmpty) {
+      SnackbarHelper.showInfo('profile'.tr, 'profile_share_tile_empty'.tr);
+      openProfileEdit();
+      return;
+    }
+    final text = 'profile_share_text'.trParams({'username': '@$handle'});
+    await Clipboard.setData(ClipboardData(text: text));
+    HapticHelper.selection();
+    SnackbarHelper.showSuccess('profile_share_copied'.tr);
+  }
+
   void openTrackSheet() {
     if (!hasAccount) return;
     HapticHelper.selection();
@@ -326,6 +428,8 @@ class ProfileController extends GetxController {
   }
 
   void openPayments() => _openForAccount(AppRoutes.payments);
+
+  void openCoinWallet() => _openForAccount(AppRoutes.coins);
 
   void _openForAccount(String route) {
     if (!_auth.hasAccount) {
@@ -410,6 +514,7 @@ class ProfileController extends GetxController {
       return;
     }
     if (isUploadingAvatar.value) return;
+    final hasPhoto = photoFileId != null && photoFileId!.isNotEmpty;
     showAppSheet<void>(
       isScrollControlled: false,
       builder: (_) => Material(
@@ -449,12 +554,65 @@ class ProfileController extends GetxController {
                     _pickAndUploadAvatar(ImageSource.camera);
                   },
                 ),
+                if (hasPhoto)
+                  ListTile(
+                    leading: Icon(AppIcons.trash, color: AppColors.error),
+                    title: Text(
+                      'avatar_remove'.tr,
+                      style: TextStyle(
+                        color: AppColors.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onTap: () {
+                      Get.back();
+                      confirmRemoveAvatar();
+                    },
+                  ),
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  void confirmRemoveAvatar() {
+    if (!_auth.hasAccount) return;
+    final fileId = photoFileId;
+    if (fileId == null || fileId.isEmpty) return;
+
+    SoftDialog.show(
+      title: 'avatar_remove_title'.tr,
+      message: 'avatar_remove_message'.tr,
+      icon: AppIcons.trash,
+      iconBackground: AppColors.rose.withValues(alpha: 0.9),
+      iconColor: AppColors.error,
+      cancelLabel: 'cancel'.tr,
+      confirmLabel: 'avatar_remove_confirm'.tr,
+      confirmBackground: AppColors.rose,
+      confirmForeground: AppColors.error,
+      onConfirm: () {
+        Get.back();
+        _removeAvatar();
+      },
+    );
+  }
+
+  Future<void> _removeAvatar() async {
+    if (isUploadingAvatar.value) return;
+    isUploadingAvatar.value = true;
+    try {
+      await _avatar.removeProfilePhoto();
+      userVersion.value++;
+      SnackbarHelper.showSuccess('avatar_removed'.tr);
+    } on ApiException catch (e) {
+      SnackbarHelper.showError(e.message);
+    } catch (_) {
+      SnackbarHelper.showError('avatar_remove_failed'.tr);
+    } finally {
+      isUploadingAvatar.value = false;
+    }
   }
 
   Future<void> _pickAndUploadAvatar(ImageSource source) async {
@@ -562,10 +720,6 @@ class ProfileController extends GetxController {
         ],
       ),
     );
-  }
-
-  void onLanguageTap() {
-    SnackbarHelper.showInfo('language'.tr, 'language_only_az'.tr);
   }
 
   void confirmLogout() {

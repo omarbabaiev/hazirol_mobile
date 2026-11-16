@@ -82,6 +82,14 @@ class SavedController extends GetxController {
   List<String> get tabLabels =>
       SavedCategory.values.map((c) => c.labelKey.tr).toList();
 
+  int countFor(SavedCategory category) =>
+      (items[category.apiType] ?? const []).length;
+
+  int get totalCount =>
+      SavedCategory.values.fold(0, (sum, c) => sum + countFor(c));
+
+  bool get hasSearchQuery => searchQuery.value.trim().isNotEmpty;
+
   List<ContentSavedItem> itemsFor(SavedCategory category) {
     final query = searchQuery.value.trim().toLowerCase();
     final list = items[category.apiType] ?? const [];
@@ -92,13 +100,23 @@ class SavedController extends GetxController {
     }).toList();
   }
 
+  CatalogService? get _catalog =>
+      Get.isRegistered<CatalogService>() ? Get.find<CatalogService>() : null;
+
+  String? subjectNameFor(ContentSavedItem item) =>
+      _catalog?.subjectById(item.subjectId)?.name;
+
+  String? topicNameFor(ContentSavedItem item) =>
+      _catalog?.topicById(item.topicId)?.name;
+
+  String? dateLabelFor(ContentSavedItem item) =>
+      item.savedAt != null ? _formatDate(item.savedAt!) : null;
+
   String subtitleFor(ContentSavedItem item) {
-    final catalog =
-        Get.isRegistered<CatalogService>() ? Get.find<CatalogService>() : null;
     final parts = <String>[
-      if (catalog?.subjectById(item.subjectId)?.name case final s?) s,
-      if (catalog?.topicById(item.topicId)?.name case final t?) t,
-      if (item.savedAt != null) _formatDate(item.savedAt!),
+      if (subjectNameFor(item) case final s?) s,
+      if (topicNameFor(item) case final t?) t,
+      if (dateLabelFor(item) case final d?) d,
     ];
     return parts.join(' · ');
   }

@@ -111,16 +111,6 @@ class _ProfileEditViewState extends State<ProfileEditView> {
               ProfileSettingsGroup(
                 children: [
                   ProfileSettingTile(
-                    icon: AppIcons.phone,
-                    iconBackground: AppColors.sky.withValues(alpha: 0.85),
-                    iconColor: AppColors.primaryDark,
-                    title: 'profile_phone'.tr,
-                    subtitle: _controller.userPhone.isEmpty
-                        ? '—'
-                        : _controller.userPhone,
-                  ),
-                  const ProfileSettingsDivider(),
-                  ProfileSettingTile(
                     icon: AppIcons.mail,
                     iconBackground: AppColors.sage.withValues(alpha: 0.85),
                     iconColor: AppColors.primaryDark,

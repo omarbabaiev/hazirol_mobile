@@ -3,6 +3,7 @@ import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/core/utils/xp_level.dart';
 import 'package:hazirol_mobile/data/models/exam_models.dart';
+import 'package:hazirol_mobile/services/catalog_service.dart';
 import 'package:hazirol_mobile/data/models/prep_profile_models.dart';
 import 'package:hazirol_mobile/data/models/subscription_models.dart';
 import 'package:hazirol_mobile/data/models/test_session_models.dart';
@@ -58,8 +59,12 @@ class ResultController extends GetxController {
     _leaveOnboardingDiagnostic();
   }
 
-  String get rankLabel =>
-      XpLevel.tierFor(Get.find<UserProgressService>().energyPoints).labelKey.tr;
+  String get rankLabel {
+    final xp = Get.find<UserProgressService>().energyPoints;
+    final band = XpLevel.bandFor(xp);
+    final metal = XpLevel.metalLabelKey(band.tier).tr;
+    return band.roman.isEmpty ? metal : '$metal ${band.roman}';
+  }
 
   int get unansweredCount => result.emptyCount;
 
@@ -85,6 +90,16 @@ class ResultController extends GetxController {
   ReviewKind? get _reviewKind => result.review;
 
   List<ResultItem> get reviewItems => result.reviewItems;
+
+  String subjectLabel(String subjectId) {
+    if (Get.isRegistered<CatalogService>()) {
+      final subject = Get.find<CatalogService>().subjectById(subjectId);
+      if (subject != null && subject.name.trim().isNotEmpty) {
+        return subject.name;
+      }
+    }
+    return 'result_subject_fallback'.tr;
+  }
 
   void openExplanationPaywall(ResultItem item) {
     HapticHelper.light();

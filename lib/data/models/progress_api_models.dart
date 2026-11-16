@@ -10,6 +10,9 @@ class SubjectProgressApi {
   final int answeredCount;
   final double accuracyPct;
 
+  /// List-card play-ring % (0–100). Null until backend ships the field.
+  final int? progressPct;
+
   const SubjectProgressApi({
     required this.subjectId,
     required this.code,
@@ -18,6 +21,7 @@ class SubjectProgressApi {
     required this.completedTopics,
     required this.answeredCount,
     required this.accuracyPct,
+    this.progressPct,
   });
 
   factory SubjectProgressApi.fromJson(Map<String, dynamic> json) =>
@@ -29,6 +33,7 @@ class SubjectProgressApi {
         completedTopics: jInt(json['completedTopics']),
         answeredCount: jInt(json['answeredCount']),
         accuracyPct: jDouble(json['accuracyPct']),
+        progressPct: jIntOrNull(json['progressPct']),
       );
 }
 

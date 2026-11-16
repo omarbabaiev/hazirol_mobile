@@ -161,13 +161,24 @@ class MistakesController extends GetxController {
     return null;
   }
 
-  String titleFor(ExamMistake item) {
-    final catalog =
-        Get.isRegistered<CatalogService>() ? Get.find<CatalogService>() : null;
-    final topic = catalog?.topicById(item.topicId)?.name;
+  String? subjectNameFor(ExamMistake item) {
+    final name = _subject(item.subjectId)?.name;
+    if (name != null && name.isNotEmpty) return name;
+    return null;
+  }
+
+  String? topicNameFor(ExamMistake item) {
+    if (!Get.isRegistered<CatalogService>()) return null;
+    final topic = Get.find<CatalogService>().topicById(item.topicId)?.name;
     if (topic != null && topic.isNotEmpty) return topic;
-    final subject = _subject(item.subjectId)?.name;
-    if (subject != null && subject.isNotEmpty) return subject;
+    return null;
+  }
+
+  String titleFor(ExamMistake item) {
+    final topic = topicNameFor(item);
+    if (topic != null) return topic;
+    final subject = subjectNameFor(item);
+    if (subject != null) return subject;
     return item.text;
   }
 
@@ -201,6 +212,23 @@ class MistakesController extends GetxController {
     }
     final weeks = (diff.inDays / 7).floor().clamp(1, 8);
     return 'mistakes_time_weeks'.trParams({'count': '$weeks'});
+  }
+
+  /// `nextReviewAt` is the server's spaced-repetition schedule.  Keep it
+  /// visible so users know whether to act now or wait for the next review.
+  String reviewScheduleLabel(ExamMistake item) {
+    if (item.isFixed || item.nextReviewAt == null) return '';
+    final reviewAt = item.nextReviewAt!.toLocal();
+    final now = DateTime.now();
+    if (!reviewAt.isAfter(now)) return 'mistakes_review_due_now'.tr;
+    final day = reviewAt.day.toString().padLeft(2, '0');
+    final month = reviewAt.month.toString().padLeft(2, '0');
+    final hour = reviewAt.hour.toString().padLeft(2, '0');
+    final minute = reviewAt.minute.toString().padLeft(2, '0');
+    return 'mistakes_review_due_at'.trParams({
+      'date': '$day.$month',
+      'time': '$hour:$minute',
+    });
   }
 
   (IconData, Color) visualFor(ExamMistake item) {

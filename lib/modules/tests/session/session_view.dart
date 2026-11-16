@@ -71,11 +71,10 @@ class SessionView extends GetView<SessionController> {
             answeredIndices: controller.answeredIndices,
             flaggedIndices: controller.flaggedIndices,
             isCurrentFlagged: controller.isCurrentQuestionFlagged,
+            remainingSeconds: controller.remainingSeconds.value,
             onClose: controller.handleBackPress,
             onFlag: isTransitioning ? null : controller.toggleFlag,
             onQuestionTap: isTransitioning ? null : controller.goToQuestion,
-            onOpenNavigator:
-                isTransitioning ? null : controller.openQuestionNavigator,
             saveAction: SaveToggleButton(
               key: ValueKey('save_${controller.currentQuestion.id}'),
               type: SavedTypes.question,
@@ -128,30 +127,15 @@ class SessionView extends GetView<SessionController> {
                     AppSpacing.screenHorizontal,
                     AppSpacing.lg,
                   ),
-                  child: Row(
-                    children: [
-                      if (controller.currentIndex.value > 0)
-                        Expanded(
-                          child: AppButton(
-                            label: 'back'.tr,
-                            isOutlined: true,
-                            onPressed:
-                                isTransitioning ? null : controller.goPrevious,
-                          ),
-                        ),
-                      if (controller.currentIndex.value > 0)
-                        const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        flex: controller.currentIndex.value > 0 ? 2 : 1,
-                        child: AppButton(
-                          label: controller.isLastQuestion
-                              ? 'test_finish'.tr
-                              : 'test_next_question'.tr,
-                          isLoading: isTransitioning,
-                          onPressed: isTransitioning ? null : controller.goNext,
-                        ),
-                      ),
-                    ],
+                  child: _SessionBottomActions(
+                    showBack: controller.currentIndex.value > 0,
+                    isLastQuestion: controller.isLastQuestion,
+                    isTransitioning: isTransitioning,
+                    answered: controller.answeredIndices.length,
+                    total: controller.questions.length,
+                    onBack: controller.goPrevious,
+                    onNext: controller.goNext,
+                    onOpenNavigator: controller.openQuestionNavigator,
                   ),
                 ),
               ),
@@ -159,6 +143,226 @@ class SessionView extends GetView<SessionController> {
           ),
         );
       }),
+    );
+  }
+}
+
+class _SessionBottomActions extends StatelessWidget {
+  const _SessionBottomActions({
+    required this.showBack,
+    required this.isLastQuestion,
+    required this.isTransitioning,
+    required this.answered,
+    required this.total,
+    required this.onBack,
+    required this.onNext,
+    required this.onOpenNavigator,
+  });
+
+  final bool showBack;
+  final bool isLastQuestion;
+  final bool isTransitioning;
+  final int answered;
+  final int total;
+  final VoidCallback onBack;
+  final VoidCallback onNext;
+  final VoidCallback onOpenNavigator;
+
+  static const _duration = Duration(milliseconds: 320);
+  static const _curve = Curves.easeOutCubic;
+  static const _navSize = 56.0;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: _navSize,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const gap = AppSpacing.sm;
+          final available = constraints.maxWidth;
+          final halfWidth = (available - _navSize - gap * 2) / 2;
+          final nextAloneWidth = available - _navSize - gap;
+
+          final backWidth = showBack ? halfWidth : 0.0;
+          final leadingGap = showBack ? gap : 0.0;
+          final nextWidth = showBack ? halfWidth : nextAloneWidth;
+
+          return Row(
+            children: [
+              AnimatedContainer(
+                duration: _duration,
+                curve: _curve,
+                width: backWidth,
+                height: _navSize,
+                alignment: Alignment.centerLeft,
+                child: ClipRect(
+                  child: IgnorePointer(
+                    ignoring: !showBack || isTransitioning,
+                    child: AnimatedOpacity(
+                      duration: _duration,
+                      curve: _curve,
+                      opacity: showBack ? 1 : 0,
+                      child: OverflowBox(
+                        alignment: Alignment.centerLeft,
+                        minWidth: halfWidth,
+                        maxWidth: halfWidth,
+                        minHeight: _navSize,
+                        maxHeight: _navSize,
+                        child: SizedBox(
+                          width: halfWidth,
+                          height: _navSize,
+                          child: AppButton(
+                            label: 'back'.tr,
+                            isOutlined: true,
+                            onPressed: isTransitioning ? null : onBack,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              AnimatedContainer(
+                duration: _duration,
+                curve: _curve,
+                width: leadingGap,
+                height: _navSize,
+              ),
+              _SessionProgressNavButton(
+                answered: answered,
+                total: total,
+                onPressed: isTransitioning ? null : onOpenNavigator,
+              ),
+              const SizedBox(width: gap),
+              AnimatedContainer(
+                duration: _duration,
+                curve: _curve,
+                width: nextWidth,
+                height: _navSize,
+                child: AppButton(
+                  label: isLastQuestion
+                      ? 'test_finish'.tr
+                      : 'test_next_question'.tr,
+                  isLoading: isTransitioning,
+                  onPressed: isTransitioning ? null : onNext,
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _SessionProgressNavButton extends StatefulWidget {
+  const _SessionProgressNavButton({
+    required this.answered,
+    required this.total,
+    this.onPressed,
+  });
+
+  final int answered;
+  final int total;
+  final VoidCallback? onPressed;
+
+  @override
+  State<_SessionProgressNavButton> createState() =>
+      _SessionProgressNavButtonState();
+}
+
+class _SessionProgressNavButtonState extends State<_SessionProgressNavButton> {
+  static const _size = 56.0;
+
+  late double _from;
+  late double _to;
+
+  double _progressOf(int answered, int total) =>
+      total <= 0 ? 0.0 : (answered / total).clamp(0.0, 1.0);
+
+  @override
+  void initState() {
+    super.initState();
+    _from = 0;
+    _to = _progressOf(widget.answered, widget.total);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SessionProgressNavButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.answered != widget.answered ||
+        oldWidget.total != widget.total) {
+      _from = _progressOf(oldWidget.answered, oldWidget.total);
+      _to = _progressOf(widget.answered, widget.total);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final trackColor = isDark ? AppColors.darkInput : AppColors.lightInput;
+    final fillColor = isDark ? AppColors.darkSurface : AppColors.lightSurface;
+
+    return SizedBox(
+      width: _size,
+      height: _size,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: widget.onPressed,
+          customBorder: const CircleBorder(),
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              SizedBox(
+                width: _size,
+                height: _size,
+                child: CircularProgressIndicator(
+                  value: 1,
+                  strokeWidth: 3.5,
+                  color: trackColor,
+                ),
+              ),
+              SizedBox(
+                width: _size,
+                height: _size,
+                child: TweenAnimationBuilder<double>(
+                  key: ValueKey(
+                    'nav_progress_${widget.answered}_${widget.total}',
+                  ),
+                  tween: Tween(begin: _from, end: _to),
+                  duration: const Duration(milliseconds: 450),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, value, _) {
+                    return CircularProgressIndicator(
+                      value: value,
+                      strokeWidth: 3.5,
+                      color: AppColors.primary,
+                      backgroundColor: Colors.transparent,
+                    );
+                  },
+                ),
+              ),
+              Container(
+                width: _size - 12,
+                height: _size - 12,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: fillColor,
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  AppIcons.grid,
+                  size: 20,
+                  color: widget.onPressed == null
+                      ? AppColors.textSecondary(isDark)
+                      : (isDark ? AppColors.darkText : AppColors.lightText),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -199,7 +403,6 @@ class _QuestionPage extends StatelessWidget {
             child: _QuestionCard(
               text: question.text,
               imageUrl: question.imageUrl,
-              number: pageIndex + 1,
             ),
           ),
         ),
@@ -240,12 +443,10 @@ class _QuestionPage extends StatelessWidget {
 class _QuestionCard extends StatelessWidget {
   const _QuestionCard({
     required this.text,
-    required this.number,
     this.imageUrl,
   });
 
   final String text;
-  final int number;
   final String? imageUrl;
 
   @override
@@ -253,7 +454,6 @@ class _QuestionCard extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
     final titleColor = isDark ? AppColors.darkText : AppColors.lightText;
-    final mutedColor = AppColors.textSecondary(isDark);
 
     return PremiumCard(
       color: AppColors.accentFillStrong(AppColors.primary, isDark),
@@ -262,14 +462,6 @@ class _QuestionCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'test_question_label'.trParams({'number': '$number'}),
-            style: textTheme.labelMedium?.copyWith(
-              color: mutedColor,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
           Text(
             text,
             style: textTheme.titleMedium?.copyWith(
@@ -352,7 +544,6 @@ class _SessionSkeletonBody extends StatelessWidget {
             children: [
               _QuestionCard(
                 text: _placeholderQuestion,
-                number: 1,
               ),
               const SizedBox(height: AppSpacing.md),
               for (final optionId in ['a', 'b', 'c', 'd'])

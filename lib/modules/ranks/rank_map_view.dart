@@ -3,49 +3,31 @@ import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
+import 'package:hazirol_mobile/core/theme/rank_frame_asset.dart';
+import 'package:hazirol_mobile/core/utils/xp_level.dart';
 import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
+import 'package:hazirol_mobile/core/widgets/rank_metal_frame.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
+import 'package:hazirol_mobile/modules/leaderboard/rank_mark.dart';
+import 'package:hazirol_mobile/modules/leaderboard/widgets/leaderboard_rank_avatar.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_rank_progress.dart';
+import 'package:hazirol_mobile/services/auth_service.dart';
+import 'package:hazirol_mobile/services/avatar_service.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
 
 class _RankStop {
-  const _RankStop({
-    required this.tier,
-    required this.labelKey,
-    required this.icon,
-  });
+  const _RankStop({required this.tier, required this.labelKey});
 
   final String tier;
   final String labelKey;
-  final IconData icon;
 }
 
 const _stops = <_RankStop>[
-  _RankStop(
-    tier: 'BRONZE',
-    labelKey: 'home_rank_bronze',
-    icon: AppIcons.medal,
-  ),
-  _RankStop(
-    tier: 'SILVER',
-    labelKey: 'home_rank_silver',
-    icon: AppIcons.award,
-  ),
-  _RankStop(
-    tier: 'GOLD',
-    labelKey: 'home_rank_gold',
-    icon: AppIcons.crown,
-  ),
-  _RankStop(
-    tier: 'PLATINUM',
-    labelKey: 'home_rank_platinum',
-    icon: AppIcons.ranking,
-  ),
-  _RankStop(
-    tier: 'DIAMOND',
-    labelKey: 'home_rank_diamond',
-    icon: AppIcons.diamond,
-  ),
+  _RankStop(tier: 'BRONZE', labelKey: 'home_rank_bronze'),
+  _RankStop(tier: 'SILVER', labelKey: 'home_rank_silver'),
+  _RankStop(tier: 'GOLD', labelKey: 'home_rank_gold'),
+  _RankStop(tier: 'PLATINUM', labelKey: 'home_rank_platinum'),
+  _RankStop(tier: 'DIAMOND', labelKey: 'home_rank_diamond'),
 ];
 
 /// Climb from bronze to diamond. Current rank comes from the backend profile.
@@ -54,12 +36,10 @@ class RankMapView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final progress = Get.find<UserProgressService>();
 
     return Scaffold(
-      backgroundColor:
-          isDark ? AppColors.darkBackground : AppColors.lightBackground,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: Text('rank_map_title'.tr),
         leading: AppBackButton(onPressed: Get.back),
@@ -68,25 +48,39 @@ class RankMapView extends StatelessWidget {
         progress.progress.value;
         final profile = progress.profile.value;
         final xp = profile?.totalXp ?? progress.energyPoints;
+        final band = XpLevel.bandFor(xp);
         final tier = resolvedRankTier(
           remoteTier: profile?.rankTier ?? '',
           xp: xp,
-        );
-        final current = _stops.indexWhere((s) => s.tier == tier.toUpperCase());
+        ).toUpperCase();
+        final current = _stops.indexWhere((s) => s.tier == tier);
         final index = current < 0 ? 0 : current;
+        final division = _divisionOf(
+          rankLabel: profile?.rankLabel ?? '',
+          rankDivision: profile?.rankDivision ?? 0,
+          ladderDivision: band.division,
+          diamond: tier == 'DIAMOND',
+        );
+        final metal = XpLevel.metalLabelKey(band.tier).tr;
+        final ladderLabel =
+            band.roman.isEmpty ? metal : '$metal ${band.roman}';
         final label = (profile?.rankLabel.isNotEmpty ?? false)
-            ? profile!.rankLabel
-            : _stops[index].labelKey.tr;
-        final next = profile?.nextThreshold;
+            ? leaderboardRankTitle(profile!.rankLabel) ?? profile.rankLabel
+            : ladderLabel;
+        final next = profile?.nextThreshold ?? band.nextMinXp;
         final atMax = next == null;
-        final gap = next == null ? 0 : next - xp;
-        final left = gap < 0 ? 0 : gap;
-        final fraction = next == null || next <= 0
-            ? (xp > 0 ? 1.0 : 0.0)
-            : (xp / next).clamp(0.0, 1.0);
+        final left = atMax ? 0 : XpLevel.xpToNextRank(xp);
+        final fraction = atMax ? 1.0 : XpLevel.progress(xp);
+        final avatar = Get.find<AvatarService>();
+        final photoId = avatar.myPhotoFileId;
+        final name = Get.find<AuthService>().currentUser?.name.trim() ?? '';
+        final initial = name.isEmpty ? '?' : name[0].toUpperCase();
+        final rankLabel = profile?.rankLabel;
 
         return ListView(
-          physics: const BouncingScrollPhysics(),
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
           padding: const EdgeInsets.fromLTRB(
             AppSpacing.screenHorizontal,
             AppSpacing.md,
@@ -97,6 +91,10 @@ class RankMapView extends StatelessWidget {
             _CurrentRankCard(
               label: label,
               tier: tier,
+              rankLabel: rankLabel,
+              rankDivision: division,
+              photoId: photoId,
+              initial: initial,
               xp: xp,
               next: next,
               xpLeft: left,
@@ -105,18 +103,17 @@ class RankMapView extends StatelessWidget {
             ),
             const SizedBox(height: AppSpacing.lg),
             for (var i = 0; i < _stops.length; i++) ...[
-              _MapNode(
+              _TierCard(
                 stop: _stops[i],
-                state: i < index
-                    ? _NodeState.passed
-                    : i == index
-                        ? _NodeState.current
-                        : _NodeState.locked,
-                isNext: i == index + 1,
-                alignEnd: i.isOdd,
+                tierIndex: i,
+                currentTier: index,
+                currentDivision: division,
+                photoId: photoId,
+                initial: initial,
+                xp: xp,
+                rankLabel: rankLabel,
               ),
-              if (i < _stops.length - 1)
-                _MapLink(filled: i < index, leanRight: i.isEven),
+              if (i < _stops.length - 1) const SizedBox(height: AppSpacing.sm),
             ],
           ],
         );
@@ -125,10 +122,57 @@ class RankMapView extends StatelessWidget {
   }
 }
 
+int _divisionOf({
+  required String rankLabel,
+  required int rankDivision,
+  required int ladderDivision,
+  required bool diamond,
+}) {
+  if (diamond) return 0;
+  final mark = RankMark.parse(rankLabel);
+  switch (mark?.roman) {
+    case 'II':
+      return 2;
+    case 'III':
+      return 3;
+    case 'I':
+      return 1;
+  }
+  if (rankDivision >= 1 && rankDivision <= 3) return rankDivision;
+  if (ladderDivision >= 1 && ladderDivision <= 3) return ladderDivision;
+  return 1;
+}
+
+RankBand? _bandFor({required String tier, required int division}) {
+  for (final band in XpLevel.bands) {
+    if (band.tier != tier) continue;
+    if (tier == 'DIAMOND' || band.division == division) return band;
+  }
+  return null;
+}
+
+String _xpRangeLabel(RankBand band) {
+  final min = band.minXp;
+  final max = band.maxXp;
+  if (max == null) return '$min+';
+  return '$min – $max';
+}
+
+String _roman(int division) => switch (division) {
+      2 => 'II',
+      3 => 'III',
+      0 => '',
+      _ => 'I',
+    };
+
 class _CurrentRankCard extends StatelessWidget {
   const _CurrentRankCard({
     required this.label,
     required this.tier,
+    required this.rankLabel,
+    required this.rankDivision,
+    required this.photoId,
+    required this.initial,
     required this.xp,
     required this.next,
     required this.xpLeft,
@@ -138,6 +182,10 @@ class _CurrentRankCard extends StatelessWidget {
 
   final String label;
   final String tier;
+  final String? rankLabel;
+  final int rankDivision;
+  final String? photoId;
+  final String initial;
   final int xp;
   final int? next;
   final int xpLeft;
@@ -148,58 +196,39 @@ class _CurrentRankCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
-    final colors = rankTierColors(tier);
+    final colors = rankTierPalette(tier);
     final percent = (progress.clamp(0.0, 1.0) * 100).round();
 
     return PremiumCard(
-      glow: true,
-      padding: const EdgeInsets.all(AppSpacing.lg),
+      showShadow: false,
+      color: AppColors.accentFill(colors.accent, isDark),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
       child: Column(
         children: [
-          Container(
-            width: 72,
-            height: 72,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [colors.accent, colors.deep],
-              ),
-              shape: BoxShape.circle,
-              boxShadow: [
-                BoxShadow(
-                  color: colors.deep.withValues(alpha: 0.35),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            alignment: Alignment.center,
-            child: const Icon(AppIcons.medal, color: Colors.white, size: 32),
+          LeaderboardRankAvatar(
+            fileId: photoId,
+            initial: initial,
+            xp: xp,
+            rankLabel: rankLabel,
+            rankTier: tier,
+            rankDivision: rankDivision,
+            size: 104,
           ),
-          const SizedBox(height: AppSpacing.md),
-          Text(
-            'rank_map_here'.tr,
-            style: textTheme.labelMedium?.copyWith(
-              color: colors.deep,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.2,
-            ),
-          ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.sm),
           Text(
             label,
             textAlign: TextAlign.center,
             style: textTheme.headlineSmall?.copyWith(
               fontWeight: FontWeight.w800,
               letterSpacing: -0.4,
+              color: isDark ? AppColors.darkText : colors.deep,
             ),
           ),
           const SizedBox(height: AppSpacing.md),
           ClipRRect(
             borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
             child: SizedBox(
-              height: 12,
+              height: 8,
               child: Stack(
                 fit: StackFit.expand,
                 children: [
@@ -231,7 +260,7 @@ class _CurrentRankCard extends StatelessWidget {
                       : 'profile_xp_to_next'.trParams({'xp': '$xpLeft'}),
                   style: textTheme.labelMedium?.copyWith(
                     color: AppColors.textSecondary(isDark),
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
@@ -265,139 +294,180 @@ class _CurrentRankCard extends StatelessWidget {
 
 enum _NodeState { passed, current, locked }
 
-class _MapNode extends StatelessWidget {
-  const _MapNode({
+class _TierCard extends StatelessWidget {
+  const _TierCard({
     required this.stop,
-    required this.state,
-    required this.isNext,
-    required this.alignEnd,
+    required this.tierIndex,
+    required this.currentTier,
+    required this.currentDivision,
+    required this.photoId,
+    required this.initial,
+    required this.xp,
+    required this.rankLabel,
   });
 
   final _RankStop stop;
-  final _NodeState state;
-  final bool isNext;
-  final bool alignEnd;
+  final int tierIndex;
+  final int currentTier;
+  final int currentDivision;
+  final String? photoId;
+  final String initial;
+  final int xp;
+  final String? rankLabel;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
-    final colors = rankTierColors(stop.tier);
-    final locked = state == _NodeState.locked;
-    final current = state == _NodeState.current;
-    final size = current ? 64.0 : 52.0;
+    final colors = rankTierPalette(stop.tier);
+    final diamond = stop.tier == 'DIAMOND';
+    final divisions = diamond ? const [0] : const [1, 2, 3];
+    final tierPassed = tierIndex < currentTier;
+    final tierLocked = tierIndex > currentTier;
+    final here = tierIndex == currentTier;
 
-    final badge = Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        gradient: locked
-            ? null
-            : LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [colors.accent, colors.deep],
-              ),
-        color: locked
-            ? (isDark ? AppColors.darkInput : AppColors.lightInput)
-            : null,
-        shape: BoxShape.circle,
-        border: current
-            ? Border.all(color: colors.accent.withValues(alpha: 0.45), width: 4)
-            : null,
-        boxShadow: current
-            ? [
-                BoxShadow(
-                  color: colors.deep.withValues(alpha: 0.28),
-                  blurRadius: 16,
-                  offset: const Offset(0, 6),
+    return PremiumCard(
+      showShadow: false,
+      color: here
+          ? AppColors.accentFill(colors.accent, isDark)
+          : AppColors.surface(isDark),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            stop.labelKey.tr,
+            style: textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.3,
+              color: tierLocked
+                  ? AppColors.textSecondary(isDark)
+                  : (isDark ? AppColors.darkText : colors.deep),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              for (final division in divisions)
+                _FrameStep(
+                  tier: stop.tier,
+                  division: division,
+                  photoId: photoId,
+                  initial: initial,
+                  xp: xp,
+                  rankLabel: rankLabel,
+                  state: _state(
+                    diamond: diamond,
+                    division: division,
+                    tierPassed: tierPassed,
+                    tierLocked: tierLocked,
+                  ),
                 ),
-              ]
-            : null,
-      ),
-      alignment: Alignment.center,
-      child: Icon(
-        locked ? AppIcons.lock : stop.icon,
-        color: locked ? AppColors.textSecondary(isDark) : Colors.white,
-        size: current ? 26 : 22,
-      ),
-    );
-
-    final copy = Column(
-      crossAxisAlignment:
-          alignEnd ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-      children: [
-        Text(
-          stop.labelKey.tr,
-          style: textTheme.titleMedium?.copyWith(
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.3,
-            color: locked ? AppColors.textSecondary(isDark) : colors.deep,
+            ],
           ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          current
-              ? 'rank_map_here'.tr
-              : state == _NodeState.passed
-                  ? 'rank_map_passed'.tr
-                  : isNext
-                      ? 'rank_map_next'.tr
-                      : 'rank_map_locked'.tr,
-          style: textTheme.labelMedium?.copyWith(
-            color: current ? colors.deep : AppColors.textSecondary(isDark),
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      ],
-    );
-
-    return Padding(
-      padding: EdgeInsets.only(
-        left: alignEnd ? 48 : 0,
-        right: alignEnd ? 0 : 48,
-      ),
-      child: Row(
-        children: alignEnd
-            ? [
-                Expanded(child: copy),
-                const SizedBox(width: AppSpacing.md),
-                badge,
-              ]
-            : [
-                badge,
-                const SizedBox(width: AppSpacing.md),
-                Expanded(child: copy),
-              ],
+        ],
       ),
     );
   }
+
+  _NodeState _state({
+    required bool diamond,
+    required int division,
+    required bool tierPassed,
+    required bool tierLocked,
+  }) {
+    if (tierPassed) return _NodeState.passed;
+    if (tierLocked) return _NodeState.locked;
+    if (diamond || division == currentDivision) return _NodeState.current;
+    if (division < currentDivision) return _NodeState.passed;
+    return _NodeState.locked;
+  }
 }
 
-class _MapLink extends StatelessWidget {
-  const _MapLink({required this.filled, required this.leanRight});
+class _FrameStep extends StatelessWidget {
+  const _FrameStep({
+    required this.tier,
+    required this.division,
+    required this.state,
+    required this.photoId,
+    required this.initial,
+    required this.xp,
+    required this.rankLabel,
+  });
 
-  final bool filled;
-  final bool leanRight;
+  final String tier;
+  final int division;
+  final _NodeState state;
+  final String? photoId;
+  final String initial;
+  final int xp;
+  final String? rankLabel;
 
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return SizedBox(
-      height: 36,
-      child: Align(
-        alignment: leanRight ? const Alignment(-0.35, 0) : const Alignment(0.35, 0),
-        child: Container(
-          width: 3,
-          height: 36,
-          decoration: BoxDecoration(
-            color: filled
-                ? AppColors.primary.withValues(alpha: 0.7)
-                : (isDark ? AppColors.darkBorder : AppColors.lightBorder),
-            borderRadius: BorderRadius.circular(99),
+    final current = state == _NodeState.current;
+    final locked = state == _NodeState.locked;
+    final style = RankFrameStyle(
+      tier: tier,
+      division: division,
+      roman: _roman(division),
+      crystal: tier == 'DIAMOND',
+    );
+    final size = current ? 78.0 : 64.0;
+
+    final frame = current
+        ? LeaderboardRankAvatar(
+            fileId: photoId,
+            initial: initial,
+            xp: xp,
+            rankLabel: rankLabel,
+            rankTier: tier,
+            rankDivision: division,
+            size: size,
+          )
+        : RankMetalFrame(style: style, size: size);
+
+    final band = _bandFor(tier: tier, division: division);
+    final range = band == null ? '' : _xpRangeLabel(band);
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: size,
+          height: size,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Opacity(
+                opacity: locked ? 0.34 : 1,
+                child: frame,
+              ),
+              if (locked)
+                Icon(
+                  AppIcons.lock,
+                  size: size * 0.28,
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.85)
+                      : AppColors.lightText.withValues(alpha: 0.72),
+                ),
+            ],
           ),
         ),
-      ),
+        if (range.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            range,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textSecondary(isDark),
+                  fontSize: 10,
+                ),
+          ),
+        ],
+      ],
     );
   }
 }

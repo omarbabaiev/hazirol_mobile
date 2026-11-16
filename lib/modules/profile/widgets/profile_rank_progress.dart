@@ -3,51 +3,19 @@ import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
+import 'package:hazirol_mobile/core/theme/rank_tier_palette.dart';
 import 'package:hazirol_mobile/core/utils/xp_level.dart';
+import 'package:hazirol_mobile/modules/leaderboard/rank_mark.dart';
 
-/// Bronze → diamond colors for the rank progress block.
-({Color accent, Color deep}) rankTierColors(String tier) {
-  switch (tier.toUpperCase()) {
-    case 'SILVER':
-      return (
-        accent: const Color(0xFF9AABBC),
-        deep: const Color(0xFF5E7082),
-      );
-    case 'GOLD':
-      return (
-        accent: const Color(0xFFF0AD4E),
-        deep: const Color(0xFFE09428),
-      );
-    case 'PLATINUM':
-      return (
-        accent: const Color(0xFF8EBEFF),
-        deep: const Color(0xFF3B82F6),
-      );
-    case 'DIAMOND':
-      return (
-        accent: const Color(0xFF3BADE0),
-        deep: AppColors.primary,
-      );
-    case 'BRONZE':
-    default:
-      return (
-        accent: const Color(0xFFE8A15A),
-        deep: const Color(0xFFC47A32),
-      );
-  }
-}
+export 'package:hazirol_mobile/core/theme/rank_tier_palette.dart'
+    show rankTierColors, rankTierPalette, RankTierPalette;
 
 String resolvedRankTier({required String remoteTier, required int xp}) {
   if (remoteTier.isNotEmpty) return remoteTier;
-  return switch (XpLevel.tierFor(xp)) {
-    XpRankTier.starter => 'BRONZE',
-    XpRankTier.bronze => 'BRONZE',
-    XpRankTier.silver || XpRankTier.silver2 => 'SILVER',
-    XpRankTier.gold => 'GOLD',
-  };
+  return XpLevel.tierForXp(xp);
 }
 
-/// Level name, percent, and a thick bar toward the next rank.
+/// Rank name, XP toward next band, and a thick progress bar.
 class ProfileRankProgress extends StatelessWidget {
   const ProfileRankProgress({
     super.key,
@@ -72,11 +40,21 @@ class ProfileRankProgress extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
-    final colors = rankTierColors(rankTier);
-    final level = XpLevel.levelFor(currentXp);
-    final levelEnd = level * XpLevel.xpPerLevel;
-    final levelProgress = XpLevel.progress(currentXp);
-    final xpLeft = XpLevel.xpToNextLevel(currentXp);
+    final band = XpLevel.bandFor(currentXp);
+    final colors = rankTierColors(
+      rankTier.isNotEmpty ? rankTier : band.tier,
+    );
+    final metal = XpLevel.metalLabelKey(band.tier).tr;
+    final fallbackTitle =
+        band.roman.isEmpty ? metal : '$metal ${band.roman}';
+    final title = leaderboardRankTitle(rankLabel) ?? fallbackTitle;
+    final next = nextXp ?? band.nextMinXp;
+    final left = next == null
+        ? 0
+        : (next - currentXp).clamp(0, 999999);
+    final barProgress = nextXp != null && nextXp! > 0
+        ? progress
+        : XpLevel.progress(currentXp);
     final track = isDark ? AppColors.darkInput : AppColors.lightInput;
     final xpStyle = textTheme.labelSmall?.copyWith(
       color: AppColors.textSecondary(isDark),
@@ -109,7 +87,7 @@ class ProfileRankProgress extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
               ),
               child: Text(
-                'profile_level_chip'.trParams({'level': '$level'}),
+                title,
                 style: textTheme.labelMedium?.copyWith(
                   fontWeight: FontWeight.w800,
                   color: colors.deep,
@@ -120,7 +98,9 @@ class ProfileRankProgress extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'profile_xp_to_next_left'.trParams({'xp': '$xpLeft'}),
+          next == null
+              ? 'profile_rank_max'.tr
+              : 'profile_xp_to_next_left'.trParams({'xp': '$left'}),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: textTheme.bodySmall?.copyWith(
@@ -139,7 +119,7 @@ class ProfileRankProgress extends StatelessWidget {
                 ColoredBox(color: track),
                 FractionallySizedBox(
                   alignment: Alignment.centerLeft,
-                  widthFactor: levelProgress.clamp(0.0, 1.0),
+                  widthFactor: barProgress.clamp(0.0, 1.0),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -161,7 +141,9 @@ class ProfileRankProgress extends StatelessWidget {
             ),
             const Spacer(),
             Text(
-              'home_rank_xp'.trParams({'xp': '$levelEnd'}),
+              next == null
+                  ? 'home_rank_diamond'.tr
+                  : 'home_rank_xp'.trParams({'xp': '$next'}),
               style: xpStyle?.copyWith(fontWeight: FontWeight.w800),
             ),
           ],

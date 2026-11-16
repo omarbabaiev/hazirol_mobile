@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
@@ -13,6 +16,7 @@ import 'package:hazirol_mobile/modules/leaderboard/leaderboard_period.dart';
 import 'package:hazirol_mobile/modules/leaderboard/widgets/leaderboard_list_item.dart';
 import 'package:hazirol_mobile/modules/leaderboard/widgets/leaderboard_period_tabs.dart';
 import 'package:hazirol_mobile/modules/leaderboard/widgets/leaderboard_podium.dart';
+import 'package:hazirol_mobile/modules/leaderboard/widgets/leaderboard_user_sheet.dart';
 
 class LeaderboardView extends GetView<LeaderboardController> {
   const LeaderboardView({super.key});
@@ -36,53 +40,22 @@ class LeaderboardView extends GetView<LeaderboardController> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'leaderboard'.tr,
-                          style: Theme.of(context)
-                              .textTheme
-                              .headlineSmall
-                              ?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Obx(
-                          () => Text(
-                            controller.subtitleKey.tr,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(
-                                  color: secondaryText,
-                                ),
-                          ),
-                        ),
-                      ],
+              Text(
+                'leaderboard'.tr,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
                     ),
-                  ),
-                  const SizedBox(width: AppSpacing.md),
-                  Obx(() {
-                    final period = controller.selectedPeriod.value;
-                    final rank = controller.dataFor(period).currentUser.rank;
-                    return Text(
-                      rank > 0 ? '#$rank' : '—',
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.primary,
-                            height: 1.1,
-                          ),
-                    );
-                  }),
-                ],
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Obx(
+                () => Text(
+                  controller.subtitleKey.tr,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: secondaryText,
+                      ),
+                ),
               ),
               const SizedBox(height: AppSpacing.lg),
               Obx(
@@ -96,17 +69,11 @@ class LeaderboardView extends GetView<LeaderboardController> {
         ),
         const SizedBox(height: AppSpacing.xl),
         Expanded(
-          child: PageView(
-            controller: controller.pageController,
-            onPageChanged: controller.onPageChanged,
-            physics: const BouncingScrollPhysics(
-              parent: PageScrollPhysics(),
+          child: Obx(
+            () => _LeaderboardPeriodPage(
+              key: ValueKey(controller.selectedPeriod.value),
+              period: controller.selectedPeriod.value,
             ),
-            children: LeaderboardRange.values
-                .map(
-                  (period) => _LeaderboardPeriodPage(period: period),
-                )
-                .toList(),
           ),
         ),
       ],
@@ -114,11 +81,16 @@ class LeaderboardView extends GetView<LeaderboardController> {
   }
 }
 
-class _LeaderboardPeriodPage extends GetView<LeaderboardController> {
+class _LeaderboardPeriodPage extends StatefulWidget {
   final LeaderboardRange period;
 
-  const _LeaderboardPeriodPage({required this.period});
+  const _LeaderboardPeriodPage({super.key, required this.period});
 
+  @override
+  State<_LeaderboardPeriodPage> createState() => _LeaderboardPeriodPageState();
+}
+
+class _LeaderboardPeriodPageState extends State<_LeaderboardPeriodPage> {
   static const _placeholders = <LeaderboardEntry>[
     LeaderboardEntry(rank: 1, name: 'Aynur', points: 1280, rankLabel: 'Qızıl'),
     LeaderboardEntry(rank: 2, name: 'Kamran', points: 980, rankLabel: 'Gümüş'),
@@ -127,6 +99,79 @@ class _LeaderboardPeriodPage extends GetView<LeaderboardController> {
     LeaderboardEntry(rank: 5, name: 'Nigar', points: 510),
     LeaderboardEntry(rank: 6, name: 'Elvin', points: 420),
   ];
+
+  final _scrollController = ScrollController();
+  final _meKey = GlobalKey();
+
+  var _mineVisible = false;
+  var _highlightMe = false;
+  Timer? _highlightTimer;
+
+  LeaderboardController get controller => Get.find<LeaderboardController>();
+  LeaderboardRange get period => widget.period;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_syncMineVisibility);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncMineVisibility());
+  }
+
+  @override
+  void dispose() {
+    _highlightTimer?.cancel();
+    _scrollController.removeListener(_syncMineVisibility);
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  bool _isMineOnBoard(LeaderboardData data) =>
+      data.entries.any((e) => e.isCurrentUser);
+
+  bool _computeMineVisible() {
+    final ctx = _meKey.currentContext;
+    if (ctx == null) return false;
+    final renderObject = ctx.findRenderObject();
+    if (renderObject == null || !renderObject.attached) return false;
+    final viewport = RenderAbstractViewport.maybeOf(renderObject);
+    if (viewport == null || !_scrollController.hasClients) return false;
+
+    final revealTop = viewport.getOffsetToReveal(renderObject, 0).offset;
+    final revealBottom = viewport.getOffsetToReveal(renderObject, 1).offset;
+    final pixels = _scrollController.position.pixels;
+    final viewBottom = pixels + _scrollController.position.viewportDimension;
+    return revealBottom > pixels + 8 && revealTop < viewBottom - 8;
+  }
+
+  void _syncMineVisibility() {
+    if (!mounted) return;
+    final visible = _computeMineVisible();
+    if (visible == _mineVisible) return;
+    setState(() => _mineVisible = visible);
+  }
+
+  Future<void> _scrollToMe(LeaderboardEntry me) async {
+    final ctx = _meKey.currentContext;
+    if (ctx == null) {
+      openLeaderboardProfile(me);
+      return;
+    }
+
+    setState(() => _highlightMe = true);
+    await Scrollable.ensureVisible(
+      ctx,
+      duration: const Duration(milliseconds: 420),
+      curve: Curves.easeOutCubic,
+      alignment: 0.28,
+    );
+    if (!mounted) return;
+    _syncMineVisibility();
+    _highlightTimer?.cancel();
+    _highlightTimer = Timer(const Duration(seconds: 2), () {
+      if (!mounted) return;
+      setState(() => _highlightMe = false);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -144,7 +189,7 @@ class _LeaderboardPeriodPage extends GetView<LeaderboardController> {
     }
     if (controller.showErrorFor(period)) {
       return AppEmptyState(
-        icon: AppIcons.ranking,
+        icon: AppIcons.warning,
         title: 'error_generic'.tr,
         actionLabel: 'retry'.tr,
         onAction: () => controller.refreshPeriod(period),
@@ -161,7 +206,7 @@ class _LeaderboardPeriodPage extends GetView<LeaderboardController> {
         bottomPadding: FloatingBottomNav.clearanceHeight,
       );
     }
-    return _buildList();
+    return _buildList(data);
   }
 
   Widget _skeleton() {
@@ -195,45 +240,60 @@ class _LeaderboardPeriodPage extends GetView<LeaderboardController> {
     );
   }
 
-  Widget _buildList() {
-    final data = controller.dataFor(period);
+  Widget _buildList(LeaderboardData data) {
     final podium = controller.topThreeFor(period);
     final rest = controller.restFor(period);
     final me = data.currentUser;
-    final showMine = me.rank > 0;
+    final onBoard = _isMineOnBoard(data);
+    final showMineBar = me.rank > 0 && (!onBoard || !_mineVisible);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncMineVisibility());
 
     return Column(
       children: [
         Expanded(
-          child: SingleChildScrollView(
-            physics: const BouncingScrollPhysics(
-              parent: AlwaysScrollableScrollPhysics(),
-            ),
-            padding: EdgeInsets.fromLTRB(
-              AppSpacing.screenHorizontal,
-              0,
-              AppSpacing.screenHorizontal,
-              showMine ? AppSpacing.md : FloatingBottomNav.clearanceHeight,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (podium.isNotEmpty) ...[
-                  LeaderboardPodium(
-                    topThree: podium,
+          child: NotificationListener<ScrollNotification>(
+            onNotification: (_) {
+              _syncMineVisibility();
+              return false;
+            },
+            child: SingleChildScrollView(
+              controller: _scrollController,
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
+              padding: EdgeInsets.fromLTRB(
+                AppSpacing.screenHorizontal,
+                0,
+                AppSpacing.screenHorizontal,
+                showMineBar ? AppSpacing.md : FloatingBottomNav.clearanceHeight,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (podium.isNotEmpty) ...[
+                    LeaderboardPodium(
+                      topThree: podium,
+                      initialFor: controller.initialFor,
+                      currentUserKey: _meKey,
+                      highlightCurrentUser: _highlightMe,
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                  ],
+                  _Board(
+                    entries: rest,
                     initialFor: controller.initialFor,
+                    currentUserKey: podium.any((e) => e.isCurrentUser)
+                        ? null
+                        : _meKey,
+                    highlightCurrentUser: _highlightMe,
                   ),
-                  const SizedBox(height: AppSpacing.lg),
                 ],
-                _Board(
-                  entries: rest,
-                  initialFor: controller.initialFor,
-                ),
-              ],
+              ),
             ),
           ),
         ),
-        if (showMine)
+        if (showMineBar)
           Padding(
             padding: const EdgeInsets.fromLTRB(
               AppSpacing.screenHorizontal,
@@ -245,6 +305,7 @@ class _LeaderboardPeriodPage extends GetView<LeaderboardController> {
               entry: me,
               entries: data.entries,
               initial: controller.initialFor(me.label),
+              onTap: onBoard ? () => _scrollToMe(me) : null,
             ),
           ),
       ],
@@ -256,10 +317,14 @@ class _Board extends StatelessWidget {
   const _Board({
     required this.entries,
     required this.initialFor,
+    this.currentUserKey,
+    this.highlightCurrentUser = false,
   });
 
   final List<LeaderboardEntry> entries;
   final String Function(String name) initialFor;
+  final Key? currentUserKey;
+  final bool highlightCurrentUser;
 
   @override
   Widget build(BuildContext context) {
@@ -269,9 +334,19 @@ class _Board extends StatelessWidget {
       children: [
         for (var i = 0; i < entries.length; i++) ...[
           if (i > 0) const SizedBox(height: AppSpacing.sm),
-          LeaderboardListItem(
-            entry: entries[i],
-            initial: initialFor(entries[i].label),
+          Builder(
+            builder: (context) {
+              final entry = entries[i];
+              final item = LeaderboardListItem(
+                entry: entry,
+                initial: initialFor(entry.label),
+                highlighted: entry.isCurrentUser && highlightCurrentUser,
+              );
+              if (entry.isCurrentUser && currentUserKey != null) {
+                return KeyedSubtree(key: currentUserKey, child: item);
+              }
+              return item;
+            },
           ),
         ],
       ],

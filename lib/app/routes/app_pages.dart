@@ -1,10 +1,14 @@
+import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/app/bindings/auth_binding.dart';
 import 'package:hazirol_mobile/app/bindings/main_binding.dart';
 import 'package:hazirol_mobile/app/bindings/tests_binding.dart';
 import 'package:hazirol_mobile/app/routes/app_routes.dart';
+import 'package:hazirol_mobile/core/widgets/app_screen_background.dart';
 import 'package:hazirol_mobile/modules/achievements/achievement_detail_view.dart';
 import 'package:hazirol_mobile/modules/achievements/achievements_view.dart';
+import 'package:hazirol_mobile/modules/coins/coin_wallet_controller.dart';
+import 'package:hazirol_mobile/modules/coins/coin_wallet_view.dart';
 import 'package:hazirol_mobile/modules/auth/forgot_password/forgot_password_view.dart';
 import 'package:hazirol_mobile/modules/auth/login/login_view.dart';
 import 'package:hazirol_mobile/modules/auth/register/register_view.dart';
@@ -55,7 +59,21 @@ import 'package:hazirol_mobile/modules/xp_history/xp_history_view.dart';
 abstract class AppPages {
   static const initial = AppRoutes.splash;
 
-  static final routes = [
+  static final _screenBg = AppScreenBackgroundMiddleware();
+
+  /// Every route paints its own opaque gradient so transitions stay clean.
+  static final routes = _pages
+      .map(
+        (page) => page.copy(
+          middlewares: [
+            ...?page.middlewares,
+            _screenBg,
+          ],
+        ),
+      )
+      .toList(growable: false);
+
+  static final _pages = <GetPage>[
     GetPage(
       name: AppRoutes.splash,
       page: () => const SplashView(),
@@ -236,12 +254,22 @@ abstract class AppPages {
       }),
     ),
     GetPage(
+      name: AppRoutes.coins,
+      page: () => const CoinWalletView(),
+      binding: BindingsBuilder(() {
+        Get.lazyPut<CoinWalletController>(() => CoinWalletController());
+      }),
+    ),
+    GetPage(
       name: AppRoutes.rankMap,
       page: () => const RankMapView(),
     ),
     GetPage(
       name: AppRoutes.leaderboardProfile,
       page: () => const LeaderboardProfileView(),
+      transition: Transition.fadeIn,
+      transitionDuration: const Duration(milliseconds: 340),
+      curve: Curves.easeOutCubic,
     ),
     GetPage(
       name: AppRoutes.profileEdit,

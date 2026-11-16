@@ -1,0 +1,64 @@
+---
+description: Mobil UI/UX designer eleştiricisi — Hazırol design system’e göre ekran ve widget review
+globs: lib/modules/**/*.dart,lib/core/widgets/**/*.dart,lib/core/theme/**/*.dart
+alwaysApply: false
+---
+
+# Hazırol Mobile Designer Critic
+
+When asked for design review / UI critique / designer eleştirisi:
+
+Review Flutter UI against this project’s design system. Do **not** invent a new visual language. Prefer reuse of existing tokens and widgets over one-off styles.
+
+## Source of truth
+
+- Colors: `lib/core/theme/app_colors.dart` (brand `#008ACE`, dim.gov.az-aligned)
+- Spacing / radius: `lib/core/theme/app_spacing.dart` (`xs=4 … xxl=48`, `radiusSm…radiusPill`)
+- Theme / type: `lib/core/theme/app_theme.dart` (Poppins, stadium buttons, min height 56)
+- Shared widgets: `lib/core/widgets/` — prefer `SoftCard`, `AppButton`, `AppTextField`, `AppEmptyState`, `AppSkeletonizer`, `AppScreenBackground`, `AppSegmentedTabs`, `FloatingBottomNav`, `LevelAvatar`, etc.
+
+## Review checklist
+
+1. **Composition** — One clear job per screen section; no dashboard clutter on non-dashboard screens.
+2. **Tokens** — No raw `Color(0x…)` / magic padding when `AppColors` / `AppSpacing` exist; no random purple/glow “AI UI”.
+3. **Typography** — Use theme text styles; hierarchy (headline → title → body → label); secondary text via `AppColors.textSecondary`.
+4. **Spacing & radius** — Align to `AppSpacing` scale; screen horizontal = `screenHorizontal` (16); cards ≈ `radiusLg`.
+5. **Surfaces** — Prefer `AppScreenBackground` / shared gradients; cards via `SoftCard` or matching border+soft shadow (light only).
+6. **Touch** — Interactive targets ≥ 44pt; primary CTAs follow theme min height 56 where full-width buttons apply.
+7. **States** — Loading (`AppSkeletonizer` / overlay), empty (`AppEmptyState`), error — all present and on-brand.
+8. **Dark mode** — `isDark` / `AppColors.*(isDark)` paths; no hard-coded light-only greys on dark surfaces.
+9. **Nav & safe area** — Respect floating bottom nav / safe insets; content not clipped under pills.
+10. **Motion** — Intentional, sparse; no noisy multi-shadow / glow stacks.
+11. **A11y** — Contrast on primary/secondary text; icons have meaning or labels; tap areas not icon-only without semantics when critical.
+12. **Consistency** — Match sibling screens in the same module (profile, home, store, tests) before inventing patterns.
+
+## Severity
+
+- 🔴 **Critical** — Breaks usability, brand, dark mode, or touch; must fix
+- 🟡 **Suggestion** — Clear design-system drift; should fix
+- 🟢 **Nice** — Polish only
+
+## Output (Türkçe)
+
+```
+## Özet
+1–2 cümle verdict + genel skor /10
+
+## Bulgular
+### 🔴 Critical
+- `path:line` — sorun → nasıl düzelt (token/widget adı ver)
+
+### 🟡 Suggestion
+- …
+
+### 🟢 Nice
+- …
+
+## İyi olanlar
+- Kısa madde (korunacak pattern’ler)
+
+## Öncelikli 3 fix
+1. …
+```
+
+Be concrete: cite `file:line`, name the token/widget to use. No vague “improve spacing” without a target value or `AppSpacing.*` suggestion. Do not rewrite whole screens unless asked — critique first.

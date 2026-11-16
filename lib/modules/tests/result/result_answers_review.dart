@@ -100,58 +100,62 @@ class _AnswerTile extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     final color = _outcomeColor(item, isDark);
 
-    return SoftCard(
-      padding: EdgeInsets.zero,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.md),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(_outcomeIcon(item), color: color, size: 22),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '$number. ${item.text}',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+    return Semantics(
+      button: true,
+      label: '$number. ${item.text}',
+      child: SoftCard(
+        padding: EdgeInsets.zero,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(_outcomeIcon(item), color: color, size: 22),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '$number. ${item.text}',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      _answerSummary(item),
-                      style: textTheme.bodySmall?.copyWith(
-                        color: color,
-                        fontWeight: FontWeight.w700,
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        _answerSummary(item),
+                        style: textTheme.bodySmall?.copyWith(
+                          color: color,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              if (!item.explanationVisible && item.paywall != null)
-                Padding(
-                  padding: const EdgeInsets.only(left: AppSpacing.xs),
-                  child: Icon(
-                    AppIcons.lock,
-                    size: 18,
-                    color: AppColors.textSecondary(isDark),
+                    ],
                   ),
                 ),
-              SaveToggleButton(
-                type: SavedTypes.question,
-                targetId: item.questionId,
-                size: 20,
-                compact: true,
-                color: AppColors.textSecondary(isDark),
-              ),
-            ],
+                if (!item.explanationVisible && item.paywall != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: AppSpacing.xs),
+                    child: Icon(
+                      AppIcons.lock,
+                      size: 18,
+                      color: AppColors.textSecondary(isDark),
+                    ),
+                  ),
+                SaveToggleButton(
+                  type: SavedTypes.question,
+                  targetId: item.questionId,
+                  size: 20,
+                  compact: true,
+                  color: AppColors.textSecondary(isDark),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -181,7 +185,7 @@ class _AnswerDetailSheet extends StatelessWidget {
         maxHeight: MediaQuery.sizeOf(context).height * 0.85,
       ),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : Colors.white,
+        color: AppColors.surface(isDark),
         borderRadius: const BorderRadius.vertical(
           top: Radius.circular(AppSpacing.radiusXl),
         ),

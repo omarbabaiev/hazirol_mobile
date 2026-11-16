@@ -14,15 +14,15 @@ class SessionAppBar extends StatelessWidget implements PreferredSizeWidget {
   final Set<int> answeredIndices;
   final Set<int> flaggedIndices;
   final bool isCurrentFlagged;
+  final int? remainingSeconds;
   final VoidCallback onClose;
   final VoidCallback? onFlag;
   final ValueChanged<int>? onQuestionTap;
-  final VoidCallback? onOpenNavigator;
 
   /// Bookmark toggle for the current question.
   final Widget? saveAction;
 
-  static const _bottomHeight = 84.0;
+  static const _bottomHeight = 56.0;
 
   const SessionAppBar({
     super.key,
@@ -33,10 +33,10 @@ class SessionAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.answeredIndices,
     this.flaggedIndices = const {},
     this.isCurrentFlagged = false,
+    this.remainingSeconds,
     required this.onClose,
     this.onFlag,
     this.onQuestionTap,
-    this.onOpenNavigator,
     this.saveAction,
   });
 
@@ -47,11 +47,9 @@ class SessionAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final answeredCount = answeredIndices.length;
 
     return AppBar(
-      backgroundColor:
-          isDark ? AppColors.darkBackground : AppColors.lightBackground,
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
@@ -66,6 +64,7 @@ class SessionAppBar extends StatelessWidget implements PreferredSizeWidget {
             ),
       ),
       actions: [
+        if (remainingSeconds != null) _TimerChip(seconds: remainingSeconds!),
         if (mode == SessionMode.startFresh)
           Padding(
             padding: const EdgeInsets.only(right: 4),
@@ -100,19 +99,6 @@ class SessionAppBar extends StatelessWidget implements PreferredSizeWidget {
             color: isCurrentFlagged ? AppColors.secondary : null,
           ),
         ),
-        PopupMenuButton<String>(
-          tooltip: 'more'.tr,
-          icon: const Icon(AppIcons.more),
-          onSelected: (value) {
-            if (value == 'navigator') onOpenNavigator?.call();
-          },
-          itemBuilder: (context) => [
-            PopupMenuItem(
-              value: 'navigator',
-              child: Text('test_session_view_questions'.tr),
-            ),
-          ],
-        ),
       ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(_bottomHeight),
@@ -123,19 +109,12 @@ class SessionAppBar extends StatelessWidget implements PreferredSizeWidget {
             AppSpacing.screenHorizontal,
             AppSpacing.md,
           ),
-          child: Column(
-            children: [
-              _AnimatedProgressBar(answered: answeredCount, total: total),
-              const SizedBox(height: AppSpacing.md),
-              _QuestionNumberStrip(
-                current: current,
-                total: total,
-                answeredIndices: answeredIndices,
-                flaggedIndices: flaggedIndices,
-                onQuestionTap: onQuestionTap,
-                onOpenNavigator: onOpenNavigator,
-              ),
-            ],
+          child: _QuestionNumberStrip(
+            current: current,
+            total: total,
+            answeredIndices: answeredIndices,
+            flaggedIndices: flaggedIndices,
+            onQuestionTap: onQuestionTap,
           ),
         ),
       ),
@@ -143,62 +122,38 @@ class SessionAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-class _AnimatedProgressBar extends StatefulWidget {
-  final int answered;
-  final int total;
+class _TimerChip extends StatelessWidget {
+  const _TimerChip({required this.seconds});
 
-  const _AnimatedProgressBar({
-    required this.answered,
-    required this.total,
-  });
-
-  @override
-  State<_AnimatedProgressBar> createState() => _AnimatedProgressBarState();
-}
-
-class _AnimatedProgressBarState extends State<_AnimatedProgressBar> {
-  late double _fromProgress;
-  late double _toProgress;
-
-  @override
-  void initState() {
-    super.initState();
-    _fromProgress = 0;
-    _toProgress = widget.total == 0 ? 0 : widget.answered / widget.total;
-  }
-
-  @override
-  void didUpdateWidget(covariant _AnimatedProgressBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.answered != widget.answered ||
-        oldWidget.total != widget.total) {
-      _fromProgress =
-          oldWidget.total == 0 ? 0 : oldWidget.answered / oldWidget.total;
-      _toProgress = widget.total == 0 ? 0 : widget.answered / widget.total;
-    }
-  }
+  final int seconds;
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    return TweenAnimationBuilder<double>(
-      key: ValueKey('progress_${widget.answered}_${widget.total}'),
-      tween: Tween<double>(begin: _fromProgress, end: _toProgress),
-      duration: const Duration(milliseconds: 600),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, _) {
-        return ClipRRect(
+    final minutes = seconds ~/ 60;
+    final secs = seconds % 60;
+    final urgent = seconds <= 300;
+    final color = urgent ? AppColors.error : AppColors.secondaryDark;
+    return Semantics(
+      label: 'test_time_remaining'.trParams({
+        'minutes': '$minutes',
+        'seconds': secs.toString().padLeft(2, '0'),
+      }),
+      child: Container(
+        margin: const EdgeInsets.only(right: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(99),
-          child: LinearProgressIndicator(
-            value: value.clamp(0.0, 1.0),
-            minHeight: 8,
-            backgroundColor:
-                isDark ? AppColors.darkInput : AppColors.lightInput,
-            valueColor: const AlwaysStoppedAnimation(AppColors.primary),
+        ),
+        child: Text(
+          '$minutes:${secs.toString().padLeft(2, '0')}',
+          style: TextStyle(
+            color: color,
+            fontWeight: FontWeight.w800,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 }
@@ -209,7 +164,6 @@ class _QuestionNumberStrip extends StatelessWidget {
   final Set<int> answeredIndices;
   final Set<int> flaggedIndices;
   final ValueChanged<int>? onQuestionTap;
-  final VoidCallback? onOpenNavigator;
 
   const _QuestionNumberStrip({
     required this.current,
@@ -217,7 +171,6 @@ class _QuestionNumberStrip extends StatelessWidget {
     required this.answeredIndices,
     this.flaggedIndices = const {},
     this.onQuestionTap,
-    this.onOpenNavigator,
   });
 
   /// Builds a compact list of question numbers with null = ellipsis.
@@ -268,64 +221,39 @@ class _QuestionNumberStrip extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final items = _visibleItems();
 
-    return Row(
-      children: [
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (var i = 0; i < items.length; i++) ...[
-                  if (i > 0) const SizedBox(width: 6),
-                  if (items[i] == null)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: Text(
-                        '···',
-                        style: TextStyle(
-                          color: isDark
-                              ? AppColors.darkTextSecondary
-                              : AppColors.lightTextSecondary,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 1,
-                        ),
-                      ),
-                    )
-                  else
-                    _QuestionChip(
-                      number: items[i]!,
-                      isActive: items[i] == current,
-                      isAnswered: answeredIndices.contains(items[i]! - 1),
-                      isFlagged: flaggedIndices.contains(items[i]! - 1),
-                      onTap: onQuestionTap == null
-                          ? null
-                          : () => onQuestionTap!(items[i]! - 1),
-                    ),
-                ],
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(width: AppSpacing.sm),
-        GestureDetector(
-          onTap: onOpenNavigator,
-          behavior: HitTestBehavior.opaque,
-          child: Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: isDark ? AppColors.darkInput : AppColors.lightInput,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              AppIcons.grid,
-              size: 18,
-              color: AppColors.textSecondary(isDark),
-            ),
-          ),
-        ),
-      ],
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            if (items[i] == null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: Text(
+                  '···',
+                  style: TextStyle(
+                    color: isDark
+                        ? AppColors.darkTextSecondary
+                        : AppColors.lightTextSecondary,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1,
+                  ),
+                ),
+              )
+            else
+              _QuestionChip(
+                number: items[i]!,
+                isActive: items[i] == current,
+                isAnswered: answeredIndices.contains(items[i]! - 1),
+                isFlagged: flaggedIndices.contains(items[i]! - 1),
+                onTap: onQuestionTap == null
+                    ? null
+                    : () => onQuestionTap!(items[i]! - 1),
+              ),
+          ],
+        ],
+      ),
     );
   }
 }

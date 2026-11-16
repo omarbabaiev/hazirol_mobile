@@ -31,12 +31,12 @@ class ResultStarsFeedback extends StatelessWidget {
                 width: 44,
                 height: 44,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFF5B942).withValues(alpha: 0.18),
+                  color: AppColors.accentFill(AppColors.secondary, isDark),
                   borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
                 ),
                 child: const Icon(
                   AppIcons.starFilled,
-                  color: Color(0xFFF5B942),
+                  color: AppColors.secondaryDark,
                 ),
               ),
               const SizedBox(width: AppSpacing.md),
@@ -98,6 +98,9 @@ class _AnimatedStars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final off = AppColors.textSecondary(isDark).withValues(alpha: 0.28);
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: List.generate(QuizStars.max, (index) {
@@ -113,15 +116,11 @@ class _AnimatedStars extends StatelessWidget {
             );
           },
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 5),
             child: Icon(
               isOn ? AppIcons.starFilled : AppIcons.star,
-              size: 36,
-              color: isOn
-                  ? const Color(0xFFF5B942)
-                  : AppColors.textSecondary(
-                      Theme.of(context).brightness == Brightness.dark,
-                    ).withValues(alpha: 0.3),
+              size: 34,
+              color: isOn ? AppColors.secondary : off,
             ),
           ),
         );

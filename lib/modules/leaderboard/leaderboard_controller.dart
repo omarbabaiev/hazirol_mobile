@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/data/models/gamification_models.dart';
 import 'package:hazirol_mobile/data/models/leaderboard_models.dart';
@@ -19,16 +18,17 @@ class LeaderboardController extends GetxController {
 
   final selectedPeriod = LeaderboardRange.week.obs;
 
-  static const _pageSwitchDuration = Duration(milliseconds: 300);
   static const _prefetchDelay = Duration(milliseconds: 350);
-
-  late final PageController pageController;
 
   final _dataByPeriod = <LeaderboardRange, LeaderboardData>{}.obs;
   final _status = <LeaderboardRange, _PeriodLoad>{}.obs;
   final _inflight = <LeaderboardRange, Future<void>>{};
 
   Timer? _prefetchTimer;
+
+  static const _bgMinInterval = Duration(seconds: 12);
+  DateTime? _lastBgRefresh;
+  bool _bgRefreshing = false;
 
   int get _userXp {
     if (!Get.isRegistered<UserProgressService>()) return 0;
@@ -40,25 +40,53 @@ class LeaderboardController extends GetxController {
 
   String? get _myPhotoFileId => _avatar?.myPhotoFileId;
 
-  LeaderboardData _emptyData() => LeaderboardData(
-        entries: const [],
-        currentUser: LeaderboardEntry(
-          rank: 0,
-          name: 'İstifadəçi',
-          displayName: 'İstifadəçi',
-          points: 0,
-          xp: _userXp,
-          isCurrentUser: true,
-          photoFileId: _myPhotoFileId,
-        ),
-      );
+  /// Ad + soyad from auth; skips Keycloak username-only values.
+  String? get _myPublicName {
+    final claims = _auth.claims;
+    final given = claims?.givenName?.trim() ?? '';
+    final family = claims?.familyName?.trim() ?? '';
+    if (given.isNotEmpty && family.isNotEmpty) return '$given $family';
+
+    final full = (claims?.fullName ?? _auth.currentUser?.name)?.trim() ?? '';
+    final username = (_auth.username ?? '').trim();
+    if (full.isNotEmpty &&
+        (username.isEmpty || full.toLowerCase() != username.toLowerCase())) {
+      return full;
+    }
+    if (given.isNotEmpty) return given;
+    if (family.isNotEmpty) return family;
+    return null;
+  }
+
+  /// Leaderboard label: ad + soyad for self; API displayName for others.
+  String _publicLabel({required bool isMe, required String apiDisplayName}) {
+    if (isMe) {
+      final mine = _myPublicName;
+      if (mine != null && mine.isNotEmpty) return mine;
+    }
+    if (apiDisplayName.isNotEmpty) return apiDisplayName;
+    return 'İstifadəçi';
+  }
+
+  LeaderboardData _emptyData() {
+    final meName = _publicLabel(isMe: true, apiDisplayName: '');
+    return LeaderboardData(
+      entries: const [],
+      currentUser: LeaderboardEntry(
+        rank: 0,
+        name: meName,
+        displayName: meName,
+        points: 0,
+        xp: _userXp,
+        isCurrentUser: true,
+        photoFileId: _myPhotoFileId,
+      ),
+    );
+  }
 
   @override
   void onInit() {
     super.onInit();
-    pageController = PageController(
-      initialPage: LeaderboardRange.values.indexOf(selectedPeriod.value),
-    );
     for (final period in LeaderboardRange.values) {
       _dataByPeriod[period] = _emptyData();
       _status[period] = _PeriodLoad.idle;
@@ -75,7 +103,6 @@ class LeaderboardController extends GetxController {
   @override
   void onClose() {
     _prefetchTimer?.cancel();
-    pageController.dispose();
     super.onClose();
   }
 
@@ -94,6 +121,29 @@ class LeaderboardController extends GetxController {
 
   Future<void> refreshPeriod(LeaderboardRange period) =>
       loadPeriod(period, force: true);
+
+  /// Tab became visible — keep podium/list, refresh current period in background.
+  Future<void> onTabVisible() async {
+    if (!_auth.hasAccount || _bgRefreshing) return;
+    final period = selectedPeriod.value;
+    // First open: onInit/_schedule already fetching — don't double-hit.
+    if (_inflight.containsKey(period) ||
+        _status[period] == _PeriodLoad.loading ||
+        _status[period] == _PeriodLoad.idle) {
+      return;
+    }
+    final last = _lastBgRefresh;
+    if (last != null && DateTime.now().difference(last) < _bgMinInterval) {
+      return;
+    }
+    _bgRefreshing = true;
+    try {
+      await loadPeriod(period, force: true);
+      _lastBgRefresh = DateTime.now();
+    } finally {
+      _bgRefreshing = false;
+    }
+  }
 
   Future<void> loadPeriod(LeaderboardRange period, {bool force = false}) {
     if (!_auth.hasAccount) {
@@ -116,7 +166,11 @@ class LeaderboardController extends GetxController {
   }
 
   Future<void> _fetch(LeaderboardRange period) async {
-    _status[period] = _PeriodLoad.loading;
+    final hadEntries = dataFor(period).entries.isNotEmpty;
+    // Keep cached list visible; only mark loading when nothing to show.
+    if (!hadEntries) {
+      _status[period] = _PeriodLoad.loading;
+    }
     try {
       final board = switch (period) {
         LeaderboardRange.week => await _gamification.getWeeklyLeaderboard(),
@@ -126,8 +180,12 @@ class LeaderboardController extends GetxController {
       if (isClosed) return;
       _apply(period, board);
       _status[period] = _PeriodLoad.ready;
+      _lastBgRefresh = DateTime.now();
     } catch (_) {
-      _status[period] = _PeriodLoad.error;
+      if (!hadEntries) {
+        _status[period] = _PeriodLoad.error;
+      }
+      // Keep previous ready data on soft refresh failure.
     }
   }
 
@@ -161,7 +219,7 @@ class LeaderboardController extends GetxController {
       if (isMe) _avatar?.rememberMyPhoto(e.photoFileId);
       final label = e.rankLabel?.trim();
       final public = e.displayName.trim();
-      final shown = public.isEmpty ? 'İstifadəçi' : public;
+      final shown = _publicLabel(isMe: isMe, apiDisplayName: public);
       final entry = LeaderboardEntry(
         rank: e.position,
         name: shown,
@@ -178,8 +236,8 @@ class LeaderboardController extends GetxController {
 
     current ??= LeaderboardEntry(
       rank: me?.position ?? 0,
-      name: 'İstifadəçi',
-      displayName: 'İstifadəçi',
+      name: _publicLabel(isMe: true, apiDisplayName: ''),
+      displayName: _publicLabel(isMe: true, apiDisplayName: ''),
       points: me?.xp ?? 0,
       xp: _userXp > 0 ? _userXp : (me?.xp ?? 0),
       isCurrentUser: true,
@@ -235,29 +293,10 @@ class LeaderboardController extends GetxController {
     return label.isEmpty ? null : label;
   }
 
-  void onPageChanged(int index) {
-    final period = LeaderboardRange.values[index];
-    selectedPeriod.value = period;
-    _schedule(period);
-  }
-
   void setPeriod(LeaderboardRange period) {
-    final index = LeaderboardRange.values.indexOf(period);
-    if (selectedPeriod.value == period &&
-        pageController.hasClients &&
-        pageController.page?.round() == index) {
-      return;
-    }
-
+    if (selectedPeriod.value == period) return;
     selectedPeriod.value = period;
     _schedule(period);
-    if (!pageController.hasClients) return;
-
-    pageController.animateToPage(
-      index,
-      duration: _pageSwitchDuration,
-      curve: Curves.easeOutCubic,
-    );
   }
 
   String initialFor(String name) {

@@ -75,13 +75,22 @@ class MockExamController extends GetxController {
     }
   }
 
-  Future<void> openMock(CatalogQuiz quiz, {CatalogSubject? subject}) async {
+  Future<void> openMock(
+    CatalogQuiz quiz, {
+    CatalogSubject? subject,
+    bool payWithCoins = false,
+  }) async {
     HapticHelper.light();
-    if (!quiz.accessible) {
+    if (!quiz.accessible && !payWithCoins) {
       await showPaywallSheet(
         reason: PaywallReasonApi.fromApi(quiz.paywall?.reason),
         subject: SubjectIdX.fromCode(subject?.code),
         decision: quiz.paywall,
+        onPayWithCoins: () => openMock(
+          quiz,
+          subject: subject,
+          payWithCoins: true,
+        ),
       );
       return;
     }
@@ -96,6 +105,7 @@ class MockExamController extends GetxController {
         mode: SessionMode.mockExam,
         quizId: quiz.id,
         subjectId: subject?.id,
+        payWithCoins: payWithCoins,
       ),
     );
     // Credits / usage and `accessible` flags change after an attempt.

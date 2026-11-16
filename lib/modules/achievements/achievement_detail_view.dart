@@ -587,6 +587,7 @@ class _MedalFace extends StatelessWidget {
           else
             AchievementMedalGoldFront(
               size: size,
+              assetPath: achievementBadgeAsset(achievement.id),
               unlocked: achievement.unlocked,
             ),
           if (isBack) ...[

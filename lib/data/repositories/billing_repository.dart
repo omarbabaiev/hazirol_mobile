@@ -93,6 +93,23 @@ class BillingRepository {
     return json == null ? null : ReferralInfo.fromJson(json);
   }
 
+  Future<CoinWallet> getCoinWallet() async {
+    final json = await _client.get(ApiConstants.billingCoins, auth: true);
+    return json == null ? const CoinWallet() : CoinWallet.fromJson(json);
+  }
+
+  Future<List<CoinTransaction>> getCoinTransactions({
+    int page = 0,
+    int size = 20,
+  }) async {
+    final list = await _client.getList(
+      ApiConstants.billingCoinTransactions,
+      auth: true,
+      query: {'page': '$page', 'size': '$size'},
+    );
+    return jList(list, CoinTransaction.fromJson);
+  }
+
   Future<PromoRedemption> redeemPromo(String code) async {
     final json = await _client.post(
       ApiConstants.promoRedeem,

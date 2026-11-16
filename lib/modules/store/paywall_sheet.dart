@@ -17,15 +17,18 @@ Future<void> showPaywallSheet({
   SubjectId? subject,
   String? topicId,
   PaywallDecision? decision,
+  VoidCallback? onPayWithCoins,
 }) {
-  return showAppSheet(
+  return showAppSheet<bool>(
     builder: (_) => _PaywallSheet(
       reason: reason,
       subject: subject,
       topicId: topicId,
       decision: decision,
     ),
-  );
+  ).then((useCoins) {
+    if (useCoins == true) onPayWithCoins?.call();
+  });
 }
 
 class _PaywallSheet extends StatefulWidget {
@@ -53,6 +56,11 @@ class _PaywallSheetState extends State<_PaywallSheet> {
   @override
   void initState() {
     super.initState();
+    if ((widget.decision?.coinCost ?? 0) > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _subscription.loadCoinWallet().catchError((_) => const CoinWallet());
+      });
+    }
     if (!_hasDecisionOffers) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _subscription.loadStore().catchError((_) => null);
@@ -120,6 +128,27 @@ class _PaywallSheetState extends State<_PaywallSheet> {
                   ..._decisionOffers(widget.decision!)
                 else
                   Obx(() => _storeOffers()),
+                if ((widget.decision?.coinCost ?? 0) > 0) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  Obx(() => _coinAttemptOption(widget.decision!.coinCost!)),
+                  if ((_subscription.coinWallet.value.balance) <
+                      widget.decision!.coinCost!) ...[
+                    const SizedBox(height: AppSpacing.xs),
+                    _OptionTile(
+                      title: 'paywall_coin_earn_cta'.tr,
+                      subtitle: 'paywall_coin_earn_sub'.tr,
+                      onTap: _openWallet,
+                    ),
+                  ],
+                ],
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'store_whatsapp_hint'.tr,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: AppColors.textSecondary(isDark),
+                    height: 1.35,
+                  ),
+                ),
                 const SizedBox(height: AppSpacing.sm),
                 _OptionTile(
                   title: 'paywall_see_plans'.tr,
@@ -139,14 +168,37 @@ class _PaywallSheetState extends State<_PaywallSheet> {
     );
   }
 
+  Widget _coinAttemptOption(int cost) {
+    final wallet = _subscription.coinWallet.value;
+    final balance = wallet.balance;
+    final enough = balance >= cost;
+    return _OptionTile(
+      title: 'paywall_coin_attempt'.trParams({'count': '$cost'}),
+      subtitle: enough
+          ? 'paywall_coin_balance'.trParams({'count': '$balance'})
+          : 'paywall_coin_not_enough'.trParams({
+              'balance': '$balance',
+              'count': '$cost',
+            }),
+      highlighted: enough,
+      onTap: enough ? () => Get.back(result: true) : _openWallet,
+    );
+  }
+
   List<Widget> _decisionOffers(PaywallDecision decision) {
     return [
       for (final offer in decision.offers) ...[
         _OptionTile(
           title: productLabel(offer.code),
-          subtitle: formatAzn(offer.price, currency: offer.currency),
+          subtitle: _offerSubtitle(offer.code, offer.price, offer.currency),
           highlighted: offer.primary,
-          onTap: _buy,
+          onTap: _isSingleSubjectProduct(offer.code)
+              ? _openStore
+              : () => _buy(
+                    productLabel: productLabel(offer.code),
+                    priceLabel:
+                        formatAzn(offer.price, currency: offer.currency),
+                  ),
         ),
         const SizedBox(height: AppSpacing.sm),
       ],
@@ -166,67 +218,86 @@ class _PaywallSheetState extends State<_PaywallSheet> {
     }
 
     final items = <({String code, double price, bool primary})>[];
-    final oneTimeCode = switch (widget.reason) {
-      PaywallReason.lockedTopic when widget.topicId != null =>
-        ProductCodes.topicQuizSet,
-      PaywallReason.subjectExamLimit => ProductCodes.subjectMockSingle,
-      PaywallReason.fullExamLimit => ProductCodes.generalMockSingle,
-      _ => null,
-    };
-    if (oneTimeCode != null) {
-      final item = _itemOffer(store, oneTimeCode);
-      if (item != null && !item.includedInPlan) {
-        items.add((code: item.code, price: item.price, primary: false));
-      }
+    final fullMonthly = _periodOffer(store, PlanTier.full, yearly: false);
+    final fullYearly = _periodOffer(store, PlanTier.full, yearly: true);
+    if (fullYearly != null && !fullYearly.current) {
+      items.add((
+        code: fullYearly.code,
+        price: fullYearly.price,
+        primary: true,
+      ));
     }
-    final full = _monthly(store, PlanTier.full);
-    if (full != null && !full.current) {
-      items.add((code: full.code, price: full.price, primary: true));
+    if (fullMonthly != null && !fullMonthly.current) {
+      items.add((
+        code: fullMonthly.code,
+        price: fullMonthly.price,
+        primary: fullYearly == null || fullYearly.current,
+      ));
     }
-    if (widget.reason != PaywallReason.upgradeToFull) {
-      final single = _monthly(store, PlanTier.singleSubject);
-      if (single != null && !single.current && widget.subject != null) {
-        items.add((code: single.code, price: single.price, primary: false));
-      }
+    final singleMonthly =
+        _periodOffer(store, PlanTier.singleSubject, yearly: false);
+    final singleYearly =
+        _periodOffer(store, PlanTier.singleSubject, yearly: true);
+    if (singleYearly != null && !singleYearly.current) {
+      items.add((
+        code: singleYearly.code,
+        price: singleYearly.price,
+        primary: false,
+      ));
+    }
+    if (singleMonthly != null && !singleMonthly.current) {
+      items.add((
+        code: singleMonthly.code,
+        price: singleMonthly.price,
+        primary: false,
+      ));
+    }
+
+    final tiles = <Widget>[];
+    for (final item in items) {
+      final label = productLabel(item.code);
+      final price = formatAzn(
+        _subscription.discountedPrice(item.price),
+        currency: store.currency,
+      );
+      tiles.add(
+        _OptionTile(
+          title: label,
+          subtitle: _offerSubtitle(item.code,
+              _subscription.discountedPrice(item.price), store.currency),
+          highlighted: item.primary,
+          onTap: _isSingleSubjectProduct(item.code)
+              ? _openStore
+              : () => _buy(productLabel: label, priceLabel: price),
+        ),
+      );
+      tiles.add(const SizedBox(height: AppSpacing.sm));
     }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final item in items) ...[
-          _OptionTile(
-            title: productLabel(item.code),
-            subtitle: formatAzn(
-              _subscription.discountedPrice(item.price),
-              currency: store.currency,
-            ),
-            highlighted: item.primary,
-            onTap: _buy,
-          ),
-          const SizedBox(height: AppSpacing.sm),
-        ],
-      ],
+      children: tiles,
     );
   }
 
-  SubscriptionOffer? _monthly(Storefront store, PlanTier tier) {
+  SubscriptionOffer? _periodOffer(
+    Storefront store,
+    PlanTier tier, {
+    required bool yearly,
+  }) {
     for (final o in store.subscriptions) {
-      if (o.tier == tier && !o.isYearly) return o;
+      if (o.tier == tier && o.isYearly == yearly) return o;
     }
     return null;
   }
 
-  ItemOffer? _itemOffer(Storefront store, String code) {
-    for (final o in [...store.mocks, ...store.packages]) {
-      if (o.code == code) return o;
-    }
-    return null;
-  }
-
-  void _buy() {
+  void _buy({required String productLabel, String? priceLabel}) {
     HapticHelper.selection();
     Get.back();
-    showPurchasePendingInfo();
+    openWhatsAppCheckout(
+      productLabel: productLabel,
+      priceLabel: priceLabel,
+    );
   }
 
   void _openStore() {
@@ -236,6 +307,22 @@ class _PaywallSheetState extends State<_PaywallSheet> {
       arguments:
           widget.subject == null ? null : {'subject': widget.subject!.name},
     );
+  }
+
+  void _openWallet() {
+    Get.back();
+    Get.toNamed(AppRoutes.coins);
+  }
+
+  bool _isSingleSubjectProduct(String code) =>
+      code.startsWith('SINGLE_SUBJECT_');
+
+  String _offerSubtitle(String code, double price, String currency) {
+    final priceLabel = formatAzn(price, currency: currency);
+    if (_isSingleSubjectProduct(code)) {
+      return '$priceLabel · ${'paywall_choose_subject'.tr}';
+    }
+    return priceLabel;
   }
 
   String get _titleKey => switch (widget.reason) {

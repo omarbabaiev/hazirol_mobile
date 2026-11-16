@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/app/routes/app_routes.dart';
@@ -38,6 +40,9 @@ class SessionController extends GetxController {
   final answers = <String, String>{}.obs;
   final flaggedQuestionIds = <String>{}.obs;
   final isTransitioning = false.obs;
+
+  /// Calculated from the server's `expiresAt`; null means untimed.
+  final remainingSeconds = RxnInt();
 
   final _questionDurations = <String, int>{};
   final _pendingWrites = <Future<void>>{};
@@ -112,6 +117,7 @@ class SessionController extends GetxController {
         selectedOptionId.value = answers[currentQuestion.id];
       }
       _startQuestionTimer();
+      _startDeadlineTimer();
     } on ApiException catch (e) {
       if (isClosed) return;
       SnackbarHelper.showError(e.message);
@@ -143,7 +149,10 @@ class SessionController extends GetxController {
       throw ApiException(message: 'test_session_no_questions'.tr);
     }
     try {
-      return await _exam.startAttempt(quizId);
+      return await _exam.startAttempt(
+        quizId,
+        payWithCoins: args.payWithCoins,
+      );
     } on ApiException catch (e) {
       if (e.status != 409) rethrow;
       final inProgress = await _exam.getInProgress();
@@ -175,6 +184,35 @@ class SessionController extends GetxController {
     _currentQuestionStartedAt = DateTime.now();
   }
 
+  Timer? _deadlineTimer;
+
+  void _startDeadlineTimer() {
+    _deadlineTimer?.cancel();
+    final expiresAt = _attempt?.expiresAt;
+    if (expiresAt == null) {
+      remainingSeconds.value = null;
+      return;
+    }
+
+    void refresh() {
+      final difference = expiresAt.difference(DateTime.now()).inMilliseconds;
+      final seconds = difference <= 0 ? 0 : (difference + 999) ~/ 1000;
+      remainingSeconds.value = seconds;
+      if (seconds == 0) {
+        _deadlineTimer?.cancel();
+        if (!_sessionCompleted && !isFinishing.value) _finishSession();
+      }
+    }
+
+    refresh();
+    if (remainingSeconds.value != 0) {
+      _deadlineTimer = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => refresh(),
+      );
+    }
+  }
+
   void _recordQuestionTime(String questionId) {
     final startedAt = _currentQuestionStartedAt;
     if (startedAt == null) return;
@@ -186,6 +224,7 @@ class SessionController extends GetxController {
 
   @override
   void onClose() {
+    _deadlineTimer?.cancel();
     _pageController?.dispose();
     super.onClose();
   }
@@ -281,16 +320,22 @@ class SessionController extends GetxController {
   }
 
   Future<void> openQuestionNavigator() async {
-    if (isTransitioning.value) return;
+    if (isTransitioning.value || isFinishing.value) return;
     HapticHelper.light();
 
-    final targetIndex = await QuestionNavigatorSheet.show(
+    final result = await QuestionNavigatorSheet.show(
       currentIndex: currentIndex.value,
       total: questions.length,
       answeredIndices: answeredIndices,
       flaggedIndices: flaggedIndices,
     );
 
+    if (result == null) return;
+    if (result.finish) {
+      await requestFinish();
+      return;
+    }
+    final targetIndex = result.index;
     if (targetIndex == null) return;
     await goToQuestion(targetIndex);
   }
@@ -299,18 +344,25 @@ class SessionController extends GetxController {
     if (isTransitioning.value || isFinishing.value) return;
 
     if (isLastQuestion) {
-      final unanswered =
-          questions.where((q) => !answers.containsKey(q.id)).length;
-      if (unanswered > 0) {
-        final confirmed = await _confirmFinish(unanswered);
-        if (!confirmed) return;
-      }
-      HapticHelper.success();
-      await _finishSession();
+      await requestFinish();
       return;
     }
 
     await goToQuestion(currentIndex.value + 1);
+  }
+
+  /// Finish from the question navigator sheet or the last-question CTA.
+  Future<void> requestFinish() async {
+    if (isTransitioning.value || isFinishing.value) return;
+
+    final unanswered =
+        questions.where((q) => !answers.containsKey(q.id)).length;
+    if (unanswered > 0) {
+      final confirmed = await _confirmFinish(unanswered);
+      if (!confirmed) return;
+    }
+    HapticHelper.success();
+    await _finishSession();
   }
 
   Future<void> goPrevious() async {
@@ -319,27 +371,21 @@ class SessionController extends GetxController {
   }
 
   Future<bool> _confirmFinish(int unanswered) async {
-    final result = await Get.dialog<bool>(
-      AlertDialog(
-        title: Text('test_finish_unanswered_title'.tr),
-        content: Text(
-          'test_finish_unanswered_message'.trParams({
-            'total': '${questions.length}',
-            'unanswered': '$unanswered',
-          }),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Get.back(result: false),
-            child: Text('cancel'.tr),
-          ),
-          TextButton(
-            onPressed: () => Get.back(result: true),
-            child: Text('test_finish_confirm'.tr),
-          ),
-        ],
-      ),
-      barrierDismissible: false,
+    final result = await SoftDialog.show<bool>(
+      title: 'test_finish_unanswered_title'.tr,
+      message: 'test_finish_unanswered_message'.trParams({
+        'total': '${questions.length}',
+        'unanswered': '$unanswered',
+      }),
+      icon: AppIcons.warning,
+      iconBackground: AppColors.secondary.withValues(alpha: 0.9),
+      iconColor: AppColors.secondaryDark,
+      cancelLabel: 'cancel'.tr,
+      confirmLabel: 'test_finish_confirm'.tr,
+      confirmBackground: AppColors.primary,
+      confirmForeground: AppColors.primaryDark,
+      onCancel: () => Get.back(result: false),
+      onConfirm: () => Get.back(result: true),
     );
     return result ?? false;
   }

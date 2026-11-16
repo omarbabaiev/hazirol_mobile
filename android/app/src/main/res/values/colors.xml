@@ -2,4 +2,6 @@
 <resources>
     <!-- AppColors.primary -->
     <color name="splash_background">#008ACE</color>
+    <!-- AppColors.lightBackground — adaptive launcher BG in light mode -->
+    <color name="ic_launcher_background">#F5F5F5</color>
 </resources>

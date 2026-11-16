@@ -3,6 +3,7 @@ import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/modules/subjects/subjects_models.dart';
+import 'package:hazirol_mobile/modules/subjects/widgets/subjects_progress_play_button.dart';
 import 'package:hazirol_mobile/modules/subjects/widgets/subjects_stars_row.dart';
 import 'package:hazirol_mobile/modules/subjects/widgets/tile_center_lock.dart';
 
@@ -66,9 +67,16 @@ class TopicListTile extends StatelessWidget {
                     ),
                     const Spacer(),
                     if (!locked)
-                      _PlayButton(accent: effectiveAccent, onTap: onTap)
+                      SubjectsProgressPlayButton(
+                        accent: effectiveAccent,
+                        progress: (topic.percent / 100).clamp(0.0, 1.0),
+                        completed: topic.completed || topic.percent >= 100,
+                        size: 40,
+                        iconSize: 24,
+                        onTap: onTap,
+                      )
                     else
-                      const SizedBox(width: 40, height: 40),
+                      const SizedBox(width: 48, height: 48),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -121,36 +129,6 @@ class TopicListTile extends StatelessWidget {
           ),
           if (locked) const TileCenterLock(),
         ],
-      ),
-    );
-  }
-}
-
-class _PlayButton extends StatelessWidget {
-  const _PlayButton({
-    required this.accent,
-    required this.onTap,
-  });
-
-  final Color accent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return ScalePress(
-      onTap: onTap,
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: accent,
-          shape: BoxShape.circle,
-        ),
-        child: const Icon(
-          Icons.play_arrow_rounded,
-          color: Colors.white,
-          size: 24,
-        ),
       ),
     );
   }

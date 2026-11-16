@@ -3,6 +3,9 @@ abstract class AppRoutes {
 
   /// Splash → login logo flight. Login reads this to reveal the form after the mark lands.
   static const splashLoginHandoff = 'splash-login-handoff';
+
+  /// Splash → track select logo flight. Track select reveals content after the mark lands.
+  static const splashTrackHandoff = 'splash-track-handoff';
   static const onboarding = '/onboarding';
   static const trackSelect = '/tracks/select';
   static const login = '/login';
@@ -35,6 +38,7 @@ abstract class AppRoutes {
   static const xpHistory = '/xp-history';
   static const payments = '/payments';
   static const referral = '/referral';
+  static const coins = '/coins';
   static const rankMap = '/rank-map';
   static const leaderboardProfile = '/leaderboard/profile';
 }

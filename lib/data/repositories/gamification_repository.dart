@@ -8,12 +8,20 @@ class GamificationRepository {
 
   final ApiClient _client;
 
-  Future<GamificationProfile> getProfile() async {
-    final json =
-        await _client.get(ApiConstants.gamificationProfile, auth: true);
+  Future<GamificationProfile> getProfile({String? trackId}) async {
+    final json = await _client.get(
+      ApiConstants.gamificationProfile,
+      auth: true,
+      headers: _trackHeader(trackId),
+    );
     return json == null
         ? const GamificationProfile()
         : GamificationProfile.fromJson(json);
+  }
+
+  Map<String, String>? _trackHeader(String? trackId) {
+    if (trackId == null || trackId.isEmpty) return null;
+    return {'X-Track-Id': trackId};
   }
 
   Future<CheckInResult> checkIn() async {

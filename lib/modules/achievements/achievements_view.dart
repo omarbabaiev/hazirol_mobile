@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
 import 'package:hazirol_mobile/core/widgets/app_refresh_indicator.dart';
@@ -17,11 +16,8 @@ class AchievementsView extends StatelessWidget {
       Get.put(ProfileController(), permanent: true);
     }
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
     return Scaffold(
-      backgroundColor:
-          isDark ? AppColors.darkBackground : AppColors.lightBackground,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: Text('achievements'.tr),
         leading: AppBackButton(onPressed: Get.back),
@@ -43,7 +39,10 @@ class AchievementsView extends StatelessWidget {
               AppSpacing.xl,
             ),
             children: const [
-              ProfileAchievementsSection(showSectionTitle: false),
+              ProfileAchievementsSection(
+                showSectionTitle: false,
+                showRankHeader: false,
+              ),
             ],
           );
         }),

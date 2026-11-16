@@ -2,154 +2,114 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
+import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
+import 'package:hazirol_mobile/core/widgets/soft_card.dart';
 import 'package:hazirol_mobile/modules/home/home_controller.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 
-class HomePrimaryCta extends StatefulWidget {
+class HomePrimaryCta extends StatelessWidget {
   const HomePrimaryCta({super.key});
-
-  @override
-  State<HomePrimaryCta> createState() => _HomePrimaryCtaState();
-}
-
-class _HomePrimaryCtaState extends State<HomePrimaryCta>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse;
-
-  @override
-  void initState() {
-    super.initState();
-    _pulse = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 2400),
-    )..repeat(reverse: true);
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final controller = Get.find<HomeController>();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textTheme = Theme.of(context).textTheme;
+    final fill = Color.lerp(
+      AppColors.surface(isDark),
+      AppColors.primary,
+      isDark ? 0.12 : 0.06,
+    )!;
 
     return Obx(() {
       controller.progressRx.value;
       final progress = controller.primaryCtaProgress.clamp(0.0, 1.0);
       final nextLabel = controller.primaryCtaNextLabel;
 
-      return AnimatedBuilder(
-        animation: _pulse,
-        builder: (context, child) {
-          final glow = 0.12 + (_pulse.value * 0.08);
-          return ScalePress(
-            onTap: () {
-              HapticHelper.medium();
-              controller.onPrimaryCta();
-            },
-            child: Container(
-              width: double.infinity,
-              clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(22),
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF0B2E4F),
-                    Color(0xFF0A2744),
-                    Color(0xFF091F38),
-                  ],
-                ),
-                border: Border.all(
-                  color: AppColors.primary.withValues(alpha: 0.28),
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primary.withValues(alpha: glow * 0.45),
-                    blurRadius: 26,
-                    offset: const Offset(0, 12),
-                    spreadRadius: -10,
+      return ScalePress(
+        onTap: () {
+          HapticHelper.medium();
+          controller.onPrimaryCta();
+        },
+        child: SoftCard(
+          color: fill,
+          radius: AppSpacing.radiusXl,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.md,
+            14,
+            AppSpacing.sm + AppSpacing.xs,
+            14,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: Text(
+                      controller.primaryCtaTitle,
+                      style: textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        height: 1.15,
+                        letterSpacing: -0.3,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(
+                        alpha: isDark ? 0.22 : 0.12,
+                      ),
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Icon(
+                      AppIcons.play,
+                      color: AppColors.primary,
+                      size: 22,
+                    ),
                   ),
                 ],
               ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            controller.primaryCtaTitle,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                  height: 1.15,
-                                ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.08),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          alignment: Alignment.center,
-                          child: const Icon(
-                            AppIcons.play,
-                            color: AppColors.primaryLight,
-                            size: 22,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      controller.primaryCtaSubtitle,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: Colors.white.withValues(alpha: 0.65),
-                          ),
-                    ),
-                    const SizedBox(height: 12),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(99),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 5,
-                        backgroundColor: Colors.white.withValues(alpha: 0.12),
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                          AppColors.primaryLight,
-                        ),
-                      ),
-                    ),
-                    if (nextLabel != null) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        nextLabel,
-                        style: const TextStyle(
-                          color: AppColors.primaryLight,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ],
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                controller.primaryCtaSubtitle,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: AppColors.textSecondary(isDark),
                 ),
               ),
-            ),
-          );
-        },
+              const SizedBox(height: AppSpacing.sm + AppSpacing.xs),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+                child: LinearProgressIndicator(
+                  value: progress,
+                  minHeight: 5,
+                  backgroundColor: AppColors.primary.withValues(
+                    alpha: isDark ? 0.18 : 0.12,
+                  ),
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    AppColors.primary,
+                  ),
+                ),
+              ),
+              if (nextLabel != null) ...[
+                const SizedBox(height: AppSpacing.sm + 2),
+                Text(
+                  nextLabel,
+                  style: textTheme.labelLarge?.copyWith(
+                    color: AppColors.primary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
       );
     });
   }

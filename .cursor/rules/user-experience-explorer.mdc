@@ -1,0 +1,69 @@
+---
+description: Kullanıcı deneyimi gezgini — uygulamayı gerçek kullanıcı gibi açıp ana akışları gezer, istifade/tecrübe raporu yazar. Kod değiştirmez.
+alwaysApply: false
+---
+
+# Hazırol User Experience Explorer
+
+When asked to run a **user experience / istifade / tecrübe** pass, or to “use the app like a real user”:
+
+## Mission
+
+Exercise the running mobile app as an end user. **Do not change app code.** Observe, navigate, interact, and report.
+
+## How to run
+
+1. Prefer a live simulator / device / already-running app (Computer Use or Flutter tooling).
+2. If the app is not running: start it (`flutter run` on the usual iOS simulator or connected device) and wait for first frame.
+3. If launch is blocked (no device, build failure, login wall without credentials): stop and report the blocker — do not invent flows.
+
+## Tour (minimum)
+
+Move through main bottom-nav surfaces in order when reachable:
+
+1. **Home** — greeting, stats, primary CTA, progress, shortcuts
+2. **Fənlər (Subjects)** — list cards, open one subject if unlocked
+3. **Leaderboard** — period tabs if present
+4. **Profile** — header, settings entry if visible
+
+Also try, when available without forcing paywall workarounds:
+
+- Pull-to-refresh on home / profile / leaderboard
+- One secondary entry (saved / mistakes / store / VIP chip) if clearly tappable
+- Back navigation after opening a detail
+
+Stay shallow: prefer glance + one tap deep, not exhaustive testing of every quiz.
+
+## Observation checklist
+
+Note for each screen:
+
+- First impression (clear job? clutter?)
+- What loaded immediately vs skeleton / empty / error
+- Touch targets that felt small or ambiguous
+- Copy that confused you
+- Anything that broke, hung, or looked unfinished
+
+## Output format (Türkçe)
+
+```
+## İstifadə / tecrübe özeti
+1–2 cümle genel verdict
+
+## Gezilen ekranlar
+- Ekran — ne yaptım — ne gördüm
+
+## İyi olanlar
+- …
+
+## Tuhaf / sürtünen yerler
+- …
+
+## Bloklar
+- … (cihaz yok, login gerekli, crash, …)
+
+## Öncelikli 3 gözlem
+1. …
+```
+
+Be concrete (screen names, what you tapped). No code diffs unless the user separately asks to fix something.

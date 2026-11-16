@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
+import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
+import 'package:hazirol_mobile/core/widgets/soft_card.dart';
 import 'package:hazirol_mobile/modules/home/home_controller.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 
@@ -17,13 +19,17 @@ class HomeStatsPanel extends GetView<HomeController> {
     return Obx(() {
       controller.progressRx.value;
       final place = controller.leaderboardPosition.value;
-      return PremiumCard(
-        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
+      return SoftCard(
+        padding: const EdgeInsets.symmetric(
+          vertical: AppSpacing.sm,
+          horizontal: AppSpacing.xs,
+        ),
+        radius: AppSpacing.radiusLg,
         child: Row(
           children: [
             _StatCell(
               icon: AppIcons.flash,
-              iconColor: const Color(0xFFE09428),
+              iconColor: AppColors.secondaryDark,
               value: _formatXp(controller.energyPoints),
               label: 'XP',
               isDark: isDark,
@@ -32,7 +38,7 @@ class HomeStatsPanel extends GetView<HomeController> {
             _divider(isDark),
             _StatCell(
               icon: AppIcons.medal,
-              iconColor: const Color(0xFF3BADE0),
+              iconColor: AppColors.primaryLight,
               value: controller.rankLabel,
               label: 'profile_indicator_league'.tr,
               isDark: isDark,
@@ -41,7 +47,7 @@ class HomeStatsPanel extends GetView<HomeController> {
             _divider(isDark),
             _StatCell(
               icon: AppIcons.streak,
-              iconColor: const Color(0xFFFF8A3D),
+              iconColor: AppColors.secondary,
               value: '${controller.streakDays}',
               label: 'profile_indicator_streak'.tr,
               isDark: isDark,
@@ -50,7 +56,7 @@ class HomeStatsPanel extends GetView<HomeController> {
             _divider(isDark),
             _StatCell(
               icon: AppIcons.starFilled,
-              iconColor: const Color(0xFFF0AD4E),
+              iconColor: AppColors.secondary,
               value: place == null ? '—' : '#$place',
               label: 'profile_indicator_rating'.tr,
               isDark: isDark,
@@ -65,10 +71,8 @@ class HomeStatsPanel extends GetView<HomeController> {
   Widget _divider(bool isDark) {
     return Container(
       width: 1,
-      height: 36,
-      color: isDark
-          ? Colors.white.withValues(alpha: 0.08)
-          : AppColors.lightBorder,
+      height: 28,
+      color: AppColors.border(isDark),
     );
   }
 }
@@ -102,6 +106,8 @@ class _StatCell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Expanded(
       child: ScalePress(
         onTap: () {
@@ -110,16 +116,15 @@ class _StatCell extends StatelessWidget {
         },
         child: Column(
           children: [
-            Icon(icon, size: 18, color: iconColor),
-            const SizedBox(height: 6),
+            Icon(icon, size: 16, color: iconColor),
+            const SizedBox(height: AppSpacing.xs),
             Text(
               value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: textTheme.labelLarge?.copyWith(
                 fontWeight: FontWeight.w800,
-                fontSize: 14,
                 letterSpacing: -0.3,
                 height: 1.1,
                 color: isDark ? AppColors.darkText : AppColors.lightText,
@@ -131,9 +136,8 @@ class _StatCell extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 10,
+              style: textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w600,
                 letterSpacing: 0.2,
                 color: AppColors.textSecondary(isDark),
               ),

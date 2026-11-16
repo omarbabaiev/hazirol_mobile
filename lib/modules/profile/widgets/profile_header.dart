@@ -5,10 +5,11 @@ import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/core/utils/xp_level.dart';
-import 'package:hazirol_mobile/core/widgets/soft_card.dart';
+import 'package:hazirol_mobile/core/theme/rank_frame_asset.dart';
 import 'package:hazirol_mobile/modules/leaderboard/rank_mark.dart';
 import 'package:hazirol_mobile/modules/leaderboard/widgets/leaderboard_rank_avatar.dart';
 import 'package:hazirol_mobile/modules/profile/profile_controller.dart';
+import 'package:hazirol_mobile/modules/profile/widgets/profile_load_states.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_rank_progress.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_stats_card.dart';
 
@@ -26,7 +27,7 @@ class _AvatarWithLevel extends GetView<ProfileController> {
       controller.progressRx.value;
       controller.userVersion.value;
       final uploading = controller.isUploadingAvatar.value;
-      final photoSize = size * 0.86;
+      final photoSize = size * rankFrameAvatarFrac;
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
@@ -35,37 +36,35 @@ class _AvatarWithLevel extends GetView<ProfileController> {
         },
         child: SizedBox(
           width: size,
-          height: size + 12,
+          height: size,
           child: Stack(
-            clipBehavior: Clip.none,
-            alignment: Alignment.topCenter,
+            alignment: Alignment.center,
             children: [
               LeaderboardRankAvatar(
                 fileId: controller.photoFileId,
                 initial: controller.userInitial,
                 xp: controller.energyPoints,
                 rankLabel: controller.rankLabel,
+                rankTier: controller.rankTier,
+                rankDivision: controller.rankDivision,
                 surfaceColor: page,
                 size: size,
               ),
               if (uploading)
-                Positioned(
-                  top: (size - photoSize) / 2,
-                  child: Container(
-                    width: photoSize,
-                    height: photoSize,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.black.withValues(alpha: 0.35),
-                    ),
-                    alignment: Alignment.center,
-                    child: const SizedBox(
-                      width: 28,
-                      height: 28,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2.4,
-                        color: Colors.white,
-                      ),
+                Container(
+                  width: photoSize,
+                  height: photoSize,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.black.withValues(alpha: 0.35),
+                  ),
+                  alignment: Alignment.center,
+                  child: const SizedBox(
+                    width: 28,
+                    height: 28,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.4,
+                      color: Colors.white,
                     ),
                   ),
                 ),
@@ -83,37 +82,8 @@ class ProfileHeader extends GetView<ProfileController> {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final textTheme = Theme.of(context).textTheme;
-
     if (!controller.hasProfile) {
-      return SoftCard(
-        child: Column(
-          children: [
-            Icon(
-              AppIcons.user,
-              size: 48,
-              color: AppColors.textSecondary(isDark).withValues(alpha: 0.9),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            Text(
-              'profile_empty_title'.tr,
-              style: textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              'profile_empty_desc'.tr,
-              style: textTheme.bodyMedium?.copyWith(
-                color: AppColors.textSecondary(isDark),
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      );
+      return const ProfileEmptyCard();
     }
 
     return Obx(() {
@@ -125,7 +95,7 @@ class ProfileHeader extends GetView<ProfileController> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const _AvatarWithLevel(size: 96),
+              const _AvatarWithLevel(size: 116),
               const SizedBox(width: AppSpacing.md),
               const Expanded(child: ProfileStatsCard(instagramStyle: true)),
             ],
@@ -147,11 +117,10 @@ class _RankXpCard extends GetView<ProfileController> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
     final xp = controller.energyPoints;
-    final next = controller.nextXpThreshold;
-    final goal = (next != null && next > 0)
-        ? next
-        : XpLevel.levelFor(xp) * XpLevel.xpPerLevel;
-    final progress = (next != null && next > 0)
+    final band = XpLevel.bandFor(xp);
+    final next = controller.nextXpThreshold ?? band.nextMinXp;
+    final progress = (controller.nextXpThreshold != null &&
+            controller.nextXpThreshold! > 0)
         ? controller.rankProgress
         : XpLevel.progress(xp);
     final tier = resolvedRankTier(
@@ -159,8 +128,11 @@ class _RankXpCard extends GetView<ProfileController> {
       xp: xp,
     );
     final colors = rankTierColors(tier);
+    final metal = XpLevel.metalLabelKey(band.tier).tr;
+    final fallback =
+        band.roman.isEmpty ? metal : '$metal ${band.roman}';
     final title =
-        leaderboardRankTitle(controller.rankLabel) ?? controller.rankLabel;
+        leaderboardRankTitle(controller.rankLabel) ?? fallback;
     final muted = AppColors.textSecondary(isDark);
 
     return GestureDetector(
@@ -178,18 +150,6 @@ class _RankXpCard extends GetView<ProfileController> {
           children: [
             Row(
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color:
-                        colors.accent.withValues(alpha: isDark ? 0.18 : 0.14),
-                  ),
-                  alignment: Alignment.center,
-                  child: Icon(AppIcons.diamond, size: 20, color: colors.accent),
-                ),
-                const SizedBox(width: 12),
                 Expanded(
                   child: Text(
                     title,
@@ -197,15 +157,18 @@ class _RankXpCard extends GetView<ProfileController> {
                     overflow: TextOverflow.ellipsis,
                     style: textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
+                      color: colors.deep,
                     ),
                   ),
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Text(
-                  'profile_xp_fraction'.trParams({
-                    'current': '$xp',
-                    'next': '$goal',
-                  }),
+                  next == null
+                      ? 'home_rank_xp'.trParams({'xp': '$xp'})
+                      : 'profile_xp_fraction'.trParams({
+                          'current': '$xp',
+                          'next': '$next',
+                        }),
                   style: textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),
@@ -230,47 +193,16 @@ class _RankXpCard extends GetView<ProfileController> {
                     FractionallySizedBox(
                       alignment: Alignment.centerLeft,
                       widthFactor: progress.clamp(0.0, 1.0),
-                      child: const ColoredBox(color: AppColors.primary),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [colors.accent, colors.deep],
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                HapticHelper.selection();
-                controller.onStreakCardTap();
-              },
-              child: Row(
-                children: [
-                  Icon(
-                    AppIcons.streak,
-                    size: 18,
-                    color: const Color(0xFFF08A24),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'home_streak_days'
-                          .trParams({'days': '${controller.streakDays}'}),
-                      style: textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  if (controller.longestStreak > 0)
-                    Text(
-                      'leaderboard_detail_streak_record'.trParams({
-                        'days': '${controller.longestStreak}',
-                      }),
-                      style: textTheme.bodySmall?.copyWith(
-                        color: muted,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                ],
               ),
             ),
           ],
@@ -279,3 +211,4 @@ class _RankXpCard extends GetView<ProfileController> {
     );
   }
 }
+

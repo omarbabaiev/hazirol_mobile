@@ -2,4 +2,6 @@
 <resources>
     <!-- AppColors.primary — same brand color in dark mode -->
     <color name="splash_background">#008ACE</color>
+    <!-- AppColors.darkBackground — adaptive launcher BG in dark mode -->
+    <color name="ic_launcher_background">#0A1018</color>
 </resources>

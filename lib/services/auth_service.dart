@@ -66,6 +66,12 @@ class AuthService {
     await _storage.write(StorageKeys.profilePhotoFileId(id), fileId);
   }
 
+  Future<void> clearProfilePhotoFileId() async {
+    final id = _accountId;
+    if (id == null) return;
+    await _storage.remove(StorageKeys.profilePhotoFileId(id));
+  }
+
   String? get _accountId {
     if (!hasAccount) return null;
     final id = claims?.subject ?? _storage.read<String>(StorageKeys.userId);

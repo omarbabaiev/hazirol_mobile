@@ -441,9 +441,30 @@ class SubjectsController extends GetxController {
         ? subject.name
         : (visuals.labelKey.isNotEmpty ? visuals.labelKey.tr : subject.code);
 
+    final totalTopics = overview?.totalTopics ??
+        (topicsLoaded ? topics.length : progressList?.length ?? 0);
+    final completedTopics = overview?.completedTopics ??
+        (topicsLoaded
+            ? topics.where((t) => t.completed).length
+            : progressList?.where((t) => t.completed).length ?? 0);
+
+    // List-card play-ring: only backend progress is shown.  A decorative
+    // fallback here made untouched subjects look partially completed.
     final int percent;
     final int stars;
-    if (topics.isNotEmpty) {
+    final apiPct = overview?.progressPct;
+    if (apiPct != null) {
+      percent = apiPct.clamp(0, 100);
+      stars = topics.isNotEmpty
+          ? SubjectsVisuals.subjectStarsFromTopicStars(
+              topics.map((t) => t.bestStars),
+            )
+          : progressList != null && progressList.isNotEmpty
+              ? SubjectsVisuals.subjectStarsFromTopicStars(
+                  progressList.map(_starsFromTopicProgress),
+                )
+              : 0;
+    } else if (topics.isNotEmpty) {
       percent = topics.fold<int>(0, (s, t) => s + t.percent) ~/ topics.length;
       stars = SubjectsVisuals.subjectStarsFromTopicStars(
         topics.map((t) => t.bestStars),
@@ -457,17 +478,13 @@ class SubjectsController extends GetxController {
       stars = SubjectsVisuals.subjectStarsFromTopicStars(
         progressList.map(_starsFromTopicProgress),
       );
+    } else if (overview != null && totalTopics > 0) {
+      percent = ((completedTopics * 100) / totalTopics).round().clamp(0, 100);
+      stars = 0;
     } else {
       percent = 0;
       stars = 0;
     }
-
-    final totalTopics = overview?.totalTopics ??
-        (topicsLoaded ? topics.length : progressList?.length ?? 0);
-    final completedTopics = overview?.completedTopics ??
-        (topicsLoaded
-            ? topics.where((t) => t.completed).length
-            : progressList?.where((t) => t.completed).length ?? 0);
 
     final noTopics = totalTopics == 0 &&
         progressList != null &&

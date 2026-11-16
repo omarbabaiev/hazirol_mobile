@@ -127,32 +127,18 @@ class StoreView extends GetView<StoreController> {
                     'store_feat_one_subject',
                     'store_feat_subject_exams',
                     'store_feat_explanations',
-                    'store_feat_no_ads',
                   ],
                   isDark: isDark,
                   subjectPicker: true,
                 ),
-              if (fullOffer == null && singleOffer == null)
-                _Message(text: 'store_empty'.tr, isDark: isDark),
-              if (store.bundle != null && store.bundle!.savingPct > 0) ...[
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'store_bundle_hint'.trParams({
-                    'pct': '${store.bundle!.savingPct}',
-                  }),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppColors.textSecondary(isDark),
-                      ),
-                ),
-              ],
               if (store.mocks.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.xl),
                 _SectionTitle(text: 'store_mocks_title'.tr),
                 const SizedBox(height: AppSpacing.sm),
-                for (final item in store.mocks)
+                for (final offer in store.mocks)
                   _ItemOfferTile(
-                    offer: item,
-                    currency: store.currency,
+                    offer: offer,
+                    currency: controller.currency,
                     isDark: isDark,
                   ),
               ],
@@ -160,13 +146,18 @@ class StoreView extends GetView<StoreController> {
                 const SizedBox(height: AppSpacing.lg),
                 _SectionTitle(text: 'store_packages_title'.tr),
                 const SizedBox(height: AppSpacing.sm),
-                for (final item in store.packages)
+                for (final offer in store.packages)
                   _ItemOfferTile(
-                    offer: item,
-                    currency: store.currency,
+                    offer: offer,
+                    currency: controller.currency,
                     isDark: isDark,
                   ),
               ],
+              if (fullOffer == null &&
+                  singleOffer == null &&
+                  store.mocks.isEmpty &&
+                  store.packages.isEmpty)
+                _Message(text: 'store_empty'.tr, isDark: isDark),
               if (controller.quotableProducts.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.xl),
                 _SectionTitle(text: 'store_promo_check_title'.tr),
@@ -209,7 +200,8 @@ class _PromoQuoteCard extends GetView<StoreController> {
             ),
             const SizedBox(height: AppSpacing.sm),
             DropdownButtonFormField<String>(
-              value: selected,
+              key: ValueKey(selected),
+              initialValue: selected,
               isExpanded: true,
               decoration: _inputDecoration('store_promo_product'.tr),
               items: [
@@ -244,6 +236,10 @@ class _PromoQuoteCard extends GetView<StoreController> {
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(0, 56),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
                   onPressed: busy ? null : controller.checkPromo,
                   child: busy
                       ? const AppLoadingIndicator(size: 18, color: Colors.white)
@@ -433,7 +429,7 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
-class _ItemOfferTile extends StatelessWidget {
+class _ItemOfferTile extends GetView<StoreController> {
   final ItemOffer offer;
   final String currency;
   final bool isDark;
@@ -446,7 +442,6 @@ class _ItemOfferTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final subtitle = <String>[
       if (offer.units > 1) 'store_units'.trParams({'count': '${offer.units}'}),
       if (offer.savingPct != null && offer.savingPct! > 0)
@@ -455,55 +450,50 @@ class _ItemOfferTile extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-      child: Material(
-        color: AppColors.surface(isDark),
-        borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-          onTap: offer.includedInPlan
-              ? null
-              : () {
-                  HapticHelper.light();
-                  showPurchasePendingInfo();
-                },
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.md),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        productLabel(offer.code),
-                        style: textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      if (subtitle.isNotEmpty) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          subtitle,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary(isDark),
+      child: ScalePress(
+        onTap: offer.includedInPlan
+            ? () {}
+            : () {
+                HapticHelper.light();
+                controller.buyItem(offer);
+              },
+        child: PremiumCard(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      productLabel(offer.code),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
                           ),
-                        ),
-                      ],
+                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: AppColors.textSecondary(isDark),
+                            ),
+                      ),
                     ],
-                  ),
+                  ],
                 ),
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  offer.includedInPlan
-                      ? 'store_included'.tr
-                      : formatAzn(offer.price, currency: currency),
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ],
-            ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(
+                offer.includedInPlan
+                    ? 'store_included'.tr
+                    : formatAzn(offer.price, currency: currency),
+                style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w900,
+                      color: AppColors.primary,
+                    ),
+              ),
+            ],
           ),
         ),
       ),
@@ -573,19 +563,19 @@ class _PlanCard extends GetView<StoreController> {
           if (subjectPicker && controller.subjects.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.md),
             Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: controller.subjects.map((s) {
-                final selected = controller.selectedSubjectId.value == s.id;
-                return ChoiceChip(
-                  label: Text(s.name),
-                  selected: selected,
-                  onSelected: (_) {
-                    HapticHelper.selection();
-                    controller.selectSubject(s.id);
-                  },
-                );
-              }).toList(),
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.sm,
+              children: [
+                for (final subject in controller.subjects)
+                  ChoiceChip(
+                    label: Text(subject.name),
+                    selected: controller.selectedSubjectId.value == subject.id,
+                    onSelected: (_) {
+                      HapticHelper.selection();
+                      controller.selectSubject(subject.id);
+                    },
+                  ),
+              ],
             ),
           ],
           const SizedBox(height: AppSpacing.md),
@@ -611,7 +601,7 @@ class _PlanCard extends GetView<StoreController> {
             ),
           const SizedBox(height: AppSpacing.md),
           FilledButton(
-            onPressed: offer.current ? null : controller.buy,
+            onPressed: offer.current ? null : () => controller.buy(offer),
             child: Text(
               offer.current ? 'store_current_badge'.tr : 'store_subscribe'.tr,
             ),

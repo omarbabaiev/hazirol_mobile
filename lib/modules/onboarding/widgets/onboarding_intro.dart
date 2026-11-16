@@ -104,8 +104,7 @@ class _OnboardingIntroState extends State<OnboardingIntro> {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: Scaffold(
-        backgroundColor:
-            isDark ? AppColors.darkBackground : AppColors.lightBackground,
+        backgroundColor: Colors.transparent,
         body: Stack(
           children: [
             Positioned.fill(

@@ -6,6 +6,19 @@ import 'package:hazirol_mobile/data/models/profile_models.dart';
 
 const kAchievementMedalGoldAsset = 'assets/images/medal_gold_front.png';
 
+/// Per-achievement badge PNGs. Falls back to the generic gold disc.
+String achievementBadgeAsset(String id) {
+  return switch (id) {
+    'first_test' => 'assets/images/achievement_badge_first_test.png',
+    'streak_7' => 'assets/images/achievement_badge_streak_7.png',
+    'mocker' => 'assets/images/achievement_badge_mocker.png',
+    'xp_1000' => 'assets/images/achievement_badge_xp_1000.png',
+    'tests_50' => 'assets/images/achievement_badge_tests_50.png',
+    'victory' => 'assets/images/achievement_badge_victory.png',
+    _ => kAchievementMedalGoldAsset,
+  };
+}
+
 /// Nailiyyətlər siyahısı və detail üçün eyni ön üz üslubu.
 class AchievementMedalFace extends StatelessWidget {
   const AchievementMedalFace({
@@ -17,6 +30,8 @@ class AchievementMedalFace extends StatelessWidget {
 
   final AchievementModel achievement;
   final double size;
+
+  /// Locked silhouette stroke color.
   final Color? lineColor;
 
   @override
@@ -30,7 +45,11 @@ class AchievementMedalFace extends StatelessWidget {
       );
     }
 
-    return AchievementMedalGoldFront(size: size);
+    return AchievementMedalGoldFront(
+      size: size,
+      assetPath: achievementBadgeAsset(achievement.id),
+      unlocked: true,
+    );
   }
 }
 
@@ -88,65 +107,69 @@ class AchievementMedalLinePainter extends CustomPainter {
       oldDelegate.color != color;
 }
 
-/// Qızıl metal rozet ön üzü (asset).
+/// Metal rozet ön üzü — achievement-specific badge asset.
 class AchievementMedalGoldFront extends StatelessWidget {
   const AchievementMedalGoldFront({
     super.key,
     required this.size,
+    this.assetPath = kAchievementMedalGoldAsset,
     this.unlocked = true,
   });
 
   final double size;
+  final String assetPath;
   final bool unlocked;
+
+  static const _greyscale = ColorFilter.matrix(<double>[
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0.2126,
+    0.7152,
+    0.0722,
+    0,
+    0,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ]);
 
   @override
   Widget build(BuildContext context) {
+    final isGeneric = assetPath == kAchievementMedalGoldAsset;
     Widget image = Image.asset(
-      kAchievementMedalGoldAsset,
+      assetPath,
       width: size,
       height: size,
-      fit: BoxFit.cover,
+      fit: isGeneric ? BoxFit.cover : BoxFit.contain,
       filterQuality: FilterQuality.high,
     );
 
     if (!unlocked) {
-      image = ColorFiltered(
-        colorFilter: const ColorFilter.matrix(<double>[
-          0.2126,
-          0.7152,
-          0.0722,
-          0,
-          0,
-          0.2126,
-          0.7152,
-          0.0722,
-          0,
-          0,
-          0.2126,
-          0.7152,
-          0.0722,
-          0,
-          0,
-          0,
-          0,
-          0,
-          1,
-          0,
-        ]),
-        child: image,
-      );
+      image = ColorFiltered(colorFilter: _greyscale, child: image);
     }
 
     return SizedBox(
       width: size,
       height: size,
-      child: ClipOval(
-        child: Transform.scale(
-          // Qara kənarı kəsib qızıl dairəni tam doldurmaq üçün
-          scale: 1.06,
-          child: image,
-        ),
-      ),
+      child: isGeneric
+          ? ClipOval(
+              child: Transform.scale(
+                // Qara kənarı kəsib qızıl dairəni tam doldurmaq üçün
+                scale: 1.06,
+                child: image,
+              ),
+            )
+          : image,
     );
   }
 }

@@ -17,8 +17,7 @@ class StatsView extends GetView<StatsController> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Scaffold(
-      backgroundColor:
-          isDark ? AppColors.darkBackground : AppColors.lightBackground,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(title: Text('stats_title'.tr)),
       body: AppRefreshIndicator(
         onRefresh: controller.refreshStats,

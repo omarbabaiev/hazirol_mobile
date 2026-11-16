@@ -21,16 +21,29 @@ class ResultQuestionTimes extends StatelessWidget {
         Text(
           'test_result_question_times_title'.tr,
           style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
               ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        ...questionStats.map((stat) {
-          return Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: _QuestionTimeTile(stat: stat),
-          );
-        }),
+        SoftCard(
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+          child: Column(
+            children: [
+              for (var i = 0; i < questionStats.length; i++) ...[
+                if (i > 0)
+                  Divider(
+                    height: 1,
+                    indent: AppSpacing.md,
+                    endIndent: AppSpacing.md,
+                    color: AppColors.border(
+                      Theme.of(context).brightness == Brightness.dark,
+                    ),
+                  ),
+                _QuestionTimeTile(stat: questionStats[i]),
+              ],
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -44,25 +57,27 @@ class _QuestionTimeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final statusColor = !stat.wasAnswered
-        ? AppColors.lightTextSecondary
-        : stat.isCorrect
-            ? AppColors.primary
-            : AppColors.error;
-    final statusIcon = !stat.wasAnswered
-        ? Icons.radio_button_unchecked_rounded
-        : stat.isCorrect
-            ? AppIcons.check
-            : AppIcons.cancel;
+    final muted = AppColors.textSecondary(isDark);
+    final titleColor = isDark ? AppColors.darkText : AppColors.lightText;
 
-    return SoftCard(
+    final Color statusColor;
+    final IconData? statusIcon;
+    if (!stat.wasAnswered) {
+      statusColor = muted;
+      statusIcon = null;
+    } else if (stat.isCorrect) {
+      statusColor = AppColors.primary;
+      statusIcon = AppIcons.check;
+    } else {
+      statusColor = AppColors.error;
+      statusIcon = AppIcons.cancel;
+    }
+
+    return Padding(
       padding: const EdgeInsets.symmetric(
         horizontal: AppSpacing.md,
         vertical: AppSpacing.sm + 2,
       ),
-      color: stat.wasFlagged
-          ? AppColors.sand.withValues(alpha: isDark ? 0.42 : 0.88)
-          : null,
       child: Row(
         children: [
           Container(
@@ -70,13 +85,13 @@ class _QuestionTimeTile extends StatelessWidget {
             height: 32,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: statusColor.withValues(alpha: 0.35),
-              borderRadius: BorderRadius.circular(8),
+              color: AppColors.accentFill(statusColor, isDark),
+              borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
             ),
             child: Text(
               '${stat.questionNumber}',
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                     color: statusColor,
                   ),
             ),
@@ -89,19 +104,23 @@ class _QuestionTimeTile extends StatelessWidget {
                 'seconds': '${stat.durationSeconds}',
               }),
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w600,
+                    color: titleColor,
                   ),
             ),
           ),
           if (stat.wasFlagged) ...[
-            Icon(
+            const Icon(
               AppIcons.flag,
               size: 16,
-              color: AppColors.secondary.withValues(alpha: 0.9),
+              color: AppColors.secondary,
             ),
-            const SizedBox(width: AppSpacing.xs),
+            const SizedBox(width: AppSpacing.sm),
           ],
-          Icon(statusIcon, size: 18, color: statusColor),
+          if (statusIcon != null) ...[
+            const SizedBox(width: AppSpacing.sm),
+            Icon(statusIcon, size: 18, color: statusColor),
+          ],
         ],
       ),
     );

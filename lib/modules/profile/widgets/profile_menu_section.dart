@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
+import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
+import 'package:hazirol_mobile/core/widgets/plan_app_bar_button.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/modules/profile/profile_controller.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_setting_tile.dart';
@@ -106,15 +108,53 @@ class ProfileTitleActions extends GetView<ProfileController> {
             );
           }),
         ),
-        _HeaderIconButton(
-          icon: AppIcons.settings,
-          isDark: isDark,
+        PlanAppBarButton(
           onTap: () {
             HapticHelper.selection();
-            controller.openSettings();
+            controller.onSubscriptionTap();
           },
         ),
+        const SizedBox(width: AppSpacing.sm),
+        ProfileSettingsAppBarButton(compact: true, isDark: isDark),
       ],
+    );
+  }
+}
+
+class ProfileSettingsAppBarButton extends StatelessWidget {
+  const ProfileSettingsAppBarButton({
+    super.key,
+    this.compact = false,
+    this.isDark,
+  });
+
+  final bool compact;
+  final bool? isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark =
+        isDark ?? Theme.of(context).brightness == Brightness.dark;
+    final controller = Get.find<ProfileController>();
+
+    if (compact) {
+      return _HeaderIconButton(
+        icon: AppIcons.settings,
+        isDark: dark,
+        onTap: () {
+          HapticHelper.selection();
+          controller.openSettings();
+        },
+      );
+    }
+
+    return IconButton(
+      tooltip: 'settings'.tr,
+      icon: const Icon(AppIcons.settings),
+      onPressed: () {
+        HapticHelper.selection();
+        controller.openSettings();
+      },
     );
   }
 }
@@ -138,7 +178,7 @@ class _HeaderIconButton extends StatelessWidget {
         width: 42,
         height: 42,
         decoration: BoxDecoration(
-          color: isDark ? AppColors.darkSurface : Colors.white,
+          color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
@@ -148,7 +188,7 @@ class _HeaderIconButton extends StatelessWidget {
             ),
           ],
           border: Border.all(
-            color: isDark ? Colors.white.withValues(alpha: 0.08) : Colors.white,
+            color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
           ),
         ),
         child: Icon(

@@ -1,4 +1,7 @@
 import 'package:get/get.dart';
+import 'package:hazirol_mobile/modules/home/home_controller.dart';
+import 'package:hazirol_mobile/modules/leaderboard/leaderboard_controller.dart';
+import 'package:hazirol_mobile/modules/profile/profile_controller.dart';
 
 class MainController extends GetxController {
   static const tabHome = 0;
@@ -16,6 +19,7 @@ class MainController extends GetxController {
     if (index == tabIndex.value) return;
     tabDirection.value = index > tabIndex.value ? 1 : -1;
     tabIndex.value = index;
+    _notifyTabVisible(index);
   }
 
   void onNavTap(int index) {
@@ -35,4 +39,19 @@ class MainController extends GetxController {
   void goToLeaderboard() => goToTab(tabLeaderboard);
 
   void goToProfile() => goToTab(tabProfile);
+
+  /// Soft background refresh for the newly visible tab (keeps cached UI).
+  void _notifyTabVisible(int index) {
+    if (index == tabHome && Get.isRegistered<HomeController>()) {
+      Get.find<HomeController>().onTabVisible();
+      return;
+    }
+    if (index == tabLeaderboard && Get.isRegistered<LeaderboardController>()) {
+      Get.find<LeaderboardController>().onTabVisible();
+      return;
+    }
+    if (index == tabProfile && Get.isRegistered<ProfileController>()) {
+      Get.find<ProfileController>().onTabVisible();
+    }
+  }
 }

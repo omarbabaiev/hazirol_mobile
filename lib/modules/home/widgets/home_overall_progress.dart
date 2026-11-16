@@ -39,10 +39,15 @@ class HomeOverallProgress extends GetView<HomeController> {
               letterSpacing: -0.2,
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
+          const SizedBox(height: AppSpacing.sm),
           SoftCard(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-            radius: AppSpacing.radiusXl,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.md,
+              AppSpacing.sm + 2,
+              AppSpacing.md,
+              AppSpacing.sm + 2,
+            ),
+            radius: AppSpacing.radiusLg,
             color: fill,
             child: Row(
               children: [
@@ -51,7 +56,7 @@ class HomeOverallProgress extends GetView<HomeController> {
                   label: '$percent%',
                   isDark: isDark,
                 ),
-                const SizedBox(width: 18),
+                const SizedBox(width: AppSpacing.md),
                 Expanded(
                   child: Column(
                     children: [
@@ -61,7 +66,7 @@ class HomeOverallProgress extends GetView<HomeController> {
                         filled: true,
                         isDark: isDark,
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: AppSpacing.sm),
                       _TopicStatRow(
                         count: left,
                         label: 'home_topics_left_short'.tr,
@@ -165,8 +170,8 @@ class _ProgressArc extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 108,
-      height: 72,
+      width: 96,
+      height: 64,
       child: CustomPaint(
         painter: _ArcPainter(
           progress: percent.clamp(0.0, 1.0),
@@ -180,7 +185,7 @@ class _ProgressArc extends StatelessWidget {
           alignment: const Alignment(0, 0.45),
           child: Text(
             label,
-            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w900,
                   letterSpacing: -0.6,
                   height: 1,
@@ -207,7 +212,7 @@ class _ArcPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const stroke = 10.0;
+    const stroke = 9.0;
     const startAngle = math.pi * 1.08;
     const sweep = math.pi * 0.84;
 
