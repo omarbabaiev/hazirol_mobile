@@ -160,25 +160,38 @@ class HomeExamPlanCard extends GetView<HomeController> {
     });
   }
 
-  String _prepLabel(ExamPrep? prep, ExamGoal goal) {
-    if (prep?.active == true) {
-      return 'exam_prep_days'.trParams({'days': '${prep!.daysLeft}'});
-    }
-    if (prep?.startsOn != null) {
-      return 'exam_prep_starts'.trParams({'date': _dateLabel(prep!.startsOn!)});
-    }
-    final days = goal.daysUntilExam;
-    return days == null
-        ? 'exam_goal_schedule_waiting'.tr
-        : 'exam_goal_days_left'.trParams({'days': '$days'});
-  }
+  String _prepLabel(ExamPrep? prep, ExamGoal goal) =>
+      prepExamGoalLabel(prep, goal);
 
-  void _openEditor(BuildContext context, ExamGoal goal) {
-    showAppSheet<void>(
-      context: context,
-      builder: (_) => _ExamGoalEditor(initialGoal: goal),
-    );
+  void _openEditor(BuildContext context, ExamGoal goal) =>
+      showExamGoalEditor(context, goal);
+}
+
+void showExamGoalEditor(BuildContext context, ExamGoal goal) {
+  showAppSheet<void>(
+    context: context,
+    builder: (_) => _ExamGoalEditor(initialGoal: goal),
+  );
+}
+
+String prepExamGoalLabel(ExamPrep? prep, ExamGoal goal) {
+  if (prep?.active == true) {
+    return 'exam_prep_days'.trParams({'days': '${prep!.daysLeft}'});
   }
+  if (prep?.startsOn != null) {
+    return 'exam_prep_starts'.trParams({
+      'date': formatExamGoalDate(prep!.startsOn!),
+    });
+  }
+  final days = goal.daysUntilExam;
+  return days == null
+      ? 'exam_goal_schedule_waiting'.tr
+      : 'exam_goal_days_left'.trParams({'days': '$days'});
+}
+
+String formatExamGoalDate(DateTime value) {
+  return '${value.day.toString().padLeft(2, '0')}.'
+      '${value.month.toString().padLeft(2, '0')}.${value.year}';
 }
 
 class _ExamGoalEditor extends StatefulWidget {
@@ -298,7 +311,4 @@ class _ExamGoalEditorState extends State<_ExamGoalEditor> {
   }
 }
 
-String _dateLabel(DateTime value) {
-  return '${value.day.toString().padLeft(2, '0')}.'
-      '${value.month.toString().padLeft(2, '0')}.${value.year}';
-}
+String _dateLabel(DateTime value) => formatExamGoalDate(value);

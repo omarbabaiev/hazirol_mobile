@@ -13,12 +13,10 @@ import 'package:hazirol_mobile/modules/home/widgets/home_achievements_grid.dart'
 import 'package:hazirol_mobile/modules/home/widgets/home_action_grid.dart';
 import 'package:hazirol_mobile/modules/home/widgets/home_alerts_strip.dart';
 import 'package:hazirol_mobile/modules/home/widgets/home_banners_carousel.dart';
+import 'package:hazirol_mobile/modules/home/widgets/home_bento_hero.dart';
+import 'package:hazirol_mobile/modules/home/widgets/home_bento_metrics.dart';
 import 'package:hazirol_mobile/modules/home/widgets/home_daily_missions.dart';
-import 'package:hazirol_mobile/modules/home/widgets/home_exam_plan_card.dart';
 import 'package:hazirol_mobile/modules/home/widgets/home_overall_progress.dart';
-import 'package:hazirol_mobile/modules/home/widgets/home_primary_cta.dart';
-import 'package:hazirol_mobile/modules/home/widgets/home_readiness_card.dart';
-import 'package:hazirol_mobile/modules/home/widgets/home_stats_panel.dart';
 import 'package:hazirol_mobile/modules/home/widgets/home_weak_topics.dart';
 
 class HomeView extends GetView<HomeController> {
@@ -72,25 +70,29 @@ class HomeView extends GetView<HomeController> {
                           sliver: SliverList(
                             delegate: SliverChildListDelegate(
                               const [
-                                // Glance: alert → stats → exam countdown → continue → readiness → progress
+                                // ─── 1. Glance: Alerts strip (if any) ───────────────────
                                 HomeAlertsStrip(),
-                                HomeStatsPanel(),
+
+                                // ─── 2. Bento Hero Card (2×1: Countdown + Continue) ─────
+                                HomeBentoHero(),
                                 SizedBox(height: AppSpacing.sm),
-                                HomeExamPlanCard(),
-                                SizedBox(height: AppSpacing.sm),
-                                HomePrimaryCta(),
-                                SizedBox(height: AppSpacing.sm),
-                                HomeReadinessCard(),
-                                SizedBox(height: AppSpacing.md),
-                                HomeOverallProgress(),
+
+                                // ─── 3. Bento Twin Metrics (1×1: Streak & Readiness) ─────
+                                HomeBentoMetrics(),
+                                SizedBox(height: AppSpacing.sm + 2),
+
+                                // ─── 4. Quick Action Grid (2×2: Fənlər, Sınaq, Səhv, Saxla)
+                                HomeActionGrid(),
                                 SizedBox(height: AppSpacing.lg),
-                                // Focus: missions + weak topics only
+
+                                // ─── 5. Focus: Missions + Weak topics ────────────────────
                                 HomeDailyMissions(),
                                 SizedBox(height: AppSpacing.md),
                                 HomeWeakTopics(),
                                 SizedBox(height: AppSpacing.lg),
-                                // Navigate: shortcuts → promo → badge
-                                HomeActionGrid(),
+
+                                // ─── 6. Progress & Horizons ──────────────────────────────
+                                HomeOverallProgress(),
                                 SizedBox(height: AppSpacing.md),
                                 HomeBannersCarousel(),
                                 HomeAchievementsGrid(),
