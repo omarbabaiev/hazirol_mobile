@@ -785,6 +785,20 @@ class AzAz extends Translations {
           'test_result_duration': 'Vaxt',
           'test_result_total': 'Ümumi sual',
           'test_result_retry': 'Yenidən cəhd et',
+          'test_result_retry_mistakes': 'Səhvləri təkrarlayın (@count)',
+          'test_result_share': 'Nəticəni paylaş',
+          'test_result_share_title': 'Nəticəni Paylaş',
+          'test_result_share_desc':
+              'İmtahan uğurunu dostlarınla və ya sosial şəbəkələrdə bölüş.',
+          'test_result_share_message':
+              'Hazırol-da @topic sınağından @score% nəticə topladım! 🎯 Sən də biliklərini sına: https://hazirol.az',
+          'test_result_share_whatsapp': 'WhatsApp ilə paylaş',
+          'test_result_copy_text': 'Mətni kopyala',
+          'test_result_copied': 'Nəticə mətni kopyalandı',
+          'test_result_filter_all': 'Hamısı (@count)',
+          'test_result_filter_wrong': 'Səhvlər (@count)',
+          'test_result_filter_blank': 'Boş (@count)',
+          'test_result_filter_correct': 'Düzgün (@count)',
           'test_result_back_to_tests': 'Fənlərə qayıt',
           'test_result_fresh_note':
               'Progresiz rejimdə nəticə statistikana və progresinə əlavə olunmur.',

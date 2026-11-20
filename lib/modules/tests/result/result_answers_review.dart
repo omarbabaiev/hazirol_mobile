@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
@@ -10,8 +11,10 @@ import 'package:hazirol_mobile/data/models/exam_models.dart';
 import 'package:hazirol_mobile/core/widgets/remote_image.dart';
 import 'package:hazirol_mobile/modules/saved/widgets/save_toggle_button.dart';
 
-/// Per-question answer review from the finished attempt.
-class ResultAnswersReview extends StatelessWidget {
+enum _ReviewFilter { all, wrong, blank, correct }
+
+/// Per-question answer review from the finished attempt with quick filter chips.
+class ResultAnswersReview extends StatefulWidget {
   final List<ResultItem> items;
   final ValueChanged<ResultItem> onLockedExplanation;
 
@@ -22,8 +25,35 @@ class ResultAnswersReview extends StatelessWidget {
   });
 
   @override
+  State<ResultAnswersReview> createState() => _ResultAnswersReviewState();
+}
+
+class _ResultAnswersReviewState extends State<ResultAnswersReview> {
+  _ReviewFilter _selectedFilter = _ReviewFilter.all;
+
+  @override
   Widget build(BuildContext context) {
-    final sorted = [...items]..sort((a, b) => a.position.compareTo(b.position));
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sorted = [...widget.items]
+      ..sort((a, b) => a.position.compareTo(b.position));
+
+    final wrongCount =
+        sorted.where((it) => !it.isCorrect && !it.isBlank).length;
+    final blankCount = sorted.where((it) => it.isBlank).length;
+    final correctCount = sorted.where((it) => it.isCorrect).length;
+
+    final filtered = sorted.where((item) {
+      switch (_selectedFilter) {
+        case _ReviewFilter.all:
+          return true;
+        case _ReviewFilter.wrong:
+          return !item.isCorrect && !item.isBlank;
+        case _ReviewFilter.blank:
+          return item.isBlank;
+        case _ReviewFilter.correct:
+          return item.isCorrect;
+      }
+    }).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -35,14 +65,78 @@ class ResultAnswersReview extends StatelessWidget {
               ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        for (var i = 0; i < sorted.length; i++) ...[
-          if (i > 0) const SizedBox(height: AppSpacing.sm),
-          _AnswerTile(
-            item: sorted[i],
-            number: i + 1,
-            onTap: () => _openDetails(sorted[i], i + 1),
+
+        // Quick status filter chips
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: Row(
+            children: [
+              _FilterChip(
+                label: 'test_result_filter_all'
+                    .trParams({'count': '${sorted.length}'}),
+                selected: _selectedFilter == _ReviewFilter.all,
+                onTap: () => setState(() => _selectedFilter = _ReviewFilter.all),
+                isDark: isDark,
+              ),
+              const SizedBox(width: AppSpacing.xs),
+              if (wrongCount > 0) ...[
+                _FilterChip(
+                  label: 'test_result_filter_wrong'
+                      .trParams({'count': '$wrongCount'}),
+                  selected: _selectedFilter == _ReviewFilter.wrong,
+                  selectedColor: AppColors.error,
+                  onTap: () =>
+                      setState(() => _selectedFilter = _ReviewFilter.wrong),
+                  isDark: isDark,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+              ],
+              if (blankCount > 0) ...[
+                _FilterChip(
+                  label: 'test_result_filter_blank'
+                      .trParams({'count': '$blankCount'}),
+                  selected: _selectedFilter == _ReviewFilter.blank,
+                  selectedColor: AppColors.secondary,
+                  onTap: () =>
+                      setState(() => _selectedFilter = _ReviewFilter.blank),
+                  isDark: isDark,
+                ),
+                const SizedBox(width: AppSpacing.xs),
+              ],
+              _FilterChip(
+                label: 'test_result_filter_correct'
+                    .trParams({'count': '$correctCount'}),
+                selected: _selectedFilter == _ReviewFilter.correct,
+                selectedColor: AppColors.successColor(isDark),
+                onTap: () =>
+                    setState(() => _selectedFilter = _ReviewFilter.correct),
+                isDark: isDark,
+              ),
+            ],
           ),
-        ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+
+        if (filtered.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
+            child: Center(
+              child: Text(
+                'Bu kateqoriyada sual yoxdur',
+                style: TextStyle(color: AppColors.textSecondary(isDark)),
+              ),
+            ),
+          )
+        else
+          for (var i = 0; i < filtered.length; i++) ...[
+            if (i > 0) const SizedBox(height: AppSpacing.sm),
+            _AnswerTile(
+              item: filtered[i],
+              number: filtered[i].position,
+              onTap: () => _openDetails(filtered[i], filtered[i].position),
+            ),
+          ],
       ],
     );
   }
@@ -54,15 +148,66 @@ class ResultAnswersReview extends StatelessWidget {
         number: number,
         onLockedExplanation: () {
           Get.back();
-          onLockedExplanation(item);
+          widget.onLockedExplanation(item);
         },
       ),
     );
   }
 }
 
+class _FilterChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Color? selectedColor;
+  final VoidCallback onTap;
+  final bool isDark;
+
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    this.selectedColor,
+    required this.onTap,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final activeColor = selectedColor ?? AppColors.primary;
+    return GestureDetector(
+      onTap: () {
+        HapticHelper.selection();
+        onTap();
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected
+              ? activeColor.withValues(alpha: isDark ? 0.25 : 0.15)
+              : (isDark ? AppColors.darkInput : AppColors.lightInput),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+          border: Border.all(
+            color: selected
+                ? activeColor
+                : AppColors.border(isDark).withValues(alpha: 0.5),
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            color: selected ? activeColor : AppColors.textSecondary(isDark),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 Color _outcomeColor(ResultItem item, bool isDark) {
-  if (item.isCorrect) return AppColors.primary;
+  if (item.isCorrect) return AppColors.successColor(isDark);
   if (item.isBlank) return AppColors.textSecondary(isDark);
   return AppColors.error;
 }
@@ -306,7 +451,7 @@ class _OptionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color? accent = isCorrect
-        ? AppColors.primary
+        ? AppColors.successColor(isDark)
         : isSelected
             ? AppColors.error
             : null;
@@ -338,7 +483,11 @@ class _OptionRow extends StatelessWidget {
             ),
           ),
           if (isCorrect)
-            const Icon(AppIcons.check, size: 18, color: AppColors.primary)
+            Icon(
+              AppIcons.check,
+              size: 18,
+              color: AppColors.successColor(isDark),
+            )
           else if (isSelected)
             const Icon(AppIcons.close, size: 18, color: AppColors.error),
         ],

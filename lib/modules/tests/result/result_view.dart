@@ -49,6 +49,11 @@ class ResultView extends GetView<ResultController> {
               automaticallyImplyLeading: false,
               actions: [
                 IconButton(
+                  icon: const Icon(AppIcons.share),
+                  tooltip: 'test_result_share'.tr,
+                  onPressed: () => controller.openShareSheet(context),
+                ),
+                IconButton(
                   icon: const Icon(AppIcons.home),
                   tooltip: 'home'.tr,
                   onPressed: controller.goHome,
@@ -145,7 +150,9 @@ class ResultView extends GetView<ResultController> {
                     child: _ResultFooterActions(
                       fromHistory: result.fromHistory,
                       hasUnanswered: hasUnanswered,
+                      wrongCount: controller.wrongCount,
                       onReviewUnanswered: controller.reviewUnanswered,
+                      onRetryMistakes: controller.retryMistakes,
                       onRetry: controller.retry,
                       onBackToTests: controller.backToTests,
                     ),
@@ -168,14 +175,18 @@ class _ResultFooterActions extends StatelessWidget {
   const _ResultFooterActions({
     required this.fromHistory,
     required this.hasUnanswered,
+    required this.wrongCount,
     required this.onReviewUnanswered,
+    required this.onRetryMistakes,
     required this.onRetry,
     required this.onBackToTests,
   });
 
   final bool fromHistory;
   final bool hasUnanswered;
+  final int wrongCount;
   final VoidCallback onReviewUnanswered;
+  final VoidCallback onRetryMistakes;
   final VoidCallback onRetry;
   final VoidCallback onBackToTests;
 
@@ -197,10 +208,57 @@ class _ResultFooterActions extends StatelessWidget {
             onPressed: onReviewUnanswered,
           ),
           const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  label: 'test_result_retry'.tr,
+                  isOutlined: true,
+                  onPressed: onRetry,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: AppButton(
+                  label: 'test_result_back_to_tests'.tr,
+                  isOutlined: true,
+                  onPressed: onBackToTests,
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    }
+
+    if (wrongCount > 0) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
           AppButton(
-            label: 'test_result_retry'.tr,
-            isOutlined: true,
-            onPressed: onRetry,
+            label: 'test_result_retry_mistakes'
+                .trParams({'count': '$wrongCount'}),
+            onPressed: onRetryMistakes,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(
+                child: AppButton(
+                  label: 'test_result_retry'.tr,
+                  isOutlined: true,
+                  onPressed: onRetry,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: AppButton(
+                  label: 'test_result_back_to_tests'.tr,
+                  isOutlined: true,
+                  onPressed: onBackToTests,
+                ),
+              ),
+            ],
           ),
         ],
       );

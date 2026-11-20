@@ -9,6 +9,9 @@ abstract class AppColors {
   static const secondaryDark = Color(0xFFE09428);
   static const error = Color(0xFFD9534F);
   static const errorDark = Color(0xFFB94A48);
+  static const success = Color(0xFF22C55E);
+  static const successDark = Color(0xFF16A34A);
+  static const successLight = Color(0xFF4ADE80);
 
   // Accent surfaces
   static const sage = Color(0xFFB8DFF5);
@@ -102,6 +105,8 @@ abstract class AppColors {
         color,
         isDark ? 0.18 : 0.1,
       )!;
+
+  static Color successColor(bool isDark) => isDark ? successLight : successDark;
 
   static Color border(bool isDark) => isDark ? darkBorder : lightBorder;
 

@@ -93,6 +93,7 @@ abstract class AppIcons {
   static const gift = Iconsax.gift;
   static const coin = Iconsax.coin;
   static const share = Iconsax.export_1;
+  static const copy = Iconsax.copy;
   static const link = Iconsax.link_21;
   static const school = Iconsax.teacher;
   static const rocket = Iconsax.airplane;

@@ -167,7 +167,7 @@ class _AnswerBreakdownBar extends StatelessWidget {
           runSpacing: AppSpacing.xs,
           children: [
             _LegendItem(
-              color: AppColors.primary,
+              color: AppColors.successColor(isDark),
               label: '${'test_result_correct'.tr} $correctCount',
               muted: muted,
             ),
@@ -193,7 +193,7 @@ class _AnswerBreakdownBar extends StatelessWidget {
                 if (correctFlex > 0)
                   Expanded(
                     flex: correctFlex,
-                    child: const ColoredBox(color: AppColors.primary),
+                    child: ColoredBox(color: AppColors.successColor(isDark)),
                   ),
                 if (wrongFlex > 0)
                   Expanded(

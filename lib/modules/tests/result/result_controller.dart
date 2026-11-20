@@ -1,8 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/core/utils/xp_level.dart';
+import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
 import 'package:hazirol_mobile/data/models/exam_models.dart';
+import 'package:hazirol_mobile/modules/tests/result/result_share_sheet.dart';
 import 'package:hazirol_mobile/services/catalog_service.dart';
 import 'package:hazirol_mobile/data/models/prep_profile_models.dart';
 import 'package:hazirol_mobile/data/models/subscription_models.dart';
@@ -122,9 +125,37 @@ class ResultController extends GetxController {
     );
   }
 
+  int get wrongCount => result.wrongCount;
+
   void retry() {
     HapticHelper.medium();
     Get.offNamed(AppRoutes.testSession, arguments: _sessionArgs());
+  }
+
+  void retryMistakes() {
+    HapticHelper.medium();
+    Get.offNamed(
+      AppRoutes.testSession,
+      arguments: TestSessionArgs(
+        topicId: 'mistakes',
+        topicTitle: 'mistakes_review_title'.tr,
+        mode: SessionMode.mistakesReview,
+        review: ReviewKind.mistakes,
+        subjectId: result.subjectId,
+      ),
+    );
+  }
+
+  void openShareSheet(BuildContext context) {
+    HapticHelper.light();
+    showAppSheet<void>(
+      context: context,
+      builder: (_) => ResultShareSheet(
+        result: result,
+        rankLabel: rankLabel,
+        durationLabel: durationLabel,
+      ),
+    );
   }
 
   void reviewUnanswered() {
