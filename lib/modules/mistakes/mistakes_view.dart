@@ -571,18 +571,16 @@ class _MetaChip extends StatelessWidget {
   final String label;
   final bool isDark;
   final bool muted;
-  final Color? color;
 
   const _MetaChip({
     required this.label,
     required this.isDark,
     this.muted = false,
-    this.color,
   });
 
   @override
   Widget build(BuildContext context) {
-    final tint = color ?? AppColors.primary;
+    const tint = AppColors.primary;
     return Container(
       constraints: const BoxConstraints(maxWidth: 160),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -602,13 +600,9 @@ class _MetaChip extends StatelessWidget {
               fontWeight: FontWeight.w700,
               color: muted
                   ? AppColors.textSecondary(isDark)
-                  : (color != null
-                      ? (isDark && color == AppColors.primary
-                          ? AppColors.primaryLight
-                          : color)
-                      : (isDark
-                          ? AppColors.primaryLight
-                          : AppColors.primaryDark)),
+                  : (isDark
+                      ? AppColors.primaryLight
+                      : AppColors.primaryDark),
             ),
       ),
     );

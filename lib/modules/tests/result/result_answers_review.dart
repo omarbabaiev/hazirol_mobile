@@ -391,13 +391,7 @@ class _AnswerDetailSheet extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: AppSpacing.xs),
-              Text(
-                _answerSummary(item),
-                style: textTheme.labelLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: _outcomeColor(item, isDark),
-                ),
-              ),
+              _OutcomeComparisonBanner(item: item, isDark: isDark),
               if (item.explanationVisible && explanation.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.md),
                 Text(
@@ -492,6 +486,166 @@ class _OptionRow extends StatelessWidget {
             const Icon(AppIcons.close, size: 18, color: AppColors.error),
         ],
       ),
+    );
+  }
+}
+
+class _OutcomeComparisonBanner extends StatelessWidget {
+  final ResultItem item;
+  final bool isDark;
+
+  const _OutcomeComparisonBanner({
+    required this.item,
+    required this.isDark,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (item.isCorrect) {
+      return Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm + 2,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.accentFill(AppColors.successColor(isDark), isDark),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          border: Border.all(
+            color: AppColors.successColor(isDark).withValues(alpha: 0.35),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              AppIcons.check,
+              size: 20,
+              color: AppColors.successColor(isDark),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                '${'result_your_answer'.trParams({'label': item.selectedLabel ?? ''})} · Düzgündür!',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: AppColors.successColor(isDark),
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (item.isBlank) {
+      return Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.sm + 2,
+        ),
+        decoration: BoxDecoration(
+          color: AppColors.secondary.withValues(alpha: isDark ? 0.16 : 0.08),
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          border: Border.all(
+            color: AppColors.secondary.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Row(
+          children: [
+            const Icon(
+              AppIcons.info,
+              size: 20,
+              color: AppColors.secondaryDark,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                '${'result_blank'.tr} · ${'result_correct_answer'.trParams({'label': item.correctLabel ?? '-'})}',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: isDark ? AppColors.darkText : AppColors.secondaryDark,
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    // Wrong answer: Side-by-side comparison
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + 2,
+              vertical: AppSpacing.sm,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.error.withValues(alpha: isDark ? 0.2 : 0.08),
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+              border: Border.all(
+                color: AppColors.error.withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(AppIcons.close, size: 16, color: AppColors.error),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    'result_your_answer'.trParams({'label': item.selectedLabel ?? ''}),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: AppColors.error,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.sm + 2,
+              vertical: AppSpacing.sm,
+            ),
+            decoration: BoxDecoration(
+              color: AppColors.accentFill(AppColors.successColor(isDark), isDark),
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+              border: Border.all(
+                color: AppColors.successColor(isDark).withValues(alpha: 0.35),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  AppIcons.check,
+                  size: 16,
+                  color: AppColors.successColor(isDark),
+                ),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
+                    'result_correct_answer'.trParams({'label': item.correctLabel ?? '-'}),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: AppColors.successColor(isDark),
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

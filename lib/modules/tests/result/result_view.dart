@@ -13,10 +13,7 @@ import 'package:hazirol_mobile/modules/tests/result/result_answers_review.dart';
 import 'package:hazirol_mobile/modules/tests/result/result_controller.dart';
 import 'package:hazirol_mobile/modules/tests/widgets/result_celebration_overlay.dart';
 import 'package:hazirol_mobile/modules/tests/widgets/result_score_card.dart';
-import 'package:hazirol_mobile/modules/tests/widgets/result_stats_grid.dart';
 import 'package:hazirol_mobile/modules/tests/widgets/result_subject_scores.dart';
-import 'package:hazirol_mobile/modules/tests/widgets/result_stars_feedback.dart';
-import 'package:hazirol_mobile/modules/tests/widgets/result_xp_feedback.dart';
 
 class ResultView extends GetView<ResultController> {
   const ResultView({super.key});
@@ -79,32 +76,17 @@ class ResultView extends GetView<ResultController> {
                           wrongCount: result.wrongCount,
                           unansweredCount: controller.unansweredCount,
                           totalQuestions: result.totalQuestions,
-                        ),
-                      ),
-                      if (result.countsTowardProgress &&
-                          result.earnedStars > 0) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        _ResultStagger(
-                          index: stagger++,
-                          child: ResultStarsFeedback(result: result),
-                        ),
-                      ],
-                      if (!result.fromHistory) ...[
-                        const SizedBox(height: AppSpacing.md),
-                        _ResultStagger(
-                          index: stagger++,
-                          child: ResultXpFeedback(
-                            result: result,
-                            rankLabel: controller.rankLabel,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: AppSpacing.lg),
-                      _ResultStagger(
-                        index: stagger++,
-                        child: ResultStatsGrid(
                           durationLabel: controller.durationLabel,
-                          totalQuestions: result.totalQuestions,
+                          earnedXp: result.countsTowardProgress
+                              ? result.earnedXp
+                              : 0,
+                          rankLabel: controller.rankLabel,
+                          earnedStars: result.countsTowardProgress
+                              ? result.earnedStars
+                              : 0,
+                          isNewStarRecord: result.isNewStarRecord,
+                          countsTowardProgress: result.countsTowardProgress,
+                          fromHistory: result.fromHistory,
                         ),
                       ),
                       if (result.subjectScores.isNotEmpty) ...[
