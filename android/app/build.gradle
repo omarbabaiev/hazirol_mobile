@@ -10,8 +10,8 @@ android {
     namespace = "com.hazirol.mobile"
     // image_picker's androidx deps require compiling against API 36.
     compileSdk = 36
-    // Local NDK 27.0.12077973 was malformed; use installed side-by-side NDK.
-    ndkVersion = "27.2.12479018"
+    // Highest NDK required by plugins (jni plugin requires 28.2.13676358)
+    ndkVersion = "28.2.13676358"
 
     compileOptions {
         coreLibraryDesugaringEnabled = true

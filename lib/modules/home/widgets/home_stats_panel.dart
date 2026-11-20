@@ -52,6 +52,7 @@ class HomeStatsPanel extends GetView<HomeController> {
               label: 'profile_indicator_streak'.tr,
               isDark: isDark,
               onTap: controller.onStreakTap,
+              highlight: controller.streakDays > 0,
             ),
             _divider(isDark),
             _StatCell(
@@ -94,6 +95,7 @@ class _StatCell extends StatelessWidget {
   final String label;
   final bool isDark;
   final VoidCallback onTap;
+  final bool highlight;
 
   const _StatCell({
     required this.icon,
@@ -102,6 +104,7 @@ class _StatCell extends StatelessWidget {
     required this.label,
     required this.isDark,
     required this.onTap,
+    this.highlight = false,
   });
 
   @override
@@ -116,7 +119,22 @@ class _StatCell extends StatelessWidget {
         },
         child: Column(
           children: [
-            Icon(icon, size: 16, color: iconColor),
+            SizedBox(
+              height: 22,
+              child: Center(
+                child: Container(
+                  padding: EdgeInsets.all(highlight ? 3 : 0),
+                  decoration: highlight
+                      ? BoxDecoration(
+                          color:
+                              iconColor.withValues(alpha: isDark ? 0.22 : 0.14),
+                          shape: BoxShape.circle,
+                        )
+                      : null,
+                  child: Icon(icon, size: 16, color: iconColor),
+                ),
+              ),
+            ),
             const SizedBox(height: AppSpacing.xs),
             Text(
               value,

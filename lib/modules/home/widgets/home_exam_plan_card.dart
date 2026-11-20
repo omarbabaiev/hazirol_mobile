@@ -28,6 +28,7 @@ class HomeExamPlanCard extends GetView<HomeController> {
 
       return PremiumCard(
         padding: const EdgeInsets.all(AppSpacing.md),
+        onTap: !hasGoal ? () => _openEditor(context, goal) : null,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -71,23 +72,54 @@ class HomeExamPlanCard extends GetView<HomeController> {
                     ),
               )
             else ...[
-              Text(
-                'exam_goal_date_target'.trParams({
-                  'date': _dateLabel(date!),
-                  'target': goal.targetScorePct == null
-                      ? '—'
-                      : '${goal.targetScorePct}%',
-                }),
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 5,
                     ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                _prepLabel(prep, goal),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: AppColors.textSecondary(isDark),
+                    decoration: BoxDecoration(
+                      color: AppColors.secondary.withValues(
+                        alpha: isDark ? 0.22 : 0.14,
+                      ),
+                      borderRadius:
+                          BorderRadius.circular(AppSpacing.radiusPill),
                     ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          AppIcons.clock,
+                          size: 14,
+                          color: AppColors.secondaryDark,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          _prepLabel(prep, goal),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.secondaryDark,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    'exam_goal_date_target'.trParams({
+                      'date': _dateLabel(date!),
+                      'target': goal.targetScorePct == null
+                          ? '—'
+                          : '${goal.targetScorePct}%',
+                    }),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textSecondary(isDark),
+                        ),
+                  ),
+                ],
               ),
               if (prep?.active == true && prep!.days.isNotEmpty) ...[
                 const SizedBox(height: AppSpacing.sm),

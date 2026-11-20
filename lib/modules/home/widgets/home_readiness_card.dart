@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
+import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/modules/home/home_controller.dart';
 import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
@@ -30,38 +31,55 @@ class HomeReadinessCard extends GetView<HomeController> {
           children: [
             Row(
               children: [
-                if (hasPrediction) ...[
-                  Text(
-                    '${summary.percent}%',
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: accent,
-                          letterSpacing: -0.4,
+                if (hasPrediction)
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Text(
+                          '${summary.percent}%',
+                          style:
+                              Theme.of(context).textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: accent,
+                                    letterSpacing: -0.4,
+                                  ),
                         ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    summary.levelKey.tr,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
+                        const SizedBox(width: 8),
+                        Text(
+                          summary.levelKey.tr,
+                          style:
+                              Theme.of(context).textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
                         ),
-                  ),
-                  if (summary.riskTopicCount > 0) ...[
-                    Text(
-                      '  ·  ',
-                      style: TextStyle(color: AppColors.textSecondary(isDark)),
-                    ),
-                    Text(
-                      'home_readiness_risk_topics'.trParams({
-                        'count': '${summary.riskTopicCount}',
-                      }),
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: AppColors.textSecondary(isDark),
-                            fontWeight: FontWeight.w500,
+                        if (summary.riskTopicCount > 0) ...[
+                          Text(
+                            '  ·  ',
+                            style: TextStyle(
+                              color: AppColors.textSecondary(isDark),
+                            ),
                           ),
+                          Flexible(
+                            child: Text(
+                              'home_readiness_risk_topics'.trParams({
+                                'count': '${summary.riskTopicCount}',
+                              }),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: AppColors.textSecondary(isDark),
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                  ],
-                ] else
+                  )
+                else
                   Expanded(
                     child: Text(
                       'home_readiness_insufficient'.tr,
@@ -71,7 +89,7 @@ class HomeReadinessCard extends GetView<HomeController> {
                           ),
                     ),
                   ),
-                const Spacer(),
+                const SizedBox(width: AppSpacing.sm),
                 ScalePress(
                   onTap: () {
                     HapticHelper.medium();

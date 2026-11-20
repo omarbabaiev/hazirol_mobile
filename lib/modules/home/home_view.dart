@@ -14,8 +14,10 @@ import 'package:hazirol_mobile/modules/home/widgets/home_action_grid.dart';
 import 'package:hazirol_mobile/modules/home/widgets/home_alerts_strip.dart';
 import 'package:hazirol_mobile/modules/home/widgets/home_banners_carousel.dart';
 import 'package:hazirol_mobile/modules/home/widgets/home_daily_missions.dart';
+import 'package:hazirol_mobile/modules/home/widgets/home_exam_plan_card.dart';
 import 'package:hazirol_mobile/modules/home/widgets/home_overall_progress.dart';
 import 'package:hazirol_mobile/modules/home/widgets/home_primary_cta.dart';
+import 'package:hazirol_mobile/modules/home/widgets/home_readiness_card.dart';
 import 'package:hazirol_mobile/modules/home/widgets/home_stats_panel.dart';
 import 'package:hazirol_mobile/modules/home/widgets/home_weak_topics.dart';
 
@@ -70,11 +72,15 @@ class HomeView extends GetView<HomeController> {
                           sliver: SliverList(
                             delegate: SliverChildListDelegate(
                               const [
-                                // Glance: alert → stats → continue → progress
+                                // Glance: alert → stats → exam countdown → continue → readiness → progress
                                 HomeAlertsStrip(),
                                 HomeStatsPanel(),
                                 SizedBox(height: AppSpacing.sm),
+                                HomeExamPlanCard(),
+                                SizedBox(height: AppSpacing.sm),
                                 HomePrimaryCta(),
+                                SizedBox(height: AppSpacing.sm),
+                                HomeReadinessCard(),
                                 SizedBox(height: AppSpacing.md),
                                 HomeOverallProgress(),
                                 SizedBox(height: AppSpacing.lg),
