@@ -445,11 +445,6 @@ class AzAz extends Translations {
           'leaderboard_standing_gap': 'Öndəkinə @xp XP qalıb',
           'leaderboard_standing_gap_nudge':
               'Öndəkinə @xp XP qalıb (~@tests test ilə #@rank ol)',
-          'leaderboard_countdown_week': 'Həftənin bitməsinə: @time qaldı',
-          'leaderboard_countdown_month': 'Ayın bitməsinə: @time qaldı',
-          'leaderboard_countdown_all_time': 'Bütün zamanların ümumi reytinqi',
-          'leaderboard_promotion_zone': 'Yüksəliş zonası (Top 10)',
-          'leaderboard_promotion_cutoff': '⬆️ Növbəti liqaya yüksələnlər',
           'leaderboard_detail_place': 'Yer',
           'leaderboard_detail_xp': 'Topladığı XP',
           'leaderboard_detail_rank_label': 'Rütbə',

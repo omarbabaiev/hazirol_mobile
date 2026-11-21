@@ -64,12 +64,6 @@ class LeaderboardView extends GetView<LeaderboardController> {
                   onChanged: controller.setPeriod,
                 ),
               ),
-              const SizedBox(height: AppSpacing.sm),
-              Obx(
-                () => _LeagueCountdownBanner(
-                  period: controller.selectedPeriod.value,
-                ),
-              ),
             ],
           ),
         ),
@@ -336,42 +330,10 @@ class _Board extends StatelessWidget {
   Widget build(BuildContext context) {
     if (entries.isEmpty) return const SizedBox.shrink();
 
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final hasPromotionZone = entries.any((e) => e.rank <= 10);
-
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (hasPromotionZone)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-            child: Row(
-              children: [
-                Icon(
-                  AppIcons.trendUp,
-                  size: 14,
-                  color: AppColors.successColor(isDark),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                Text(
-                  'leaderboard_promotion_zone'.tr,
-                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: AppColors.successColor(isDark),
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.2,
-                      ),
-                ),
-              ],
-            ),
-          ),
         for (var i = 0; i < entries.length; i++) ...[
-          if (i > 0 &&
-              entries[i].rank > 10 &&
-              entries[i - 1].rank <= 10)
-            const _PromotionCutoffDivider(),
-          if (i > 0 &&
-              !(entries[i].rank > 10 && entries[i - 1].rank <= 10))
-            const SizedBox(height: AppSpacing.sm),
+          if (i > 0) const SizedBox(height: AppSpacing.sm),
           Builder(
             builder: (context) {
               final entry = entries[i];
@@ -388,121 +350,6 @@ class _Board extends StatelessWidget {
           ),
         ],
       ],
-    );
-  }
-}
-
-class _PromotionCutoffDivider extends StatelessWidget {
-  const _PromotionCutoffDivider();
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-      child: Row(
-        children: [
-          Expanded(
-            child: Divider(
-              color: AppColors.border(isDark),
-              thickness: 1,
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-            child: Text(
-              'leaderboard_promotion_cutoff'.tr,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                    color: AppColors.textSecondary(isDark),
-                    fontWeight: FontWeight.w600,
-                    fontSize: 10,
-                  ),
-            ),
-          ),
-          Expanded(
-            child: Divider(
-              color: AppColors.border(isDark),
-              thickness: 1,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LeagueCountdownBanner extends StatelessWidget {
-  final LeaderboardRange period;
-
-  const _LeagueCountdownBanner({required this.period});
-
-  String _timeRemaining() {
-    final now = DateTime.now();
-    switch (period) {
-      case LeaderboardRange.week:
-        final daysUntilSunday = DateTime.sunday - now.weekday;
-        final nextSunday = DateTime(
-          now.year,
-          now.month,
-          now.day + (daysUntilSunday < 0 ? daysUntilSunday + 7 : daysUntilSunday),
-          23,
-          59,
-          59,
-        );
-        final diff = nextSunday.difference(now);
-        final days = diff.inDays;
-        final hours = diff.inHours % 24;
-        final timeStr = days > 0 ? '$days gün $hours saat' : '$hours saat';
-        return 'leaderboard_countdown_week'.trParams({'time': timeStr});
-      case LeaderboardRange.month:
-        final lastDay = DateTime(now.year, now.month + 1, 0, 23, 59, 59);
-        final diff = lastDay.difference(now);
-        final days = diff.inDays;
-        return 'leaderboard_countdown_month'.trParams({'time': '$days gün'});
-      case LeaderboardRange.allTime:
-        return 'leaderboard_countdown_all_time'.tr;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final muted = AppColors.textSecondary(isDark);
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.sm + 2,
-        vertical: 5,
-      ),
-      decoration: BoxDecoration(
-        color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-        border: Border.all(
-          color: AppColors.border(isDark),
-          width: 1,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            period == LeaderboardRange.allTime
-                ? AppIcons.crown
-                : AppIcons.timer,
-            size: 13,
-            color: AppColors.primary,
-          ),
-          const SizedBox(width: AppSpacing.xs),
-          Text(
-            _timeRemaining(),
-            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: muted,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 11,
-                ),
-          ),
-        ],
-      ),
     );
   }
 }
