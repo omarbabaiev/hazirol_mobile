@@ -207,7 +207,6 @@ class LeaderboardMineBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final textTheme = Theme.of(context).textTheme;
-    final muted = AppColors.textSecondary(isDark);
     final standing = leaderboardStanding(entry, entries);
     final xp = 'leaderboard_xp_value'.trParams({
       'count': formatLeaderboardXp(entry.points),
@@ -217,78 +216,114 @@ class LeaderboardMineBar extends StatelessWidget {
     return Semantics(
       button: true,
       label: entry.label,
-      child: Material(
-        color: AppColors.accentFillStrong(AppColors.primary, isDark),
-        borderRadius: radius,
-        child: InkWell(
+      child: Container(
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
           borderRadius: radius,
-          onTap: onTap ?? () => openLeaderboardProfile(entry),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
+          border: Border.all(
+            color: AppColors.primary.withValues(alpha: isDark ? 0.7 : 0.45),
+            width: 1.5,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primary.withValues(alpha: isDark ? 0.25 : 0.12),
+              blurRadius: 16,
+              offset: const Offset(0, 4),
             ),
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 40,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
+          ],
+        ),
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap ?? () => openLeaderboardProfile(entry),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: AppSpacing.sm + 2,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.accentFill(AppColors.primary, isDark),
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    ),
                     child: Text(
                       entry.rank > 0 ? '#${entry.rank}' : '—',
-                      style: textTheme.titleMedium?.copyWith(
+                      style: textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w900,
                         color: AppColors.primary,
                         height: 1,
                       ),
                     ),
                   ),
-                ),
-                LeaderboardRankAvatar(
-                  fileId: entry.photoFileId,
-                  initial: initial,
-                  xp: entry.displayXp,
-                  rankLabel: entry.rankLabel,
-                  size: 48,
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        entry.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      if (standing != null) ...[
-                        const SizedBox(height: AppSpacing.xs / 2),
+                  const SizedBox(width: AppSpacing.sm),
+                  LeaderboardRankAvatar(
+                    fileId: entry.photoFileId,
+                    initial: initial,
+                    xp: entry.displayXp,
+                    rankLabel: entry.rankLabel,
+                    size: 44,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
                         Text(
-                          standing,
+                          entry.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: textTheme.labelSmall?.copyWith(
-                            color: muted,
-                            fontWeight: FontWeight.w600,
+                          style: textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                            color: isDark
+                                ? AppColors.darkText
+                                : AppColors.lightText,
                           ),
                         ),
+                        if (standing != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            standing,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.labelSmall?.copyWith(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
                       ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        xp,
+                        style: textTheme.labelLarge?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                        ),
+                      ),
+                      if (onTap != null)
+                        const Icon(
+                          Icons.arrow_upward_rounded,
+                          size: 14,
+                          color: AppColors.primary,
+                        ),
                     ],
                   ),
-                ),
-                const SizedBox(width: AppSpacing.sm),
-                Text(
-                  xp,
-                  style: textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.primary,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -311,7 +346,11 @@ String? leaderboardStanding(
   );
   if (gap == null) return leaderboardRankTitle(me.rankLabel);
   if (gap == 0) return 'leaderboard_standing_tied'.tr;
-  return 'leaderboard_standing_gap'.trParams({
+
+  final testsNeeded = (gap / 50).ceil().clamp(1, 99);
+  return 'leaderboard_standing_gap_nudge'.trParams({
     'xp': formatLeaderboardXp(gap),
+    'tests': '$testsNeeded',
+    'rank': '${me.rank - 1}',
   });
 }
