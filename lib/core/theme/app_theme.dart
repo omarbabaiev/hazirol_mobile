@@ -135,113 +135,86 @@ abstract class AppTheme {
         ),
       );
 
-  static ThemeData get light => ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.light,
-        fontFamily: GoogleFonts.poppins().fontFamily,
-        textTheme: _textTheme(Brightness.light),
-        colorScheme: const ColorScheme.light(
-          primary: AppColors.primary,
-          onPrimary: Colors.white,
-          secondary: AppColors.secondary,
-          onSecondary: Colors.white,
-          tertiary: AppColors.skyDark,
-          error: AppColors.error,
-          surface: AppColors.lightSurface,
-          onSurface: AppColors.lightText,
-        ),
-        scaffoldBackgroundColor: Colors.transparent,
-        appBarTheme: AppBarTheme(
-          backgroundColor: Colors.transparent,
-          foregroundColor: AppColors.lightText,
-          surfaceTintColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          centerTitle: false,
-          titleTextStyle: _appBarTitleStyle(AppColors.lightText),
-        ),
-        inputDecorationTheme: _inputDecorationTheme(
-          fill: AppColors.lightInput,
-          label: AppColors.lightTextSecondary,
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: _primaryButtonStyle(
-            background: AppColors.primary,
-          ),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: _filledButtonStyle(background: AppColors.primary),
-        ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: _outlinedButtonStyle(
-            foreground: AppColors.primaryDark,
-            sideColor: AppColors.primary,
-          ),
-        ),
-        textButtonTheme: TextButtonThemeData(style: _textButtonStyle),
-        cardTheme: CardThemeData(
-          color: AppColors.lightSurface,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-            side: const BorderSide(color: AppColors.lightBorder),
-          ),
-        ),
-      );
+  static final ThemeData light = _buildTheme(Brightness.light);
+  static final ThemeData dark = _buildTheme(Brightness.dark);
 
-  static ThemeData get dark => ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        fontFamily: GoogleFonts.poppins().fontFamily,
-        textTheme: _textTheme(Brightness.dark),
-        colorScheme: const ColorScheme.dark(
-          primary: AppColors.primary,
-          onPrimary: Colors.white,
-          secondary: AppColors.secondary,
-          onSecondary: Colors.white,
-          tertiary: AppColors.skyDark,
-          error: AppColors.error,
-          surface: AppColors.darkSurface,
-          onSurface: AppColors.darkText,
+  static ThemeData _buildTheme(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    final primaryTextColor =
+        isDark ? AppColors.darkText : AppColors.lightText;
+    final inputFill =
+        isDark ? AppColors.darkInput : AppColors.lightInput;
+    final inputLabel =
+        isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
+    final surfaceColor =
+        isDark ? AppColors.darkSurface : AppColors.lightSurface;
+    final borderColor =
+        isDark ? AppColors.darkBorder : AppColors.lightBorder;
+
+    return ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      fontFamily: GoogleFonts.poppins().fontFamily,
+      textTheme: _textTheme(brightness),
+      colorScheme: isDark
+          ? const ColorScheme.dark(
+              primary: AppColors.primary,
+              onPrimary: Colors.white,
+              secondary: AppColors.secondary,
+              onSecondary: Colors.white,
+              tertiary: AppColors.skyDark,
+              error: AppColors.error,
+              surface: AppColors.darkSurface,
+              onSurface: AppColors.darkText,
+            )
+          : const ColorScheme.light(
+              primary: AppColors.primary,
+              onPrimary: Colors.white,
+              secondary: AppColors.secondary,
+              onSecondary: Colors.white,
+              tertiary: AppColors.skyDark,
+              error: AppColors.error,
+              surface: AppColors.lightSurface,
+              onSurface: AppColors.lightText,
+            ),
+      scaffoldBackgroundColor: Colors.transparent,
+      appBarTheme: AppBarTheme(
+        backgroundColor: Colors.transparent,
+        foregroundColor: primaryTextColor,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: _appBarTitleStyle(primaryTextColor),
+      ),
+      inputDecorationTheme: _inputDecorationTheme(
+        fill: inputFill,
+        label: inputLabel,
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: _primaryButtonStyle(
+          background: AppColors.primary,
         ),
-        scaffoldBackgroundColor: Colors.transparent,
-        appBarTheme: AppBarTheme(
-          backgroundColor: Colors.transparent,
-          foregroundColor: AppColors.darkText,
-          surfaceTintColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          centerTitle: false,
-          titleTextStyle: _appBarTitleStyle(AppColors.darkText),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: _filledButtonStyle(background: AppColors.primary),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: _outlinedButtonStyle(
+          foreground: isDark ? AppColors.primaryLight : AppColors.primaryDark,
+          sideColor: isDark ? AppColors.primaryLight : AppColors.primary,
         ),
-        inputDecorationTheme: _inputDecorationTheme(
-          fill: AppColors.darkInput,
-          label: AppColors.darkTextSecondary,
+      ),
+      textButtonTheme: TextButtonThemeData(style: _textButtonStyle),
+      cardTheme: CardThemeData(
+        color: surfaceColor,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+          side: BorderSide(color: borderColor),
         ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: _primaryButtonStyle(
-            background: AppColors.primary,
-          ),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: _filledButtonStyle(background: AppColors.primary),
-        ),
-        outlinedButtonTheme: OutlinedButtonThemeData(
-          style: _outlinedButtonStyle(
-            foreground: AppColors.primaryLight,
-            sideColor: AppColors.primaryLight,
-          ),
-        ),
-        textButtonTheme: TextButtonThemeData(style: _textButtonStyle),
-        cardTheme: CardThemeData(
-          color: AppColors.darkSurface,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-            side: const BorderSide(color: AppColors.darkBorder),
-          ),
-        ),
-      );
+      ),
+    );
+  }
 }

@@ -265,6 +265,21 @@ class _AchievementsPreviewTile extends GetView<ProfileController> {
                         ),
                   ),
                 ),
+                Obx(() {
+                  final unlocked = controller.achievements.where((a) => a.unlocked).length;
+                  final total = controller.achievements.length;
+                  if (total == 0) return const SizedBox.shrink();
+                  return Padding(
+                    padding: const EdgeInsets.only(right: 4),
+                    child: Text(
+                      '$unlocked/$total',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  );
+                }),
                 Icon(AppIcons.chevronRight, size: 18, color: muted),
               ],
             ),
@@ -379,15 +394,18 @@ class _XpHistoryPreviewTile extends GetView<ProfileController> {
                     ),
                     decoration: BoxDecoration(
                       color: isDark
-                          ? Colors.white.withValues(alpha: 0.06)
-                          : const Color(0xFFF2F5F8),
+                          ? AppColors.darkInput
+                          : AppColors.lightInput,
                       borderRadius:
                           BorderRadius.circular(AppSpacing.radiusPill),
                     ),
-                    child: Text(
-                      'profile_xp_history_all'.tr,
-                      style: textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'profile_xp_history_all'.tr,
+                        style: textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
@@ -473,15 +491,18 @@ class _ReferralPreviewTile extends GetView<ProfileController> {
                     ),
                     decoration: BoxDecoration(
                       color: isDark
-                          ? Colors.white.withValues(alpha: 0.06)
-                          : const Color(0xFFF2F5F8),
+                          ? AppColors.darkInput
+                          : AppColors.lightInput,
                       borderRadius:
                           BorderRadius.circular(AppSpacing.radiusPill),
                     ),
-                    child: Text(
-                      'profile_referral_cta'.tr,
-                      style: textTheme.labelSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        'profile_referral_cta'.tr,
+                        style: textTheme.labelSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
@@ -575,17 +596,20 @@ class _ShareProfilePreviewTile extends GetView<ProfileController> {
                       ),
                       decoration: BoxDecoration(
                         color: isDark
-                            ? Colors.white.withValues(alpha: 0.06)
-                            : const Color(0xFFF2F5F8),
+                            ? AppColors.darkInput
+                            : AppColors.lightInput,
                         borderRadius:
                             BorderRadius.circular(AppSpacing.radiusPill),
                       ),
-                      child: Text(
-                        hasHandle
-                            ? 'profile_share_cta'.tr
-                            : 'profile_edit'.tr,
-                        style: textTheme.labelSmall?.copyWith(
-                          fontWeight: FontWeight.w800,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          hasHandle
+                              ? 'profile_share_cta'.tr
+                              : 'profile_edit'.tr,
+                          style: textTheme.labelSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ),

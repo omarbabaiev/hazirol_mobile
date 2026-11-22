@@ -124,6 +124,9 @@ class _BannerCard extends StatelessWidget {
             Image.network(
               imageUrl,
               fit: BoxFit.cover,
+              cacheHeight: (HomeBannersCarousel.height *
+                      MediaQuery.devicePixelRatioOf(context))
+                  .round(),
               frameBuilder: fadeImageFrame,
               errorBuilder: (_, __, ___) => const SizedBox.shrink(),
             ),

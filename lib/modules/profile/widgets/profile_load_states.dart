@@ -27,8 +27,8 @@ class ProfileSkeletonBody extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                width: 96,
-                height: 96,
+                width: 116,
+                height: 116,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: AppColors.surface(isDark),
@@ -69,17 +69,33 @@ class ProfileSkeletonBody extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm + 2),
+          const SizedBox(height: AppSpacing.sm),
           Container(
             height: 78,
             decoration: profileTileDecoration(isDark),
           ),
-          const SizedBox(height: AppSpacing.sm + 2),
+          const SizedBox(height: AppSpacing.sm),
           Container(
-            height: 72,
+            height: 96,
             decoration: profileTileDecoration(isDark),
           ),
-          const SizedBox(height: AppSpacing.sm + 2),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              for (var i = 0; i < 2; i++) ...[
+                if (i > 0) const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Container(
+                      decoration: profileTileDecoration(isDark),
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
           Row(
             children: [
               for (var i = 0; i < 2; i++) ...[

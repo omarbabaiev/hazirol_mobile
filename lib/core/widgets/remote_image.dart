@@ -24,6 +24,9 @@ class RemoteImage extends StatelessWidget {
     if (source.isEmpty) return const SizedBox.shrink();
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final targetCacheHeight = maxHeight > 0 ? (maxHeight * dpr).round() : null;
+
     final imageWidget = ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: Image.network(
@@ -31,6 +34,7 @@ class RemoteImage extends StatelessWidget {
         height: maxHeight,
         width: double.infinity,
         fit: BoxFit.contain,
+        cacheHeight: targetCacheHeight,
         frameBuilder: fadeImageFrame,
         errorBuilder: (_, __, ___) => const SizedBox.shrink(),
         loadingBuilder: (context, child, progress) {

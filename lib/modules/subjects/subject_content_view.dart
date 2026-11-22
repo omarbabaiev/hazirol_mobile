@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
@@ -62,10 +63,49 @@ class _SubjectContentViewState extends State<SubjectContentView> {
       final bottomPadding =
           AppSpacing.lg + MediaQuery.paddingOf(context).bottom;
 
+      final isSearching = controller.isSearchOpen.value;
+
       return Scaffold(
         appBar: AppBar(
-          title: Text(subject.title),
-          leading: AppBackButton(onPressed: Get.back),
+          title: isSearching
+              ? TextField(
+                  autofocus: true,
+                  onChanged: (v) => controller.searchQuery.value = v,
+                  style: Theme.of(context).textTheme.titleMedium,
+                  decoration: InputDecoration(
+                    hintText: 'search_hint'.tr,
+                    border: InputBorder.none,
+                    hintStyle: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: AppColors.textSecondary(
+                            Theme.of(context).brightness == Brightness.dark,
+                          ),
+                        ),
+                  ),
+                )
+              : Text(subject.title),
+          leading: AppBackButton(
+            onPressed: () {
+              if (controller.isSearchOpen.value) {
+                controller.isSearchOpen.value = false;
+                controller.searchQuery.value = '';
+                return;
+              }
+              Get.back();
+            },
+          ),
+          actions: [
+            IconButton(
+              icon: Icon(isSearching ? AppIcons.close : AppIcons.search),
+              tooltip: isSearching ? 'cancel'.tr : 'search_hint'.tr,
+              onPressed: () {
+                HapticHelper.selection();
+                controller.isSearchOpen.toggle();
+                if (!controller.isSearchOpen.value) {
+                  controller.searchQuery.value = '';
+                }
+              },
+            ),
+          ],
         ),
         body: controller.requiresLogin
             ? SubjectsLoginPrompt(onLogin: controller.openLogin)
@@ -122,7 +162,21 @@ class _TopicsList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final search = Get.find<SubjectsController>().searchQuery.value;
     if (!isLoading && topics.isEmpty) {
+      if (search.isNotEmpty) {
+        return AppEmptyState(
+          icon: AppIcons.search,
+          title: 'empty_questions_title'.tr,
+          message: 'mistakes_empty_filter_desc'.tr,
+          actionLabel: 'cancel'.tr,
+          onAction: () {
+            Get.find<SubjectsController>().searchQuery.value = '';
+            Get.find<SubjectsController>().isSearchOpen.value = false;
+          },
+          bottomPadding: bottomPadding,
+        );
+      }
       return AppEmptyState(
         icon: AppIcons.book,
         title: 'empty_topics_title'.tr,

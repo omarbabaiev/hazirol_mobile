@@ -39,8 +39,16 @@ class SplashController extends GetxController {
   }
 
   Future<void> _navigate() async {
-    // Cümlənin rahat oxunması üçün bir az daha uzun saxla.
-    await Future<void>.delayed(const Duration(milliseconds: 3200));
+    // Start background sync immediately while the splash animation & quote play.
+    final syncFuture = _auth.isLoggedIn
+        ? Get.find<MeSyncService>().syncAll().catchError((_) {})
+        : null;
+
+    // Matches the progress animation (~2800ms) while data syncs in parallel.
+    await Future.wait([
+      Future<void>.delayed(const Duration(milliseconds: 2800)),
+      if (syncFuture != null) syncFuture,
+    ]);
 
     final onboardingDone =
         _storage.read<bool>(StorageKeys.onboardingCompleted) ?? false;
@@ -48,12 +56,6 @@ class SplashController extends GetxController {
     if (!onboardingDone) {
       Get.offAllNamed(AppRoutes.onboarding);
       return;
-    }
-
-    if (_auth.isLoggedIn) {
-      try {
-        await Get.find<MeSyncService>().syncAll();
-      } catch (_) {}
     }
 
     if (!_auth.isLoggedIn) {

@@ -119,6 +119,12 @@ class SubjectsView extends GetView<SubjectsController> {
                   final items =
                       showPlaceholders ? _placeholders() : controller.subjects;
 
+                  final bottomPad = embedded
+                      ? (FloatingBottomNav.clearanceHeight +
+                          MediaQuery.paddingOf(context).bottom +
+                          AppSpacing.md)
+                      : AppSpacing.lg;
+
                   if (!loading && items.isEmpty) {
                     return AppEmptyState(
                       icon: AppIcons.books,
@@ -126,8 +132,7 @@ class SubjectsView extends GetView<SubjectsController> {
                       message: 'empty_subjects_desc'.tr,
                       actionLabel: 'empty_refresh'.tr,
                       onAction: controller.refreshSubjects,
-                      bottomPadding:
-                          embedded ? FloatingBottomNav.clearanceHeight : 0,
+                      bottomPadding: embedded ? bottomPad : 0,
                     );
                   }
 
@@ -141,9 +146,7 @@ class SubjectsView extends GetView<SubjectsController> {
                         AppSpacing.screenHorizontal,
                         embedded ? 0 : AppSpacing.md,
                         AppSpacing.screenHorizontal,
-                        embedded
-                            ? FloatingBottomNav.clearanceHeight
-                            : AppSpacing.lg,
+                        bottomPad,
                       ),
                       itemCount: items.length,
                       separatorBuilder: (_, __) =>

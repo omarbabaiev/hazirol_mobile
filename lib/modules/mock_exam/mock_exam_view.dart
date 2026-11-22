@@ -12,6 +12,7 @@ import 'package:hazirol_mobile/modules/home/widgets/premium_home_effects.dart';
 import 'package:hazirol_mobile/modules/mock_exam/mock_exam_controller.dart';
 import 'package:hazirol_mobile/modules/saved/widgets/save_toggle_button.dart';
 import 'package:hazirol_mobile/modules/subjects/widgets/subjects_login_prompt.dart';
+import 'package:hazirol_mobile/services/track_service.dart';
 
 class MockExamView extends GetView<MockExamController> {
   const MockExamView({super.key});
@@ -58,6 +59,10 @@ class MockExamView extends GetView<MockExamController> {
         final isEmpty = !loading && general.isEmpty && bySubject.isEmpty;
         controller.subscription.access.value;
 
+        final trackName = Get.isRegistered<TrackService>()
+            ? (Get.find<TrackService>().active?.name ?? '')
+            : '';
+
         return AppRefreshIndicator(
           onRefresh: controller.refreshMocks,
           child: AppSkeletonizer(
@@ -74,6 +79,48 @@ class MockExamView extends GetView<MockExamController> {
                         color: AppColors.textSecondary(isDark),
                       ),
                 ),
+                if (trackName.isNotEmpty) ...[
+                  const SizedBox(height: AppSpacing.xs + 2),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.primary
+                            .withValues(alpha: isDark ? 0.2 : 0.1),
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusPill),
+                        border: Border.all(
+                          color: AppColors.primary.withValues(alpha: 0.25),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            AppIcons.teacher,
+                            size: 13,
+                            color: AppColors.primary,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            trackName,
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelSmall
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.primary,
+                                ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 _CreditsRow(controller: controller, isDark: isDark),
                 const SizedBox(height: AppSpacing.lg),
                 if (showPlaceholders)

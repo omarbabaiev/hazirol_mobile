@@ -164,10 +164,68 @@ class StoreView extends GetView<StoreController> {
                 const SizedBox(height: AppSpacing.sm),
                 _PromoQuoteCard(isDark: isDark),
               ],
+              const SizedBox(height: AppSpacing.lg),
+              _SecurityGuaranteeCard(isDark: isDark),
+              const SizedBox(height: AppSpacing.md),
             ],
           ),
         );
       }),
+    );
+  }
+}
+
+class _SecurityGuaranteeCard extends StatelessWidget {
+  final bool isDark;
+
+  const _SecurityGuaranteeCard({required this.isDark});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkInput : AppColors.lightInput,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.lightBorder,
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: AppColors.success.withValues(alpha: isDark ? 0.22 : 0.14),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(AppIcons.lock, size: 18, color: AppColors.success),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Təhlükəsiz və Zəmanətli Ödəniş',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  '256-bit SSL şifrələmə • 3D Secure • İstənilən vaxt ləğv etmə imkanı',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: AppColors.textSecondary(isDark),
+                        fontSize: 11,
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -39,7 +39,7 @@ abstract class AppColors {
   static const darkInput = Color(0xFF1A2430);
   static const darkBorder = Color(0xFF2A3644);
   static const darkText = Color(0xFFF3F4F6);
-  static const darkTextSecondary = Color(0xFF9CA3AF);
+  static const darkTextSecondary = Color(0xFFAAB4C2);
 
   static const navPill = primary;
 

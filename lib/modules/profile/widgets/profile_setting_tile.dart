@@ -26,6 +26,9 @@ class ProfileSettingTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final secondaryColor = AppColors.textSecondary(isDark);
+
     return ListTile(
       onTap: onTap,
       leading: Container(
@@ -47,7 +50,7 @@ class ProfileSettingTile extends StatelessWidget {
           ? Text(
               subtitle!,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: AppColors.lightTextSecondary,
+                    color: secondaryColor,
                   ),
             )
           : null,
@@ -55,7 +58,7 @@ class ProfileSettingTile extends StatelessWidget {
           (onTap != null
               ? Icon(
                   AppIcons.chevronRight,
-                  color: AppColors.lightTextSecondary.withValues(alpha: 0.9),
+                  color: secondaryColor.withValues(alpha: 0.9),
                 )
               : null),
       shape: RoundedRectangleBorder(

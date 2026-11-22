@@ -37,6 +37,7 @@ class RegisterView extends GetView<RegisterController> {
                 AppTextField(
                   controller: controller.nameController,
                   label: 'first_name'.tr,
+                  textInputAction: TextInputAction.next,
                   validator: Validators.required,
                   asPlaceholder: true,
                   style: AuthScreen.fieldStyle(context),
@@ -46,6 +47,7 @@ class RegisterView extends GetView<RegisterController> {
                 AppTextField(
                   controller: controller.surnameController,
                   label: 'surname'.tr,
+                  textInputAction: TextInputAction.next,
                   validator: Validators.required,
                   asPlaceholder: true,
                   style: AuthScreen.fieldStyle(context),
@@ -55,6 +57,7 @@ class RegisterView extends GetView<RegisterController> {
                 AppTextField(
                   controller: controller.usernameController,
                   label: 'username'.tr,
+                  textInputAction: TextInputAction.next,
                   validator: Validators.username,
                   asPlaceholder: true,
                   style: AuthScreen.fieldStyle(context),
@@ -65,6 +68,7 @@ class RegisterView extends GetView<RegisterController> {
                   controller: controller.emailController,
                   label: 'email'.tr,
                   keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
                   validator: Validators.email,
                   asPlaceholder: true,
                   style: AuthScreen.fieldStyle(context),
@@ -76,6 +80,7 @@ class RegisterView extends GetView<RegisterController> {
                     controller: controller.passwordController,
                     label: 'password'.tr,
                     obscureText: !controller.isPasswordVisible.value,
+                    textInputAction: TextInputAction.next,
                     validator: Validators.password,
                     asPlaceholder: true,
                     style: AuthScreen.fieldStyle(context),
@@ -97,6 +102,8 @@ class RegisterView extends GetView<RegisterController> {
                     controller: controller.confirmPasswordController,
                     label: 'confirm_password'.tr,
                     obscureText: !controller.isConfirmPasswordVisible.value,
+                    textInputAction: TextInputAction.done,
+                    onFieldSubmitted: (_) => controller.register(),
                     validator: (value) => Validators.confirmPassword(
                       value,
                       controller.passwordController.text,

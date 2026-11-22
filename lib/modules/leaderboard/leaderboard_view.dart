@@ -110,11 +110,25 @@ class _LeaderboardPeriodPageState extends State<_LeaderboardPeriodPage> {
   LeaderboardController get controller => Get.find<LeaderboardController>();
   LeaderboardRange get period => widget.period;
 
+  double get _bottomPad =>
+      FloatingBottomNav.clearanceHeight +
+      MediaQuery.paddingOf(context).bottom +
+      AppSpacing.md;
+
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(_syncMineVisibility);
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncMineVisibility());
+  }
+
+  @override
+  void didUpdateWidget(covariant _LeaderboardPeriodPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.period != widget.period) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _syncMineVisibility());
+    }
   }
 
   @override
@@ -193,7 +207,7 @@ class _LeaderboardPeriodPageState extends State<_LeaderboardPeriodPage> {
         title: 'error_generic'.tr,
         actionLabel: 'retry'.tr,
         onAction: () => controller.refreshPeriod(period),
-        bottomPadding: FloatingBottomNav.clearanceHeight,
+        bottomPadding: _bottomPad,
       );
     }
 
@@ -203,7 +217,7 @@ class _LeaderboardPeriodPageState extends State<_LeaderboardPeriodPage> {
         icon: AppIcons.ranking,
         title: 'empty_leaderboard_title'.tr,
         message: 'empty_leaderboard_desc'.tr,
-        bottomPadding: FloatingBottomNav.clearanceHeight,
+        bottomPadding: _bottomPad,
       );
     }
     return _buildList(data);
@@ -216,11 +230,11 @@ class _LeaderboardPeriodPageState extends State<_LeaderboardPeriodPage> {
         physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics(),
         ),
-        padding: const EdgeInsets.fromLTRB(
+        padding: EdgeInsets.fromLTRB(
           AppSpacing.screenHorizontal,
           0,
           AppSpacing.screenHorizontal,
-          FloatingBottomNav.clearanceHeight,
+          _bottomPad,
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -247,59 +261,53 @@ class _LeaderboardPeriodPageState extends State<_LeaderboardPeriodPage> {
     final onBoard = _isMineOnBoard(data);
     final showMineBar = me.rank > 0 && (!onBoard || !_mineVisible);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) => _syncMineVisibility());
-
     return Column(
       children: [
         Expanded(
-          child: NotificationListener<ScrollNotification>(
-            onNotification: (_) {
-              _syncMineVisibility();
-              return false;
-            },
-            child: SingleChildScrollView(
-              controller: _scrollController,
-              physics: const BouncingScrollPhysics(
-                parent: AlwaysScrollableScrollPhysics(),
-              ),
-              padding: EdgeInsets.fromLTRB(
-                AppSpacing.screenHorizontal,
-                0,
-                AppSpacing.screenHorizontal,
-                showMineBar ? AppSpacing.md : FloatingBottomNav.clearanceHeight,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (podium.isNotEmpty) ...[
-                    LeaderboardPodium(
-                      topThree: podium,
-                      initialFor: controller.initialFor,
-                      currentUserKey: _meKey,
-                      highlightCurrentUser: _highlightMe,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                  ],
-                  _Board(
-                    entries: rest,
+          child: SingleChildScrollView(
+            controller: _scrollController,
+            physics: const BouncingScrollPhysics(
+              parent: AlwaysScrollableScrollPhysics(),
+            ),
+            padding: EdgeInsets.fromLTRB(
+              AppSpacing.screenHorizontal,
+              0,
+              AppSpacing.screenHorizontal,
+              showMineBar ? AppSpacing.md : _bottomPad,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (podium.isNotEmpty) ...[
+                  LeaderboardPodium(
+                    topThree: podium,
                     initialFor: controller.initialFor,
-                    currentUserKey: podium.any((e) => e.isCurrentUser)
-                        ? null
-                        : _meKey,
+                    currentUserKey: _meKey,
                     highlightCurrentUser: _highlightMe,
                   ),
+                  const SizedBox(height: AppSpacing.lg),
                 ],
-              ),
+                _Board(
+                  entries: rest,
+                  initialFor: controller.initialFor,
+                  currentUserKey: podium.any((e) => e.isCurrentUser)
+                      ? null
+                      : _meKey,
+                  highlightCurrentUser: _highlightMe,
+                ),
+              ],
             ),
           ),
         ),
         if (showMineBar)
           Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: EdgeInsets.fromLTRB(
               AppSpacing.screenHorizontal,
               0,
               AppSpacing.screenHorizontal,
-              FloatingBottomNav.clearanceHeight,
+              FloatingBottomNav.clearanceHeight +
+                  MediaQuery.paddingOf(context).bottom +
+                  AppSpacing.xs,
             ),
             child: LeaderboardMineBar(
               entry: me,

@@ -89,9 +89,9 @@ class SessionView extends GetView<SessionController> {
                       ? null
                       : (details) {
                           final velocity = details.primaryVelocity ?? 0;
-                          if (velocity < -280) {
+                          if (velocity < -320) {
                             controller.goNext();
-                          } else if (velocity > 280) {
+                          } else if (velocity > 320) {
                             controller.goPrevious();
                           }
                         },

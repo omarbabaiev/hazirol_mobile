@@ -34,6 +34,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:hazirol_mobile/services/me_sync_service.dart';
 import 'package:hazirol_mobile/services/storage_service.dart';
 import 'package:hazirol_mobile/services/subscription_service.dart';
+import 'package:hazirol_mobile/services/track_service.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
 
 class ProfileController extends GetxController {
@@ -65,6 +66,15 @@ class ProfileController extends GetxController {
   String get username => _auth.username ?? '';
 
   bool get hasAccount => _auth.hasAccount;
+
+  String get activeTrackName {
+    if (!Get.isRegistered<TrackService>()) return '';
+    return Get.find<TrackService>().active?.name ?? '';
+  }
+
+  int get totalQuestionsAnswered => progressRx.value.totalQuestionsAnswered;
+  int get testsCompleted => progressRx.value.testsCompleted;
+  int get accuracyPercent => progressRx.value.accuracyPercent;
 
   String get userInitial {
     final name = userName.trim();
@@ -294,17 +304,9 @@ class ProfileController extends GetxController {
 
   Future<void> onStreakCardTap() async {
     if (!_auth.hasAccount) {
-      SnackbarHelper.showInfo('home_streak_title'.tr, 'feature_coming_soon'.tr);
+      AuthNavigation.toLogin();
       return;
     }
-    if (streakRewardClaimedToday) {
-      SnackbarHelper.showInfo(
-        'home_streak_title'.tr,
-        'home_streak_reward_already'.tr,
-      );
-      return;
-    }
-
     final context = Get.context;
     if (context == null) return;
     await showStreakClaimSheet(context);

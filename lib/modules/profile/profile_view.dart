@@ -5,6 +5,7 @@ import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
 import 'package:hazirol_mobile/core/widgets/app_refresh_indicator.dart';
 import 'package:hazirol_mobile/core/widgets/floating_bottom_nav.dart';
 import 'package:hazirol_mobile/modules/profile/profile_controller.dart';
+import 'package:hazirol_mobile/modules/profile/widgets/profile_academic_stats_card.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_achievements_section.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_header.dart';
 import 'package:hazirol_mobile/modules/profile/widgets/profile_load_states.dart';
@@ -32,14 +33,20 @@ class ProfileView extends GetView<ProfileController> {
                 controller.userVersion.value;
                 final name = controller.userName.trim();
                 final handle = controller.username.trim();
+                final trackName = controller.activeTrackName;
                 final title = name.isNotEmpty ? name : 'profile'.tr;
-                if (handle.isEmpty) return Text(title);
+                if (handle.isEmpty && trackName.isEmpty) return Text(title);
+                final subtitle = trackName.isNotEmpty
+                    ? (handle.isNotEmpty ? '@$handle • $trackName' : trackName)
+                    : '@$handle';
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(title),
                     Text(
-                      '@$handle',
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
@@ -126,7 +133,12 @@ class ProfileView extends GetView<ProfileController> {
                       ),
                       SizedBox(height: AppSpacing.sm),
                       _SoftAppear(
-                        delay: Duration(milliseconds: 80),
+                        delay: Duration(milliseconds: 70),
+                        child: ProfileAcademicStatsCard(),
+                      ),
+                      SizedBox(height: AppSpacing.sm),
+                      _SoftAppear(
+                        delay: Duration(milliseconds: 100),
                         child: ProfileAchievementsSection(previewBadges: true),
                       ),
                     ],

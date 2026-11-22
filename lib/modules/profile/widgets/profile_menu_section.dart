@@ -78,6 +78,7 @@ class ProfileTitleActions extends GetView<ProfileController> {
             controller.userVersion.value;
             final name = controller.userName.trim();
             final handle = controller.username.trim();
+            final trackName = controller.activeTrackName;
             final muted = AppColors.textSecondary(isDark);
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -92,16 +93,34 @@ class ProfileTitleActions extends GetView<ProfileController> {
                         letterSpacing: -0.4,
                       ),
                 ),
-                if (handle.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    '@$handle',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: muted,
-                          fontWeight: FontWeight.w600,
+                if (handle.isNotEmpty || trackName.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: AppSpacing.sm,
+                    runSpacing: 4,
+                    children: [
+                      if (handle.isNotEmpty)
+                        Text(
+                          '@$handle',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: muted,
+                                fontWeight: FontWeight.w600,
+                              ),
                         ),
+                      if (trackName.isNotEmpty)
+                        _ProfileTrackChip(
+                          label: trackName,
+                          isDark: isDark,
+                          muted: muted,
+                          onTap: () {
+                            HapticHelper.selection();
+                            controller.openTrackSheet();
+                          },
+                        ),
+                    ],
                   ),
                 ],
               ],
@@ -117,6 +136,72 @@ class ProfileTitleActions extends GetView<ProfileController> {
         const SizedBox(width: AppSpacing.sm),
         ProfileSettingsAppBarButton(compact: true, isDark: isDark),
       ],
+    );
+  }
+}
+
+class _ProfileTrackChip extends StatelessWidget {
+  const _ProfileTrackChip({
+    required this.label,
+    required this.isDark,
+    required this.muted,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool isDark;
+  final Color muted;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      child: ScalePress(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(8, 3, 6, 3),
+          decoration: BoxDecoration(
+            color: isDark
+                ? AppColors.darkSurface.withValues(alpha: 0.85)
+                : AppColors.lightSurface.withValues(alpha: 0.95),
+            borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+            border: Border.all(
+              color: isDark
+                  ? AppColors.darkBorder
+                  : AppColors.primary.withValues(alpha: 0.2),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(AppIcons.teacher, size: 12, color: AppColors.primary),
+              const SizedBox(width: 4),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 140),
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.2,
+                        color: isDark ? AppColors.darkText : AppColors.lightText,
+                        height: 1.1,
+                      ),
+                ),
+              ),
+              const SizedBox(width: 2),
+              Icon(
+                AppIcons.expandMore,
+                size: 14,
+                color: muted,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -175,8 +260,8 @@ class _HeaderIconButton extends StatelessWidget {
     return ScalePress(
       onTap: onTap,
       child: Container(
-        width: 42,
-        height: 42,
+        width: 44,
+        height: 44,
         decoration: BoxDecoration(
           color: isDark ? AppColors.darkSurface : AppColors.lightSurface,
           shape: BoxShape.circle,

@@ -21,7 +21,7 @@ class _AvatarWithLevel extends GetView<ProfileController> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final page = isDark ? const Color(0xFF0E1620) : const Color(0xFFE8F1F7);
+    final page = isDark ? AppColors.darkSurface : AppColors.lightInput;
 
     return Obx(() {
       controller.progressRx.value;
@@ -100,7 +100,7 @@ class ProfileHeader extends GetView<ProfileController> {
               const Expanded(child: ProfileStatsCard(instagramStyle: true)),
             ],
           ),
-          const SizedBox(height: AppSpacing.sm + 2),
+          const SizedBox(height: AppSpacing.sm),
           const _RankXpCard(),
         ],
       );
@@ -143,7 +143,7 @@ class _RankXpCard extends GetView<ProfileController> {
       },
       child: Container(
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 14),
+        padding: const EdgeInsets.all(AppSpacing.md),
         decoration: profileTileDecoration(isDark),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -187,8 +187,8 @@ class _RankXpCard extends GetView<ProfileController> {
                   children: [
                     ColoredBox(
                       color: isDark
-                          ? Colors.white.withValues(alpha: 0.08)
-                          : const Color(0xFFE6EEF4),
+                          ? AppColors.darkInput
+                          : AppColors.lightInput,
                     ),
                     FractionallySizedBox(
                       alignment: Alignment.centerLeft,
