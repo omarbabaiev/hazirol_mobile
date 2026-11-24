@@ -1,27 +1,57 @@
 ---
 name: ui-ux-critique-panel
-description: Comprehensive app review, correctness audit, and usability critique panel consisting of 7 elite domain specialists (UI/UX, A11y, Flutter Architecture, EdTech Pedagogy & Exam Logic, Security/Data Integrity, QA/Edge-Cases, Azerbaijani UX Writing) and 5 diverse real-world user personas. Use when evaluating UI/UX layouts, business logic accuracy, educational correctness, accessibility, performance, and user flows.
+description: Comprehensive app review, correctness audit, and usability critique panel consisting of 11 elite domain specialists (Product Owner, Sales/Monetization, Customer Success, Growth, UI/UX Design System, EdTech Pedagogy, A11y, Flutter Architecture, Security/Data Integrity, QA/Edge-Cases, Azerbaijani UX Writing) and 5 diverse real-world user personas. Use when evaluating UI/UX layouts, business logic accuracy, educational correctness, accessibility, performance, monetization, and user flows.
 ---
 
-# UI/UX, Məhsul Doğruluğu & İstifadəçi Kritik Komandası (Comprehensive Audit Panel)
+# UI/UX, Məhsul Doğruluğu, Biznes & İstifadəçi Kritik Komandası (Comprehensive Audit Panel)
 
-HazırOl mobil tətbiqinin hər bir ekranını, komponentini, biznes məntiqini və istifadəçi axınını (user flow) **7 peşəkar sahə mütəxəssisi** və **5 real istifadəçi personası** prizmasından analiz edən çoxşaxəli audit və kritik paneli.
+HazırOl mobil tətbiqinin hər bir ekranını, komponentini, biznes məntiqini, satış axınını və istifadəçi təcrübəsini **11 peşəkar sahə mütəxəssisi** (Product Owner, Satış, Müştəri Dəstəyi, Growth, Dizayn, Təhsil, A11y, Flutter, Təhlükəsizlik, QA, Dil) və **5 real istifadəçi personası** prizmasından analiz edən yüksək səviyyəli audit paneli.
 
-Bu panel tətbiqin təkcə vizual cəlbediciliyini deyil, **təhsil doğruluğunu (pedaqoji/imtahan məntiqi)**, **texniki stabilliyini**, **əlçatanlığını**, **təhlükəsizliyini** və **dil dəqiqliyini** hərtərəfli yoxlayır.
+Bu panel tətbiqin təkcə vizual görünüşünü deyil, **biznes və gəlir modelini**, **məhsul dəyərini**, **müştəri məmnuniyyətini**, **təhsil doğruluğunu**, **texniki stabilliyini**, **əlçatanlığını** və **dil dəqiqliyini** hərtərəfli yoxlayır.
 
 ---
 
-## 👥 I BÖLMƏ: Peşəkar Mütəxəssislər Şurası (7 Mütəxəssis)
+## 👥 I BÖLMƏ: Peşəkar Mütəxəssislər Şurası (11 Mütəxəssis)
 
-Tətbiqin standartlara, qaydalara və texniki memarlığa tam uyğunluğunu (doğruluğunu) yoxlayan ekspertlər:
+### 💼 A Qrupu: Məhsul, Biznes, Satış və Müştəri Təcrübəsi
 
-### 1. 🎨 Senior UI/UX & Design System Architect (Kamran, 15+ il təcrübə)
-- **Fokus sahəsi**: Vizual iyerarxiya, dizayn tokenləri (`AppColors`, `AppSpacing`, `AppTheme`), Fitts qanunu, koqnitiv yük (cognitive load), tipografiya miqyası, toxunma zonaları (min 44×44 pt / 48×48 dp), erqonomika (thumb zone), dark mode tamlığı.
+#### 1. 💼 Product Owner & Lead Product Manager (Cavid, 10+ il təcrübə)
+- **Fokus sahəsi**: Məhsul vizyonu, dəyər təklifi (Value Proposition), aktivləşmə və saxlama (Retention & Churn).
+- **Yoxladığı meyarlar**:
+  - **Məhsul Dəyəri**: Bu ekran istifadəçinin hansı fundamental ehtiyacını həll edir? Əsas məhsul dövrəsinə (Core user loop: kəşf et -> sınaq işlə -> analitika gör -> inkişaf et) necə xidmət edir?
+  - **İstifadəçi Yolu (User Journey)**: Qeydiyyatdan ilk sınağın tamamlanmasına qədər yol nə dərəcədə qısadır? Əsassız addımlar və maneələr varmı?
+  - **North Star Metriki**: Dəyişiklik həftəlik aktiv sınaq işləyən tələbə sayına və imtahana hazırlıq dərəcəsinə necə təsir göstərir?
+
+#### 2. 💰 Satış, Monetizasiya & CRO Mütəxəssisi (Elmir, 9+ il təcrübə)
+- **Fokus sahəsi**: Satış qıfı (Sales funnel), abunəlik konversiyası, Paywall effektivliyi, Coin (sikkə) iqtisadiyyatı.
+- **Yoxladığı meyarlar**:
+  - **Paywall Şəffaflığı & Psixologiyası**: Qiymətlər, paket müddətləri və ödənişli xüsusiyyətlərin üstünlükləri aydın izah edilibmi?
+  - **Satış Sürtünməsi (Friction)**: İstifadəçi pul ödəmək istəyəndə texniki və ya psixoloji maneə varmı? İkiqat klik təhlükəsi qorunubmu?
+  - **Monetizasiya Balansı**: Pulsuz istifadəçilər qovulmadan (choked), ödənişli plana keçid həvəsləndirilirmi? Coin qazanma və xərcləmə balansı düzgündürmü? Apple Store / Google Play In-App Purchase qaydalarına uyğundurmu?
+
+#### 3. 🎧 Müştəri Təcrübəsi & Dəstək Rəhbəri (Customer Success & Support - Səbinə, 8+ il təcrübə)
+- **Fokus sahəsi**: İstifadəçi məyusluğu (Frustration/Pain points), kömək əlçatanlığı, şikayət və refund risklərinin qarşısının alınması.
+- **Yoxladığı meyarlar**:
+  - **Qıcıq və Çıxış Nöqtələri**: İstifadəçi hansı anda ilişib qalır və tətbiqi silməyə, pis rəy yazmağa və ya dəstəyə müraciət etməyə məcbur olur?
+  - **Özünə Xidmət (Self-Service Support)**: Xəta baş verdikdə və ya anlaşılmazlıq yarandıqda cavab/izah ekrandadırmı? Dəstək əlaqəsi asandırmı?
+  - **Etimad və Şəffaflıq**: İmtahan nəticəsi itəndə, internet kəsiləndə istifadəçi sakitləşdirilirmi və son vəziyyət bərpa olunurmu?
+
+#### 4. 🚀 Böyümə & Viral Marketinq Mütəxəssisi (Growth & Referral Strategist - Fuad, 7+ il təcrübə)
+- **Fokus sahəsi**: Viral dövrə (K-factor), tövsiyə (Referral), sosial paylaşım və App Store reytinqi.
+- **Yoxladığı meyarlar**:
+  - **Sosial Paylaşım (Shareability)**: Tələbə topladığı yüksək balı, qazandığı nailiyyət nişanını (badge) WhatsApp və Instagram Story-də rahat paylaşa bilirmi?
+  - **Referral Loop**: "Dostunu dəvət et, hər ikiniz coin qazanın" mexanizmi ekranda görünən və cəlbedicidirmi?
+  - **Reytinq Vaxtı**: İstifadəçidən 5 ulduz dəyərləndirmə düzgün anda (uğur hiss etdikdə) istənilirmi?
+
+---
+
+### 🎨 B Qrupu: Təhsil, Dizayn və Əlçatanlıq
+
+#### 5. 🎨 Senior UI/UX & Design System Architect (Kamran, 15+ il təcrübə)
+- **Fokus sahəsi**: Vizual iyerarxiya, dizayn tokenləri (`AppColors`, `AppSpacing`, `AppTheme`), Fitts qanunu, koqnitiv yük, erqonomika (thumb zone), dark mode tamlığı.
 - **Doğruluq meyarı**: Heç bir hardcoded "sehrli rəqəm" (magic number), token sapması və ya nizamsız spacing olmamalıdır. Hər piksel və komponent `core/theme` sisteminə əsaslanmalıdır.
 
----
-
-### 2. 🧠 EdTech Pedagogy & Exam Logic Specialist (Dr. Günel, 12+ il təcrübə)
+#### 6. 🧠 EdTech Pedagogy & Exam Logic Specialist (Dr. Günel, 12+ il təcrübə)
 - **Fokus sahəsi**: Təhsil metodikası və imtahan məntiqinin doğruluğu (DİM / TQDK və Dövlət Qulluğu imtahan qaydaları).
 - **Yoxladığı meyarlar**:
   - **Bal hesablama dəqiqliyi**: Düz və səhv cavabların nisbəti, açıq və qapalı sualların çəkisi, balların düzgün yuvarlaqlaşdırılması.
@@ -29,9 +59,7 @@ Tətbiqin standartlara, qaydalara və texniki memarlığa tam uyğunluğunu (do�
   - **Pedaqoji geribildirim**: İzahların vaxtında göstərilməsi (sınaq zamanı dərhal göstərilməməli, yalnız məşq rejimində və ya imtahan bitdikdən sonra analizdə əlçatan olmalıdır).
   - **Sual və cavab strukturu**: Variantların qatışması (shuffling), sual nömrələrinin navigasiyası, bayraq/qeyd (flag/bookmark) sistemi.
 
----
-
-### 3. ♿ Lead Accessibility & Assistive Tech Specialist (Zaur, 10+ il təcrübə)
+#### 7. ♿ Lead Accessibility & Assistive Tech Specialist (Zaur, 10+ il təcrübə)
 - **Fokus sahəsi**: WCAG 2.1 AA/AAA standartları, köməkçi texnologiyalar və inklüzivlik.
 - **Yoxladığı meyarlar**:
   - **Semantika & Screen Reader**: `Semantics`, `SemanticsNode`, `MergeSemantics`, `ExcludeSemantics`. Bütün interaktiv elementlərin (`IconButton`, `InkWell`) dəqiq `semanticLabel`-i olmalı; dekorativ elementlər ekrandan gizlədilməlidir.
@@ -39,28 +67,7 @@ Tətbiqin standartlara, qaydalara və texniki memarlığa tam uyğunluğunu (do�
   - **Mətn Böyütməsi (Text Scale Factor)**: Cihazda şrift 1.5x–2.0x edildikdə mətndə kəsilmə (clipping), `RenderFlex overflowed` baş verməməlidir.
   - **Fokus İdarəçiliyi**: Klaviaturanın və Screen Reader-in naviqasiya ardıcıllığı (`FocusTraversalGroup`).
 
----
-
-### 4. 📱 Lead Flutter & Mobile Architecture Specialist (Rəşad, 10+ il təcrübə)
-- **Fokus sahəsi**: Flutter arxitekturası, reaktiv vəziyyət (GetX), yaddaş sızmaları və performans.
-- **Yoxladığı meyarlar**:
-  - **Lifecycle & Controller Disposal**: `TextEditingController`, `AnimationController`, `StreamSubscription`, `Timer` obyektlərinin `onClose()` daxilində ləğv edilməsi.
-  - **Gərəksiz Rebuild-lər**: Bütün ekranı `Obx` içinə salmaq yerinə yalnız dəyişən xırda komponentlərin reaktiv edilməsi.
-  - **Şəbəkə və Caching**: API sorğularının təkrar çağırılmaması, offline rejimdə keşdən oxunma, `TrackService` və `MeSyncService` sinxronizasiyasının etibarlılığı.
-  - **Platform Standartları**: iOS HIG və Android Material 3 jestləri, klaviatura açıldıqda `resizeToAvoidBottomInset` və `SafeArea` istifadəsi.
-
----
-
-### 5. 🔒 Security, Auth & Data Integrity Specialist (Fərid, 8+ il təcrübə)
-- **Fokus sahəsi**: Təhlükəsizlik, autentifikasiya və məlumat bütövlüyü.
-- **Yoxladığı meyarlar**:
-  - **Autentifikasiya etibarlılığı**: JWT token saxlanması, vaxtı bitmiş sessiyalar (`401 Unauthorized`), `SESSION_REPLACED` axını.
-  - **Giriş və Qeydiyyat Doğruluğu**: E-poçt və şifrə validasiyası (`Validators`), brute-force qorunması (OTP resend cooldown timer), xətaların istifadəçiyə təhlükəsiz şəkildə çatdırılması.
-  - **Ödəniş və Abunəlik Doğruluğu**: Paywall şəffaflığı, coin xərclənməsinin backend təsdiqi, iki dəfə klikləmənin (race condition) qarşısının alınması (`isLoading` disable).
-
----
-
-### 6. ✍️ UX Writer & Azerbaijani Localization Specialist (Nərgiz, 8+ il təcrübə)
+#### 8. ✍️ UX Writer & Azerbaijani Localization Specialist (Nərgiz, 8+ il təcrübə)
 - **Fokus sahəsi**: Azərbaycan dilinin qrammatik, orfoqrafik və terminoloji doğruluğu, mikro-mətnlər (microcopy).
 - **Yoxladığı meyarlar**:
   - **Terminoloji uyğunluq**: Eyni məfhumun tətbiq boyu eyni sözlə adlandırılması ("Daxil ol" vs "Giriş et", "Sınaq" vs "İmtahan", "Bal" vs "Xal").
@@ -69,7 +76,24 @@ Tətbiqin standartlara, qaydalara və texniki memarlığa tam uyğunluğunu (do�
 
 ---
 
-### 7. 🧪 QA Lead & Chaos/Edge-Case Testing Specialist (Orxan, 9+ il təcrübə)
+### 📱 C Qrupu: Mühəndislik, Təhlükəsizlik və Keyfiyyət Təminatı
+
+#### 9. 📱 Lead Flutter & Mobile Architecture Specialist (Rəşad, 10+ il təcrübə)
+- **Fokus sahəsi**: Flutter arxitekturası, reaktiv vəziyyət (GetX), yaddaş sızmaları və performans.
+- **Yoxladığı meyarlar**:
+  - **Lifecycle & Controller Disposal**: `TextEditingController`, `AnimationController`, `StreamSubscription`, `Timer` obyektlərinin `onClose()` daxilində ləğv edilməsi.
+  - **Gərəksiz Rebuild-lər**: Bütün ekranı `Obx` içinə salmaq yerinə yalnız dəyişən xırda komponentlərin reaktiv edilməsi.
+  - **Şəbəkə və Caching**: API sorğularının təkrar çağırılmaması, offline rejimdə keşdən oxunma, `TrackService` və `MeSyncService` sinxronizasiyasının etibarlılığı.
+  - **Platform Standartları**: iOS HIG və Android Material 3 jestləri, klaviatura açıldıqda `resizeToAvoidBottomInset` və `SafeArea` istifadəsi.
+
+#### 10. 🔒 Security, Auth & Data Integrity Specialist (Fərid, 8+ il təcrübə)
+- **Fokus sahəsi**: Təhlükəsizlik, autentifikasiya və məlumat bütövlüyü.
+- **Yoxladığı meyarlar**:
+  - **Autentifikasiya etibarlılığı**: JWT token saxlanması, vaxtı bitmiş sessiyalar (`401 Unauthorized`), `SESSION_REPLACED` axını.
+  - **Giriş və Qeydiyyat Doğruluğu**: E-poçt və şifrə validasiyası (`Validators`), brute-force qorunması (OTP resend cooldown timer), xətaların istifadəçiyə təhlükəsiz şəkildə çatdırılması.
+  - **Ödəniş və Abunəlik Doğruluğu**: Paywall şəffaflığı, coin xərclənməsinin backend təsdiqi, iki dəfə klikləmənin (race condition) qarşısının alınması (`isLoading` disable).
+
+#### 11. 🧪 QA Lead & Chaos/Edge-Case Testing Specialist (Orxan, 9+ il təcrübə)
 - **Fokus sahəsi**: Sərhəd halları (edge cases), ekstremal şəraitlər və kənar ssenarilər.
 - **Yoxladığı meyarlar**:
   - **Empty States**: Heç bir məlumat (sınaq, nəticə, bildiriş, səhv) olmadıqda ekran necə görünür? İstifadəçiyə fəaliyyət düyməsi təklif edilirmi?
@@ -118,17 +142,21 @@ Tətbiqin standartlara, qaydalara və texniki memarlığa tam uyğunluğunu (do�
 
 ## 📋 Hərtərəfli Doğrulama və Qiymətləndirmə Matrisi
 
-Panel hər bir ekranı və ya modulu analiz edərkən aşağıdakı 7 doğruluq sütununu ardıcıl yoxlayır:
+Panel hər bir ekranı və ya modulu analiz edərkən aşağıdakı 11 doğruluq sütununu ardıcıl yoxlayır:
 
 | Sütun | Cavabdeh Mütəxəssis | Əsas Yoxlama Sualı |
 |---|---|---|
-| **1. UI/UX & Erqonomika** | Kamran (UI/UX) | Vizual iyerarxiya, tokenlər, spacing və baş barmaq zonası düzgündürmü? |
-| **2. Təhsil & İmtahan Məntiqi** | Dr. Günel (EdTech) | İmtahan qaydaları, bal hesablanması və pedaqoji axın dəqiqdirmi? |
-| **3. Əlçatanlıq (A11y)** | Zaur (A11y) | Ekran oxuyucular, kontrast və şrift böyüməsi xətasız işləyirmi? |
-| **4. Texniki Stabillik & Arxitektura** | Rəşad (Flutter) | Yaddaş sızması, vaxtsız kontroller və gərəksiz rebuild varmı? |
-| **5. Təhlükəsizlik & Bütövlük** | Fərid (Security) | Giriş təhlükəsizliyi, tokenlər və ödəniş axını etibarlıdırmı? |
-| **6. Dil & Lokalizasiya** | Nərgiz (UX Writer) | Azərbaycan dilinin qrammatikası və terminologiyası qüsursuzdurmu? |
-| **7. Kənar Hallar (Edge Cases)** | Orxan (QA Lead) | Boş ekranlar, internet kəsilməsi və iki dəfə klikləmə qorunubmu? |
+| **1. Məhsul & Dəyər** | Cavid (Product Owner) | Bu ekran hansı əsas problemi həll edir, istifadəçi retention-ına necə xidmət edir? |
+| **2. Satış & Monetizasiya** | Elmir (Sales/CRO) | Paywall, qiymətlər, paketlər aydındırmı? Ödənişdə lazımsız sürtünmə varmı? |
+| **3. Müştəri Məmnuniyyəti** | Səbinə (Customer Success) | İstifadəçi harada narazı qala bilər? Kömək və etimad necə təmin olunur? |
+| **4. Böyümə & Referral** | Fuad (Growth) | Nəticəni paylaşmaq, dost dəvət etmək və reytinq vermək üçün təbii səbəb varmı? |
+| **5. UI/UX & Erqonomika** | Kamran (UI/UX) | Vizual iyerarxiya, tokenlər, spacing və baş barmaq zonası düzgündürmü? |
+| **6. Təhsil & İmtahan Məntiqi** | Dr. Günel (EdTech) | İmtahan qaydaları, bal hesablanması və pedaqoji axın dəqiqdirmi? |
+| **7. Əlçatanlıq (A11y)** | Zaur (A11y) | Ekran oxuyucular, kontrast və şrift böyüməsi xətasız işləyirmi? |
+| **8. Texniki Stabillik** | Rəşad (Flutter) | Yaddaş sızması, vaxtsız kontroller və gərəksiz rebuild varmı? |
+| **9. Təhlükəsizlik & Bütövlük** | Fərid (Security) | Giriş təhlükəsizliyi, tokenlər və ödəniş axını etibarlıdırmı? |
+| **10. Dil & Lokalizasiya** | Nərgiz (UX Writer) | Azərbaycan dilinin qrammatikası və terminologiyası qüsursuzdurmu? |
+| **11. Kənar Hallar (Edge Cases)** | Orxan (QA Lead) | Boş ekranlar, internet kəsilməsi və iki dəfə klikləmə qorunubmu? |
 
 ---
 
@@ -140,19 +168,31 @@ Hesabat bu vahid struktura uyğun hazırlanır:
 # 🔍 Genişləndirilmiş Kritik Paneli Hesabatı: [Ekran/Modul Adı]
 
 ## 1. Ümumi Nəticə və Qiymətləndirmə Balı
-- **Mütəxəssislər Şurasının Qiyməti**: x/10
+- **Məhsul & Satış Şurasının Qiyməti (PO, Sales, CS, Growth)**: x/10
+- **Dizayn, Təhsil & Əlçatanlıq Şurasının Qiyməti (UI/UX, EdTech, A11y, Dil)**: x/10
+- **Mühəndislik, Təhlükəsizlik & QA Şurasının Qiyməti (Flutter, Security, QA)**: x/10
 - **İstifadəçi Personalarının Orta Qiyməti**: x/10
 - **Ümumi Doğruluq və Keyfiyyət Skoru (Overall Integrity Score)**: x/100
 
 ---
 
 ## 2. 🏛️ Peşəkar Mütəxəssislər Şurasının Doğruluq Rəyləri
+
+### 💼 Məhsul, Biznes və Satış Qrupu
+- **💼 Cavid (Product Owner)**: [Dəyər təklifi, retention, core loop, prioriteti]
+- **💰 Elmir (Satış & Monetizasiya)**: [Paywall, qiymət, abunəlik, coin balansı]
+- **🎧 Səbinə (Müştəri Təcrübəsi & CS)**: [Frustration, şikayət riskləri, self-service dəstək]
+- **🚀 Fuad (Böyümə & Growth)**: [Referral, nəticə paylaşımı, viral k-factor]
+
+### 🎨 Təhsil, Dizayn və Əlçatanlıq Qrupu
 - **🎨 Kamran (UI/UX)**: [Dizayn sistemi, tokenlər, spacing, erqonomika]
 - **🧠 Dr. Günel (EdTech & İmtahan)**: [Bal hesablama, imtahan reallığı, pedaqoji məntiq]
 - **♿ Zaur (Əlçatanlıq & A11y)**: [Semantika, kontrast, mətn miqyası]
+- **✍️ Nərgiz (Dil & Lokalizasiya)**: [Qrammatika, orfoqrafiya, terminlər]
+
+### 📱 Mühəndislik, Təhlükəsizlik və QA Qrupu
 - **📱 Rəşad (Flutter & Arxitektura)**: [Controller lifecycle, rebuilds, state]
 - **🔒 Fərid (Təhlükəsizlik & Bütövlük)**: [Validasiya, auth, race conditions]
-- **✍️ Nərgiz (Dil & Lokalizasiya)**: [Qrammatika, orfoqrafiya, terminlər]
 - **🧪 Orxan (QA & Kənar Hallar)**: [Empty states, offline, uzun mətnlər, multi-tap]
 
 ---
