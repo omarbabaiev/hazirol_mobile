@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
@@ -33,6 +34,15 @@ class ReferralView extends GetView<ReferralController> {
         leading: AppBackButton(onPressed: Get.back),
       ),
       body: Obx(() {
+        if (!controller.hasAccount) {
+          return AppEmptyState(
+            icon: AppIcons.lock,
+            title: 'referral_title'.tr,
+            message: 'catalog_login_required'.tr,
+            actionLabel: 'login'.tr,
+            onAction: () => Get.toNamed(AppRoutes.login),
+          );
+        }
         final info = controller.referral.value;
         final loading = controller.isLoading.value && info == null;
 

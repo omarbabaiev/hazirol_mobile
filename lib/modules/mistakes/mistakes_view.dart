@@ -260,6 +260,8 @@ class _MistakesSubjectPage extends GetView<MistakesController> {
             icon: AppIcons.check,
             title: 'mistakes_empty_filter_title'.tr,
             message: 'mistakes_empty_filter_desc'.tr,
+            actionLabel: 'mistakes_start_test'.tr,
+            onAction: () => Get.toNamed(AppRoutes.startFresh),
           ),
         );
       }

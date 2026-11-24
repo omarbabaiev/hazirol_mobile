@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
+import 'package:hazirol_mobile/core/widgets/app_button.dart';
 import 'package:hazirol_mobile/core/widgets/app_loading_indicator.dart';
 import 'package:hazirol_mobile/core/widgets/app_refresh_indicator.dart';
 import 'package:hazirol_mobile/core/widgets/soft_card.dart';
@@ -47,6 +49,11 @@ class PromoView extends GetView<PromoController> {
               if (!controller.hasAccount) ...[
                 const SizedBox(height: AppSpacing.sm),
                 _EmptyHint(text: 'promo_guest'.tr, isDark: isDark),
+                const SizedBox(height: AppSpacing.sm),
+                AppButton(
+                  label: 'login'.tr,
+                  onPressed: () => Get.toNamed(AppRoutes.login),
+                ),
               ],
               if (controller.isLoading.value && active.isEmpty && old.isEmpty)
                 const Padding(

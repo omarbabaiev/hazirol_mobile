@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
@@ -28,6 +29,15 @@ class XpHistoryView extends GetView<XpHistoryController> {
       body: AppRefreshIndicator(
         onRefresh: controller.refreshAll,
         child: Obx(() {
+          if (!controller.hasAccount) {
+            return AppEmptyState(
+              icon: AppIcons.lock,
+              title: 'xp_history_title'.tr,
+              message: 'catalog_login_required'.tr,
+              actionLabel: 'login'.tr,
+              onAction: () => Get.toNamed(AppRoutes.login),
+            );
+          }
           final allEntries = controller.entries.toList();
           final loading = controller.isLoading.value && allEntries.isEmpty;
 

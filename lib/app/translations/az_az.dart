@@ -1117,6 +1117,9 @@ class AzAz extends Translations {
 
           // Statistika / XP
           'stats_title': 'Statistika',
+          'stats_guest_title': 'Statistikanızı yadda saxlayın',
+          'stats_guest_desc':
+              'İmtahan nəticələrinizin və XP xallarınızın qorunması üçün hesabınıza daxil olun.',
           'stats_level': 'Səviyyə @level',
           'stats_xp_progress': '@current / @total XP',
           'stats_this_week': 'Bu həftə',
@@ -1139,6 +1142,8 @@ class AzAz extends Translations {
           'mistakes_title': 'Səhv etdiyim suallar',
           'mistakes_empty_title': 'Səhv yoxdur',
           'mistakes_start_test': 'Sınaq işlə',
+          'image_retry_load': 'Şəkli yenidən yüklə',
+          'image_zoom': 'Böyüt',
           'mistakes_empty_desc':
               'Səhv cavablar burada toplanacaq. Onları təkrar edərək möhkəmləndir.',
           'mistakes_empty_filter_title': 'Bu fənn üzrə səhv yoxdur',

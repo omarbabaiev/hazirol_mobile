@@ -175,9 +175,23 @@ class _ResultFooterActions extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (fromHistory) {
-      return AppButton(
-        label: 'test_result_back_to_tests'.tr,
-        onPressed: onBackToTests,
+      return Row(
+        children: [
+          Expanded(
+            child: AppButton(
+              label: 'test_result_retry'.tr,
+              onPressed: onRetry,
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: AppButton(
+              label: 'test_result_back_to_tests'.tr,
+              isOutlined: true,
+              onPressed: onBackToTests,
+            ),
+          ),
+        ],
       );
     }
 
