@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 /// iOS-style sheet motion: soft ease-out slide in, quick ease-in slide out.
-const appSheetAnimation = AnimationStyle(
+final appSheetAnimation = AnimationStyle(
   duration: Duration(milliseconds: 520),
   reverseDuration: Duration(milliseconds: 340),
   curve: Cubic(0.32, 0.72, 0, 1),

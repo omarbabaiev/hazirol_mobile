@@ -1,0 +1,8 @@
+file '/Users/omarbabayev/StudioProjects/hazirol_mobile/tmp/video_test/audio_omer/part_01_hook.mp3'
+file '/Users/omarbabayev/StudioProjects/hazirol_mobile/tmp/video_test/audio_omer/part_02_question.mp3'
+file '/Users/omarbabayev/StudioProjects/hazirol_mobile/tmp/video_test/audio_omer/part_03_monitor.mp3'
+file '/Users/omarbabayev/StudioProjects/hazirol_mobile/tmp/video_test/audio_omer/part_04_printer.mp3'
+file '/Users/omarbabayev/StudioProjects/hazirol_mobile/tmp/video_test/audio_omer/part_05_dinamik.mp3'
+file '/Users/omarbabayev/StudioProjects/hazirol_mobile/tmp/video_test/audio_omer/part_06_skaner.mp3'
+file '/Users/omarbabayev/StudioProjects/hazirol_mobile/tmp/video_test/audio_omer/part_07_rule.mp3'
+file '/Users/omarbabayev/StudioProjects/hazirol_mobile/tmp/video_test/audio_omer/part_08_outro.mp3'

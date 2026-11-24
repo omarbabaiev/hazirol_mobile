@@ -495,11 +495,10 @@ class _FitnessMedal extends StatelessWidget {
         for (var i = 0; i < edgeLayers; i++)
           Transform(
             transform: Matrix4.identity()
-              ..translateByDouble(
-                0,
-                0,
+              ..translate(
+                0.0,
+                0.0,
                 -thickness / 2 + (i * thickness / (edgeLayers - 1)),
-                1,
               ),
             child: CustomPaint(
               size: const Size(size, size),
@@ -514,7 +513,7 @@ class _FitnessMedal extends StatelessWidget {
           Transform(
             alignment: Alignment.center,
             transform: Matrix4.identity()
-              ..translateByDouble(0, 0, -thickness / 2, 1)
+              ..translate(0.0, 0.0, -thickness / 2)
               ..rotateY(math.pi),
             child: _MedalFace(
               achievement: achievement,
@@ -525,7 +524,7 @@ class _FitnessMedal extends StatelessWidget {
         if (showFront)
           Transform(
             transform: Matrix4.identity()
-              ..translateByDouble(0, 0, thickness / 2, 1),
+              ..translate(0.0, 0.0, thickness / 2),
             child: _MedalFace(
               achievement: achievement,
               isBack: false,

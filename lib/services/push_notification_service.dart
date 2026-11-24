@@ -119,7 +119,7 @@ class PushNotificationService extends GetxService {
     const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
     const iosInit = DarwinInitializationSettings();
     await _local.initialize(
-      settings: const InitializationSettings(android: androidInit, iOS: iosInit),
+      const InitializationSettings(android: androidInit, iOS: iosInit),
     );
 
     if (Platform.isAndroid) {
@@ -137,10 +137,10 @@ class PushNotificationService extends GetxService {
     if (title == null && body == null) return;
 
     await _local.show(
-      id: notification?.hashCode ?? message.hashCode,
-      title: title ?? 'Hazırol',
-      body: body ?? '',
-      notificationDetails: NotificationDetails(
+      notification?.hashCode ?? message.hashCode,
+      title ?? 'Hazırol',
+      body ?? '',
+      NotificationDetails(
         android: AndroidNotificationDetails(
           _androidChannel.id,
           _androidChannel.name,
