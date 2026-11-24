@@ -9,6 +9,7 @@ import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
 import 'package:hazirol_mobile/core/widgets/app_logo.dart';
+import 'package:hazirol_mobile/core/widgets/milli_ornament.dart';
 import 'package:hazirol_mobile/data/models/profile_models.dart';
 import 'package:hazirol_mobile/modules/achievements/widgets/achievement_medal_face.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
@@ -219,7 +220,12 @@ class _AchievementDetailViewState extends State<AchievementDetailView>
                                   height: 1.15,
                                 ),
                       ),
-                      const SizedBox(height: 10),
+                      const SizedBox(height: 8),
+                      MilliDivider(
+                        color: Colors.white.withValues(alpha: 0.22),
+                        starSize: 11,
+                      ),
+                      const SizedBox(height: 6),
                       Text(
                         achievement.descriptionKey.isEmpty
                             ? achievement.subtitleKey.tr

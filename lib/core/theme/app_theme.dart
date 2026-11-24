@@ -79,11 +79,59 @@ abstract class AppTheme {
       labelSmall: base.labelSmall?.copyWith(
         fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
         fontSize: 11,
-        fontWeight: FontWeight.w500,
+        fontWeight: FontWeight.w600,
         color: secondaryText,
       ),
     );
   }
+
+  /// Sharp, authoritative editorial heading style powered by Plus Jakarta Sans.
+  static TextStyle heading({
+    double? fontSize,
+    FontWeight fontWeight = FontWeight.w800,
+    Color? color,
+    double? letterSpacing,
+    double? height,
+  }) =>
+      GoogleFonts.plusJakartaSans(
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        color: color,
+        letterSpacing: letterSpacing,
+        height: height,
+      );
+
+  /// High-impact geometric numerals (for XP, timer, streak days, score percent).
+  static TextStyle numeral({
+    double? fontSize,
+    FontWeight fontWeight = FontWeight.w900,
+    Color? color,
+    double? letterSpacing = -0.5,
+    double? height = 1.0,
+  }) =>
+      GoogleFonts.plusJakartaSans(
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        color: color,
+        letterSpacing: letterSpacing,
+        height: height,
+      );
+
+  /// Readable body typography powered by Inter.
+  static TextStyle body({
+    double? fontSize,
+    FontWeight fontWeight = FontWeight.w400,
+    Color? color,
+    double? letterSpacing,
+    double? height,
+  }) =>
+      GoogleFonts.inter(
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        color: color,
+        letterSpacing: letterSpacing,
+        height: height,
+      );
 
   static TextStyle _appBarTitleStyle(Color color) => GoogleFonts.plusJakartaSans(
         fontSize: 18,

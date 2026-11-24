@@ -4,6 +4,7 @@ import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/quiz_stars.dart';
+import 'package:hazirol_mobile/core/widgets/milli_ornament.dart';
 import 'package:hazirol_mobile/core/widgets/soft_card.dart';
 
 /// Consolidated, ergonomic hero score card for test results.
@@ -50,9 +51,22 @@ class ResultScoreCard extends StatelessWidget {
 
     return SoftCard(
       padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Column(
+      child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          // Header: Tier icon + optional record badge
+          Positioned(
+            top: -14,
+            right: -10,
+            child: ButaWatermark(
+              color: tier.ringColor,
+              opacity: isDark ? 0.09 : 0.06,
+              size: 140,
+              alignment: Alignment.topRight,
+            ),
+          ),
+          Column(
+            children: [
+              // Header: Tier icon + optional record badge
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -214,7 +228,9 @@ class ResultScoreCard extends StatelessWidget {
           ),
         ],
       ),
-    );
+    ],
+  ),
+);
   }
 }
 

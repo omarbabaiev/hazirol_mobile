@@ -11,6 +11,7 @@ import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/core/widgets/app_loading_indicator.dart';
+import 'package:hazirol_mobile/core/widgets/milli_ornament.dart';
 import 'package:hazirol_mobile/modules/profile/profile_controller.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
 
@@ -343,9 +344,22 @@ class _StreakClaimSheetState extends State<StreakClaimSheet>
                                       )
                                     : null,
                               ),
-                              child: Column(
+                              child: Stack(
+                                clipBehavior: Clip.none,
                                 children: [
-                                  _FlameHero(
+                                  Positioned(
+                                    top: -12,
+                                    right: -10,
+                                    child: ButaWatermark(
+                                      color: AppColors.secondary,
+                                      opacity: isDark ? 0.09 : 0.06,
+                                      size: 140,
+                                      alignment: Alignment.topRight,
+                                    ),
+                                  ),
+                                  Column(
+                                    children: [
+                                      _FlameHero(
                                     pulse: _pulse,
                                     celebrate: _celebrate,
                                     celebrating: _celebrating,
@@ -468,7 +482,9 @@ class _StreakClaimSheetState extends State<StreakClaimSheet>
                                   ],
                                 ],
                               ),
-                            ),
+                            ],
+                          ),
+                        ),
                             const SizedBox(height: AppSpacing.lg),
                             if (_celebrating)
                               _GlowClaimButton(
