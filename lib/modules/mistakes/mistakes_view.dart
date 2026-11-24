@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
@@ -53,9 +54,11 @@ class MistakesView extends GetView<MistakesController> {
 
         if (!controller.hasAccount) {
           return AppEmptyState(
-            icon: AppIcons.danger,
-            title: 'mistakes_empty_title'.tr,
-            message: 'mistakes_empty_desc'.tr,
+            icon: AppIcons.lock,
+            title: 'mistakes_title'.tr,
+            message: 'subjects_login_desc'.tr,
+            actionLabel: 'login'.tr,
+            onAction: () => Get.toNamed(AppRoutes.login),
           );
         }
 
@@ -66,6 +69,8 @@ class MistakesView extends GetView<MistakesController> {
               icon: AppIcons.check,
               title: 'mistakes_empty_title'.tr,
               message: 'mistakes_empty_desc'.tr,
+              actionLabel: 'mistakes_start_test'.tr,
+              onAction: () => Get.toNamed(AppRoutes.startFresh),
             ),
           );
         }

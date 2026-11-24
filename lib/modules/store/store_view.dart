@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
+import 'package:hazirol_mobile/app/routes/app_routes.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_icons.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
+import 'package:hazirol_mobile/core/widgets/app_empty_state.dart';
 import 'package:hazirol_mobile/core/widgets/app_loading_indicator.dart';
 import 'package:hazirol_mobile/core/widgets/app_refresh_indicator.dart';
 import 'package:hazirol_mobile/core/widgets/app_segmented_tabs.dart';
@@ -25,7 +27,13 @@ class StoreView extends GetView<StoreController> {
       appBar: AppBar(title: Text('store_title'.tr)),
       body: Obx(() {
         if (!controller.hasAccount) {
-          return _Message(text: 'store_guest'.tr, isDark: isDark);
+          return AppEmptyState(
+            icon: AppIcons.lock,
+            title: 'store_title'.tr,
+            message: 'store_guest'.tr,
+            actionLabel: 'login'.tr,
+            onAction: () => Get.toNamed(AppRoutes.login),
+          );
         }
         final store = controller.storefront.value;
         if (store == null) {

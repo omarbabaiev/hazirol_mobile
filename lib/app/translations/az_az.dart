@@ -1138,6 +1138,7 @@ class AzAz extends Translations {
           // Səhvlər
           'mistakes_title': 'Səhv etdiyim suallar',
           'mistakes_empty_title': 'Səhv yoxdur',
+          'mistakes_start_test': 'Sınaq işlə',
           'mistakes_empty_desc':
               'Səhv cavablar burada toplanacaq. Onları təkrar edərək möhkəmləndir.',
           'mistakes_empty_filter_title': 'Bu fənn üzrə səhv yoxdur',
