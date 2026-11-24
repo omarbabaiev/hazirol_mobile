@@ -442,7 +442,7 @@ class _StreakClaimSheetState extends State<StreakClaimSheet>
                                                   .trParams({
                                                   'xp': '$previewXp',
                                                 }),
-                                          style: GoogleFonts.poppins(
+                                          style: GoogleFonts.plusJakartaSans(
                                             fontWeight: FontWeight.w900,
                                             fontSize: 24,
                                             color: claimed
@@ -632,7 +632,7 @@ class _XpBurst extends StatelessWidget {
           builder: (context, value, _) {
             return Text(
               '+${value.round()} XP',
-              style: GoogleFonts.poppins(
+              style: GoogleFonts.plusJakartaSans(
                 fontWeight: FontWeight.w900,
                 fontSize: 32,
                 color: StreakClaimSheet.rewardGreen,

@@ -5,9 +5,10 @@ import 'package:hazirol_mobile/core/theme/app_spacing.dart';
 
 abstract class AppTheme {
   static TextTheme _textTheme(Brightness brightness) {
+    // Body and base readable typography powered by Inter
     final base = brightness == Brightness.light
-        ? GoogleFonts.poppinsTextTheme()
-        : GoogleFonts.poppinsTextTheme(ThemeData.dark().textTheme);
+        ? GoogleFonts.interTextTheme()
+        : GoogleFonts.interTextTheme(ThemeData.dark().textTheme);
 
     final primaryText = brightness == Brightness.light
         ? AppColors.lightText
@@ -16,41 +17,78 @@ abstract class AppTheme {
         ? AppColors.lightTextSecondary
         : AppColors.darkTextSecondary;
 
+    // Distinctive, sharp geometric editorial headings powered by Plus Jakarta Sans
+    TextStyle headingStyle({
+      required double size,
+      required FontWeight weight,
+      double? letterSpacing,
+      double? height,
+    }) =>
+        GoogleFonts.plusJakartaSans(
+          fontSize: size,
+          fontWeight: weight,
+          letterSpacing: letterSpacing,
+          height: height,
+          color: primaryText,
+        );
+
     return base.copyWith(
-      headlineLarge: base.headlineLarge?.copyWith(
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.5,
+      displayLarge: headingStyle(size: 34, weight: FontWeight.w800, letterSpacing: -1.0),
+      displayMedium: headingStyle(size: 28, weight: FontWeight.w800, letterSpacing: -0.8),
+      displaySmall: headingStyle(size: 24, weight: FontWeight.w700, letterSpacing: -0.6),
+      headlineLarge: headingStyle(size: 22, weight: FontWeight.w800, letterSpacing: -0.5),
+      headlineMedium: headingStyle(size: 20, weight: FontWeight.w800, letterSpacing: -0.4),
+      headlineSmall: headingStyle(size: 18, weight: FontWeight.w700, letterSpacing: -0.3),
+      titleLarge: headingStyle(size: 17, weight: FontWeight.w700, letterSpacing: -0.2),
+      titleMedium: headingStyle(size: 15, weight: FontWeight.w600, letterSpacing: -0.1),
+      titleSmall: headingStyle(size: 14, weight: FontWeight.w600),
+      bodyLarge: base.bodyLarge?.copyWith(
+        fontFamily: GoogleFonts.inter().fontFamily,
+        fontSize: 16,
+        height: 1.5,
+        fontWeight: FontWeight.w400,
         color: primaryText,
       ),
-      headlineMedium: base.headlineMedium?.copyWith(
-        fontWeight: FontWeight.w800,
-        letterSpacing: -0.3,
+      bodyMedium: base.bodyMedium?.copyWith(
+        fontFamily: GoogleFonts.inter().fontFamily,
+        fontSize: 14,
+        height: 1.45,
+        fontWeight: FontWeight.w400,
         color: primaryText,
       ),
-      headlineSmall: base.headlineSmall?.copyWith(
-        fontWeight: FontWeight.w800,
+      bodySmall: base.bodySmall?.copyWith(
+        fontFamily: GoogleFonts.inter().fontFamily,
+        fontSize: 12,
+        height: 1.4,
+        fontWeight: FontWeight.w400,
+        color: secondaryText,
+      ),
+      labelLarge: base.labelLarge?.copyWith(
+        fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.1,
         color: primaryText,
       ),
-      titleLarge: base.titleLarge?.copyWith(
-        fontWeight: FontWeight.w700,
+      labelMedium: base.labelMedium?.copyWith(
+        fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
         color: primaryText,
       ),
-      titleMedium: base.titleMedium?.copyWith(
-        fontWeight: FontWeight.w700,
-        color: primaryText,
+      labelSmall: base.labelSmall?.copyWith(
+        fontFamily: GoogleFonts.plusJakartaSans().fontFamily,
+        fontSize: 11,
+        fontWeight: FontWeight.w500,
+        color: secondaryText,
       ),
-      bodyLarge: base.bodyLarge?.copyWith(height: 1.5, color: primaryText),
-      bodyMedium: base.bodyMedium?.copyWith(height: 1.4, color: primaryText),
-      bodySmall: base.bodySmall?.copyWith(color: secondaryText),
-      labelLarge: base.labelLarge?.copyWith(color: primaryText),
-      labelMedium: base.labelMedium?.copyWith(color: primaryText),
-      labelSmall: base.labelSmall?.copyWith(color: secondaryText),
     );
   }
 
-  static TextStyle _appBarTitleStyle(Color color) => GoogleFonts.poppins(
+  static TextStyle _appBarTitleStyle(Color color) => GoogleFonts.plusJakartaSans(
         fontSize: 18,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.3,
         color: color,
       );
 
@@ -88,10 +126,10 @@ abstract class AppTheme {
         elevation: 0,
         minimumSize: const Size(double.infinity, 56),
         shape: _buttonShape,
-        textStyle: GoogleFonts.poppins(
+        textStyle: GoogleFonts.plusJakartaSans(
           fontWeight: FontWeight.w600,
           fontSize: 16,
-          letterSpacing: 0.2,
+          letterSpacing: 0.1,
         ),
       );
 
@@ -104,10 +142,10 @@ abstract class AppTheme {
         minimumSize: const Size(double.infinity, 56),
         side: BorderSide(color: sideColor, width: 2),
         shape: _buttonShape,
-        textStyle: GoogleFonts.poppins(
+        textStyle: GoogleFonts.plusJakartaSans(
           fontWeight: FontWeight.w600,
           fontSize: 16,
-          letterSpacing: 0.2,
+          letterSpacing: 0.1,
         ),
       );
 
@@ -120,16 +158,16 @@ abstract class AppTheme {
         elevation: 0,
         minimumSize: const Size(double.infinity, 56),
         shape: _buttonShape,
-        textStyle: GoogleFonts.poppins(
+        textStyle: GoogleFonts.plusJakartaSans(
           fontWeight: FontWeight.w600,
           fontSize: 16,
-          letterSpacing: 0.2,
+          letterSpacing: 0.1,
         ),
       );
 
   static ButtonStyle get _textButtonStyle => TextButton.styleFrom(
         shape: _buttonShape,
-        textStyle: GoogleFonts.poppins(
+        textStyle: GoogleFonts.plusJakartaSans(
           fontWeight: FontWeight.w600,
           fontSize: 16,
         ),
@@ -154,7 +192,7 @@ abstract class AppTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
-      fontFamily: GoogleFonts.poppins().fontFamily,
+      fontFamily: GoogleFonts.inter().fontFamily,
       textTheme: _textTheme(brightness),
       colorScheme: isDark
           ? const ColorScheme.dark(

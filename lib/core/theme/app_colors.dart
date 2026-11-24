@@ -1,45 +1,50 @@
 import 'package:flutter/material.dart';
 
 abstract class AppColors {
-  // Brand — aligned with dim.gov.az (#008ACE / #0067BB / #00569C)
-  static const primary = Color(0xFF008ACE);
-  static const primaryDark = Color(0xFF0067BB);
-  static const primaryLight = Color(0xFF3BADE0);
-  static const secondary = Color(0xFFF0AD4E);
-  static const secondaryDark = Color(0xFFE09428);
-  static const error = Color(0xFFD9534F);
-  static const errorDark = Color(0xFFB94A48);
-  static const success = Color(0xFF22C55E);
-  static const successDark = Color(0xFF16A34A);
-  static const successLight = Color(0xFF4ADE80);
+  // Pillar 1: Deep Azure (#0052CC) — authoritative, sharp, high contrast
+  static const primary = Color(0xFF0052CC);
+  static const primaryDark = Color(0xFF003D99);
+  static const primaryLight = Color(0xFF2684FF);
 
-  // Accent surfaces
-  static const sage = Color(0xFFB8DFF5);
-  static const sageDark = Color(0xFF0067BB);
-  static const rose = Color(0xFFF5C6C6);
-  static const roseDark = Color(0xFFD9534F);
-  static const sky = Color(0xFFA8DCFF);
-  static const skyDark = Color(0xFF008ACE);
-  static const sand = Color(0xFFFFE9A0);
-  static const sandDark = Color(0xFFF0AD4E);
-  static const peach = Color(0xFFFFD0A8);
-  static const lavender = Color(0xFFDDD4FF);
+  // Pillar 2: Trophy Amber (#F59E0B) — achievement, streak, victory
+  static const secondary = Color(0xFFF59E0B);
+  static const secondaryDark = Color(0xFFD97706);
+  static const secondaryLight = Color(0xFFFCD34D);
 
-  // Light neutrals — dim.gov.az #f5f5f5 / #222
-  static const lightBackground = Color(0xFFF5F5F5);
+  // Pillar 4: Semantic (Emerald & Crimson)
+  static const error = Color(0xFFEF4444);
+  static const errorDark = Color(0xFFDC2626);
+  static const success = Color(0xFF10B981);
+  static const successDark = Color(0xFF059669);
+  static const successLight = Color(0xFF34D399);
+
+  // Accent surfaces (Purposeful, vivid tints aligned with 4 pillars)
+  static const sage = Color(0xFFD1FAE5);
+  static const sageDark = Color(0xFF059669);
+  static const rose = Color(0xFFFEE2E2);
+  static const roseDark = Color(0xFFDC2626);
+  static const sky = Color(0xFFE0F2FE);
+  static const skyDark = Color(0xFF0284C7);
+  static const sand = Color(0xFFFEF3C7);
+  static const sandDark = Color(0xFFD97706);
+  static const peach = Color(0xFFFFEDD5);
+  static const lavender = Color(0xFFEDE9FE);
+
+  // Pillar 3: Porcelain Slate Neutrals — Light
+  static const lightBackground = Color(0xFFF8FAFC);
   static const lightSurface = Color(0xFFFFFFFF);
-  static const lightInput = Color(0xFFEBEEF1);
-  static const lightBorder = Color(0xFFDDDDDD);
-  static const lightText = Color(0xFF222222);
-  static const lightTextSecondary = Color(0xFF555555);
+  static const lightInput = Color(0xFFF1F5F9);
+  static const lightBorder = Color(0xFFE2E8F0);
+  static const lightText = Color(0xFF0F172A);
+  static const lightTextSecondary = Color(0xFF475569);
 
-  // Dark neutrals — cool navy charcoal
-  static const darkBackground = Color(0xFF0A1018);
-  static const darkSurface = Color(0xFF121A24);
-  static const darkInput = Color(0xFF1A2430);
-  static const darkBorder = Color(0xFF2A3644);
-  static const darkText = Color(0xFFF3F4F6);
-  static const darkTextSecondary = Color(0xFFAAB4C2);
+  // Pillar 3: Obsidian Slate Neutrals — Dark (OLED / Slate)
+  static const darkBackground = Color(0xFF070B12);
+  static const darkSurface = Color(0xFF0F172A);
+  static const darkInput = Color(0xFF1E293B);
+  static const darkBorder = Color(0xFF334155);
+  static const darkText = Color(0xFFF8FAFC);
+  static const darkTextSecondary = Color(0xFF94A3B8);
 
   static const navPill = primary;
 
@@ -52,22 +57,22 @@ abstract class AppColors {
   static const streakGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFFFFC56E), secondary],
+    colors: [secondaryLight, secondary],
   );
 
   static const skyGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFFC4E8FF), skyDark],
+    colors: [Color(0xFFBAE6FD), skyDark],
   );
 
-  /// Shared screen wash — same as istiqamət (track select).
+  /// Shared screen wash — Porcelain Slate wash
   static const homeBackgroundGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: [
-      Color(0xFFE8F1F7),
-      sage,
+      Color(0xFFEEF4F9),
+      Color(0xFFF8FAFC),
       lightBackground,
     ],
   );
@@ -76,8 +81,8 @@ abstract class AppColors {
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
     colors: [
-      Color(0xFF152433),
-      Color(0xFF0E1620),
+      Color(0xFF0C1523),
+      Color(0xFF090E17),
       darkBackground,
     ],
   );
