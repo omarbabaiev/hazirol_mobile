@@ -30,6 +30,7 @@ class SplashController extends GetxController {
 
   var _loginOpened = false;
   var _trackOpened = false;
+  var _skipped = false;
 
   @override
   void onInit() {
@@ -38,18 +39,29 @@ class SplashController extends GetxController {
     _navigate();
   }
 
+  void skip() {
+    if (_skipped || _loginOpened || _trackOpened) return;
+    _skipped = true;
+    _doNavigation();
+  }
+
   Future<void> _navigate() async {
     // Start background sync immediately while the splash animation & quote play.
     final syncFuture = _auth.isLoggedIn
         ? Get.find<MeSyncService>().syncAll().catchError((_) {})
         : null;
 
-    // Matches the progress animation (~2800ms) while data syncs in parallel.
+    // Matches the progress animation (~1400ms) while data syncs in parallel.
     await Future.wait([
-      Future<void>.delayed(const Duration(milliseconds: 2800)),
+      Future<void>.delayed(const Duration(milliseconds: 1400)),
       if (syncFuture != null) syncFuture,
     ]);
 
+    if (_skipped) return;
+    _doNavigation();
+  }
+
+  void _doNavigation() {
     final onboardingDone =
         _storage.read<bool>(StorageKeys.onboardingCompleted) ?? false;
 

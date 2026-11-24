@@ -61,12 +61,13 @@ class _OtpDigitBox extends StatelessWidget {
     return ListenableBuilder(
       listenable: Listenable.merge([focusNode, field]),
       builder: (context, _) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
         final focused = focusNode.hasFocus;
         final borderColor = hasError
             ? AppColors.error
             : focused
                 ? AppColors.primary
-                : Colors.transparent;
+                : AppColors.border(isDark);
 
         return AnimatedContainer(
           duration: const Duration(milliseconds: 160),
@@ -77,7 +78,7 @@ class _OtpDigitBox extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: borderColor,
-              width: hasError || focused ? 1.5 : 0,
+              width: hasError || focused ? 1.5 : 1,
             ),
           ),
           child: TextField(

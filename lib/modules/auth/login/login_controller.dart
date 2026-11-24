@@ -74,6 +74,10 @@ class LoginController extends GetxController {
     }
   }
 
+  void loginWithApple() {
+    SnackbarHelper.showInfo('apple_sign_in_coming_soon'.tr);
+  }
+
   void goToRegister() => Get.toNamed(AppRoutes.register);
 
   void goToForgotPassword() => Get.toNamed(AppRoutes.forgotPassword);

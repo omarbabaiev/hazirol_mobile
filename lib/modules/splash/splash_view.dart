@@ -50,7 +50,7 @@ class _SplashViewState extends State<SplashView> with TickerProviderStateMixin {
     );
     _progressCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 2800),
+      duration: const Duration(milliseconds: 1400),
     );
     _flightCtrl = AnimationController(
       vsync: this,
@@ -267,30 +267,34 @@ class _SplashViewState extends State<SplashView> with TickerProviderStateMixin {
           value: overlay,
           child: Scaffold(
             backgroundColor: AppColors.primary,
-            body: Stack(
-              key: _stageKey,
-              clipBehavior: Clip.none,
-              children: [
-                const Positioned.fill(
-                  child: ColoredBox(color: AppColors.primary),
-                ),
-                Positioned.fill(
-                  child: circle >= 1
-                      ? revealed
-                      : ClipPath(
-                          clipper: _CircleRevealClipper(circle),
-                          child: revealed,
-                        ),
-                ),
-                if (flightRect != null)
-                  Positioned(
-                    left: flightRect.left,
-                    top: flightRect.top,
-                    width: flightRect.width,
-                    height: flightRect.height,
-                    child: _FlightMark(morph: morph, dest: _dest),
+            body: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _controller.skip,
+              child: Stack(
+                key: _stageKey,
+                clipBehavior: Clip.none,
+                children: [
+                  const Positioned.fill(
+                    child: ColoredBox(color: AppColors.primary),
                   ),
-              ],
+                  Positioned.fill(
+                    child: circle >= 1
+                        ? revealed
+                        : ClipPath(
+                            clipper: _CircleRevealClipper(circle),
+                            child: revealed,
+                          ),
+                  ),
+                  if (flightRect != null)
+                    Positioned(
+                      left: flightRect.left,
+                      top: flightRect.top,
+                      width: flightRect.width,
+                      height: flightRect.height,
+                      child: _FlightMark(morph: morph, dest: _dest),
+                    ),
+                ],
+              ),
             ),
           ),
         );

@@ -15,6 +15,7 @@ class AppTextField extends StatelessWidget {
   final FocusNode? focusNode;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onFieldSubmitted;
+  final Iterable<String>? autofillHints;
 
   const AppTextField({
     super.key,
@@ -31,6 +32,7 @@ class AppTextField extends StatelessWidget {
     this.focusNode,
     this.textInputAction,
     this.onFieldSubmitted,
+    this.autofillHints,
   });
 
   @override
@@ -44,6 +46,7 @@ class AppTextField extends StatelessWidget {
       textInputAction: textInputAction,
       onFieldSubmitted: onFieldSubmitted,
       inputFormatters: inputFormatters,
+      autofillHints: autofillHints,
       style: style,
       decoration: InputDecoration(
         labelText: asPlaceholder ? null : label,

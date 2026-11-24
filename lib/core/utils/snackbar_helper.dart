@@ -14,7 +14,7 @@ abstract class SnackbarHelper {
     _show(message: message, type: SnackbarType.success);
   }
 
-  static void showInfo(String title, String message) {
+  static void showInfo(String title, [String message = '']) {
     final text = message.trim().isNotEmpty ? message : title;
     _show(message: text, type: SnackbarType.info);
   }

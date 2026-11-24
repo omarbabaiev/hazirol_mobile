@@ -97,6 +97,17 @@ class _OnboardingIntroState extends State<OnboardingIntro> {
     super.dispose();
   }
 
+  void _handleNext() {
+    if (_page < _slides.length - 1) {
+      _pageController.nextPage(
+        duration: const Duration(milliseconds: 320),
+        curve: Curves.easeInOut,
+      );
+    } else {
+      widget.controller.nextPage();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -131,6 +142,25 @@ class _OnboardingIntroState extends State<OnboardingIntro> {
                   _SlidePage(slide: _slides[index]),
             ),
             Positioned(
+              top: 0,
+              right: 16,
+              child: SafeArea(
+                child: TextButton(
+                  onPressed: widget.controller.nextPage,
+                  child: Text(
+                    'skip'.tr,
+                    style: TextStyle(
+                      color: isDark
+                          ? AppColors.darkTextSecondary
+                          : AppColors.lightTextSecondary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Positioned(
               left: 24,
               right: 24,
               bottom: 0,
@@ -145,11 +175,18 @@ class _OnboardingIntroState extends State<OnboardingIntro> {
                         count: _slides.length,
                         index: _page,
                         isDark: isDark,
+                        onTap: (i) => _pageController.animateToPage(
+                          i,
+                          duration: const Duration(milliseconds: 300),
+                          curve: Curves.easeInOut,
+                        ),
                       ),
                       const SizedBox(height: AppSpacing.lg),
                       AppButton(
-                        label: 'onboarding_get_started'.tr,
-                        onPressed: widget.controller.nextPage,
+                        label: _page == _slides.length - 1
+                            ? 'onboarding_get_started'.tr
+                            : 'next'.tr,
+                        onPressed: _handleNext,
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       AppButton(
@@ -240,7 +277,7 @@ class _SlidePage extends StatelessWidget {
                     child: Text(
                       slide.highlightKey.tr,
                       style: textTheme.headlineMedium?.copyWith(
-                        color: AppColors.lightText,
+                        color: const Color(0xFF0F172A),
                         fontWeight: FontWeight.w700,
                         fontSize: 34,
                         height: 1.15,
@@ -271,31 +308,38 @@ class _Dots extends StatelessWidget {
     required this.count,
     required this.index,
     required this.isDark,
+    required this.onTap,
   });
 
   final int count;
   final int index;
   final bool isDark;
+  final ValueChanged<int> onTap;
 
   @override
   Widget build(BuildContext context) {
     return Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        for (var i = 0; i < count; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            width: i == index ? 9 : 7,
-            height: i == index ? 9 : 7,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: (isDark ? Colors.white : AppColors.primary).withValues(
-                alpha: i == index ? 1 : 0.35,
+        for (var i = 0; i < count; i++)
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onTap(i),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: i == index ? 10 : 7,
+                height: i == index ? 10 : 7,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: (isDark ? Colors.white : AppColors.primary).withValues(
+                    alpha: i == index ? 1 : 0.35,
+                  ),
+                ),
               ),
             ),
           ),
-        ],
       ],
     );
   }

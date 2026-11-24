@@ -36,78 +36,89 @@ class LoginView extends GetView<LoginController> {
           ),
           child: Form(
             key: controller.formKey,
-            child: Column(
-              children: [
-                AppTextField(
-                  controller: controller.loginController,
-                  label: 'login_or_username'.tr,
-                  keyboardType: TextInputType.text,
-                  textInputAction: TextInputAction.next,
-                  validator: Validators.login,
-                  asPlaceholder: true,
-                  style: AuthScreen.fieldStyle(context),
-                  prefixIcon: const Icon(AppIcons.mail, size: 20),
-                ),
-                const SizedBox(height: 14),
-                Obx(
-                  () => AppTextField(
-                    controller: controller.passwordController,
-                    label: 'password'.tr,
-                    obscureText: !controller.isPasswordVisible.value,
-                    textInputAction: TextInputAction.done,
-                    onFieldSubmitted: (_) => controller.login(),
-                    validator: Validators.password,
+            child: AutofillGroup(
+              child: Column(
+                children: [
+                  AppTextField(
+                    controller: controller.loginController,
+                    label: 'login_or_username'.tr,
+                    keyboardType: TextInputType.text,
+                    textInputAction: TextInputAction.next,
+                    autofillHints: const [
+                      AutofillHints.username,
+                      AutofillHints.email,
+                    ],
+                    validator: Validators.login,
                     asPlaceholder: true,
                     style: AuthScreen.fieldStyle(context),
-                    prefixIcon: const Icon(AppIcons.lock, size: 20),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        controller.isPasswordVisible.value
-                            ? AppIcons.eyeOff
-                            : AppIcons.eye,
-                        size: 20,
+                    prefixIcon: const Icon(AppIcons.mail, size: 20),
+                  ),
+                  const SizedBox(height: 14),
+                  Obx(
+                    () => AppTextField(
+                      controller: controller.passwordController,
+                      label: 'password'.tr,
+                      obscureText: !controller.isPasswordVisible.value,
+                      textInputAction: TextInputAction.done,
+                      autofillHints: const [AutofillHints.password],
+                      onFieldSubmitted: (_) => controller.login(),
+                      validator: Validators.password,
+                      asPlaceholder: true,
+                      style: AuthScreen.fieldStyle(context),
+                      prefixIcon: const Icon(AppIcons.lock, size: 20),
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          controller.isPasswordVisible.value
+                              ? AppIcons.eyeOff
+                              : AppIcons.eye,
+                          size: 20,
+                        ),
+                        onPressed: controller.togglePasswordVisibility,
                       ),
-                      onPressed: controller.togglePasswordVisibility,
                     ),
                   ),
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: controller.goToForgotPassword,
-                    child: Text(
-                      'forgot_password'.tr,
-                      style: const TextStyle(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.w600,
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: controller.goToForgotPassword,
+                      child: Text(
+                        'forgot_password'.tr,
+                        style: const TextStyle(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                AppButton(
-                  label: 'login'.tr,
-                  isLoading: controller.isLoading.value,
-                  onPressed: controller.login,
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                _OrDivider(isDark: isDark),
-                const SizedBox(height: AppSpacing.lg),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (supportsAppleSignIn) ...[
-                      const AppleSignInButton(onPressed: null),
-                      const SizedBox(width: AppSpacing.md),
+                  const SizedBox(height: AppSpacing.sm),
+                  AppButton(
+                    label: 'login'.tr,
+                    isLoading: controller.isLoading.value,
+                    onPressed: controller.login,
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  _OrDivider(isDark: isDark),
+                  const SizedBox(height: AppSpacing.lg),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (supportsAppleSignIn) ...[
+                        AppleSignInButton(
+                          onPressed: controller.isLoading.value
+                              ? null
+                              : controller.loginWithApple,
+                        ),
+                        const SizedBox(width: AppSpacing.md),
+                      ],
+                      GoogleSignInButton(
+                        onPressed: controller.isLoading.value
+                            ? null
+                            : controller.loginWithGoogle,
+                      ),
                     ],
-                    GoogleSignInButton(
-                      onPressed: controller.isLoading.value
-                          ? null
-                          : controller.loginWithGoogle,
-                    ),
-                  ],
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         ),
