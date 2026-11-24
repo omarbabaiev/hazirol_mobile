@@ -50,6 +50,7 @@ app.*.map.json
 # Local leftovers
 .env
 .env.*
+tmp/
 Untitled
 star.png
 *—Pngtree—*
