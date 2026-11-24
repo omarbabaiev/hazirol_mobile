@@ -229,8 +229,15 @@ class SessionController extends GetxController {
     super.onClose();
   }
 
+  DateTime _lastOptionTapTime = DateTime.fromMillisecondsSinceEpoch(0);
+
   void selectOption(String optionId) {
     if (isTransitioning.value || isFinishing.value) return;
+    final now = DateTime.now();
+    if (now.difference(_lastOptionTapTime) < const Duration(milliseconds: 150)) {
+      return;
+    }
+    _lastOptionTapTime = now;
     final questionId = currentQuestion.id;
 
     if (selectedOptionId.value == optionId) {
@@ -351,18 +358,26 @@ class SessionController extends GetxController {
     await goToQuestion(currentIndex.value + 1);
   }
 
+  bool _isRequestingFinish = false;
+
   /// Finish from the question navigator sheet or the last-question CTA.
   Future<void> requestFinish() async {
-    if (isTransitioning.value || isFinishing.value) return;
-
-    final unanswered =
-        questions.where((q) => !answers.containsKey(q.id)).length;
-    if (unanswered > 0) {
-      final confirmed = await _confirmFinish(unanswered);
-      if (!confirmed) return;
+    if (isTransitioning.value || isFinishing.value || _isRequestingFinish) {
+      return;
     }
-    HapticHelper.success();
-    await _finishSession();
+    _isRequestingFinish = true;
+    try {
+      final unanswered =
+          questions.where((q) => !answers.containsKey(q.id)).length;
+      if (unanswered > 0) {
+        final confirmed = await _confirmFinish(unanswered);
+        if (!confirmed) return;
+      }
+      HapticHelper.success();
+      await _finishSession();
+    } finally {
+      _isRequestingFinish = false;
+    }
   }
 
   Future<void> goPrevious() async {

@@ -133,24 +133,26 @@ class _TimerChip extends StatelessWidget {
     final secs = seconds % 60;
     final urgent = seconds <= 300;
     final color = urgent ? AppColors.error : AppColors.secondaryDark;
-    return Semantics(
-      label: 'test_time_remaining'.trParams({
-        'minutes': '$minutes',
-        'seconds': secs.toString().padLeft(2, '0'),
-      }),
-      child: Container(
-        margin: const EdgeInsets.only(right: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.14),
-          borderRadius: BorderRadius.circular(99),
-        ),
-        child: Text(
-          '$minutes:${secs.toString().padLeft(2, '0')}',
-          style: TextStyle(
-            color: color,
-            fontWeight: FontWeight.w800,
-            fontFeatures: const [FontFeature.tabularFigures()],
+    return RepaintBoundary(
+      child: Semantics(
+        label: 'test_time_remaining'.trParams({
+          'minutes': '$minutes',
+          'seconds': secs.toString().padLeft(2, '0'),
+        }),
+        child: Container(
+          margin: const EdgeInsets.only(right: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(99),
+          ),
+          child: Text(
+            '$minutes:${secs.toString().padLeft(2, '0')}',
+            style: TextStyle(
+              color: color,
+              fontWeight: FontWeight.w800,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
         ),
       ),

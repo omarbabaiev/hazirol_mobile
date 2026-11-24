@@ -187,16 +187,18 @@ class ButaWatermark extends StatelessWidget {
     return Align(
       alignment: alignment,
       child: IgnorePointer(
-        child: Opacity(
-          opacity: opacity,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: CustomPaint(
-              size: Size(size * 0.72, size),
-              painter: ButaPainter(
-                color: color,
-                outlineOnly: true,
-                strokeWidth: 1.4,
+        child: RepaintBoundary(
+          child: Opacity(
+            opacity: opacity,
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: CustomPaint(
+                size: Size(size * 0.72, size),
+                painter: ButaPainter(
+                  color: color,
+                  outlineOnly: true,
+                  strokeWidth: 1.4,
+                ),
               ),
             ),
           ),
@@ -240,9 +242,11 @@ class MilliDivider extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: CustomPaint(
-              size: Size(starSize, starSize),
-              painter: _SingleMilliStarPainter(color: c),
+            child: RepaintBoundary(
+              child: CustomPaint(
+                size: Size(starSize, starSize),
+                painter: _SingleMilliStarPainter(color: c),
+              ),
             ),
           ),
           Expanded(

@@ -71,31 +71,31 @@ class HomeView extends GetView<HomeController> {
                             delegate: SliverChildListDelegate(
                               const [
                                 // ─── 1. Glance: Alerts strip (if any) ───────────────────
-                                HomeAlertsStrip(),
+                                RepaintBoundary(child: HomeAlertsStrip()),
 
                                 // ─── 2. Bento Hero Card (2×1: Countdown + Continue) ─────
-                                HomeBentoHero(),
+                                RepaintBoundary(child: HomeBentoHero()),
                                 SizedBox(height: AppSpacing.sm),
 
                                 // ─── 3. Bento Twin Metrics (1×1: Streak & Readiness) ─────
-                                HomeBentoMetrics(),
+                                RepaintBoundary(child: HomeBentoMetrics()),
                                 SizedBox(height: AppSpacing.sm + 2),
 
                                 // ─── 4. Quick Action Grid (2×2: Fənlər, Sınaq, Səhv, Saxla)
-                                HomeActionGrid(),
+                                RepaintBoundary(child: HomeActionGrid()),
                                 SizedBox(height: AppSpacing.lg),
 
                                 // ─── 5. Focus: Missions + Weak topics ────────────────────
-                                HomeDailyMissions(),
+                                RepaintBoundary(child: HomeDailyMissions()),
                                 SizedBox(height: AppSpacing.md),
-                                HomeWeakTopics(),
+                                RepaintBoundary(child: HomeWeakTopics()),
                                 SizedBox(height: AppSpacing.lg),
 
                                 // ─── 6. Progress & Horizons ──────────────────────────────
-                                HomeOverallProgress(),
+                                RepaintBoundary(child: HomeOverallProgress()),
                                 SizedBox(height: AppSpacing.md),
-                                HomeBannersCarousel(),
-                                HomeAchievementsGrid(),
+                                RepaintBoundary(child: HomeBannersCarousel()),
+                                RepaintBoundary(child: HomeAchievementsGrid()),
                               ],
                             ),
                           ),

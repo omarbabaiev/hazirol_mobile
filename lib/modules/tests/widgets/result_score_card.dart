@@ -113,77 +113,79 @@ class ResultScoreCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.md),
 
           // Hero Animated Circular Score Ring
-          TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0, end: progress),
-            duration: const Duration(milliseconds: 900),
-            curve: Curves.easeOutCubic,
-            builder: (context, value, _) {
-              return SizedBox(
-                width: 140,
-                height: 140,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    SizedBox(
-                      width: 140,
-                      height: 140,
-                      child: CircularProgressIndicator(
-                        value: 1,
-                        strokeWidth: 10,
-                        strokeCap: StrokeCap.round,
-                        color: isDark
-                            ? AppColors.darkInput
-                            : AppColors.lightInput,
+          RepaintBoundary(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: progress),
+              duration: const Duration(milliseconds: 900),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, _) {
+                return SizedBox(
+                  width: 140,
+                  height: 140,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      SizedBox(
+                        width: 140,
+                        height: 140,
+                        child: CircularProgressIndicator(
+                          value: 1,
+                          strokeWidth: 10,
+                          strokeCap: StrokeCap.round,
+                          color: isDark
+                              ? AppColors.darkInput
+                              : AppColors.lightInput,
+                        ),
                       ),
-                    ),
-                    SizedBox(
-                      width: 140,
-                      height: 140,
-                      child: CircularProgressIndicator(
-                        value: value,
-                        strokeWidth: 10,
-                        strokeCap: StrokeCap.round,
-                        backgroundColor: Colors.transparent,
-                        color: tier.ringColor,
+                      SizedBox(
+                        width: 140,
+                        height: 140,
+                        child: CircularProgressIndicator(
+                          value: value,
+                          strokeWidth: 10,
+                          strokeCap: StrokeCap.round,
+                          backgroundColor: Colors.transparent,
+                          color: tier.ringColor,
+                        ),
                       ),
-                    ),
-                    TweenAnimationBuilder<int>(
-                      tween: IntTween(begin: 0, end: scorePercent),
-                      duration: const Duration(milliseconds: 900),
-                      curve: Curves.easeOutCubic,
-                      builder: (context, animatedScore, _) {
-                        return Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              '$animatedScore%',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .headlineMedium
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    color: titleColor,
-                                    letterSpacing: -0.5,
-                                  ),
-                            ),
-                            Text(
-                              'test_result_score'.tr,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelMedium
-                                  ?.copyWith(
-                                    color: muted,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              );
-            },
+                      TweenAnimationBuilder<int>(
+                        tween: IntTween(begin: 0, end: scorePercent),
+                        duration: const Duration(milliseconds: 900),
+                        curve: Curves.easeOutCubic,
+                        builder: (context, animatedScore, _) {
+                          return Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '$animatedScore%',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .headlineMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: titleColor,
+                                      letterSpacing: -0.5,
+                                    ),
+                              ),
+                              Text(
+                                'test_result_score'.tr,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelMedium
+                                    ?.copyWith(
+                                      color: muted,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
           ),
 
           // Star Rating Row (if applicable)
