@@ -7,11 +7,13 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:hazirol_mobile/core/theme/app_colors.dart';
 import 'package:hazirol_mobile/core/theme/app_spacing.dart';
+import 'package:hazirol_mobile/core/utils/snackbar_helper.dart';
 import 'package:hazirol_mobile/core/widgets/app_back_button.dart';
 import 'package:hazirol_mobile/core/widgets/app_logo.dart';
 import 'package:hazirol_mobile/core/widgets/milli_ornament.dart';
 import 'package:hazirol_mobile/data/models/profile_models.dart';
 import 'package:hazirol_mobile/modules/achievements/widgets/achievement_medal_face.dart';
+import 'package:hazirol_mobile/modules/achievements/widgets/achievement_share_sheet.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
 
 String achievementMedalHeroTag(String id) => 'achievement_medal_$id';
@@ -189,7 +191,19 @@ class _AchievementDetailViewState extends State<AchievementDetailView>
                         ),
                         iconSize: 28,
                         tooltip: 'achievement_share'.tr,
-                        onPressed: () => HapticFeedback.lightImpact(),
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          if (!achievement.unlocked) {
+                            SnackbarHelper.showInfo(
+                              'achievement_share_locked_hint'.tr,
+                            );
+                            return;
+                          }
+                          showAchievementShareSheet(
+                            context,
+                            achievement: achievement,
+                          );
+                        },
                       ),
                     ],
                   ),

@@ -1104,6 +1104,16 @@ class AzAz extends Translations {
           'achievement_earned_label': 'QAZANILDI',
           'achievement_earned_on': 'QAZANILDI  @date',
           'achievement_share': 'Paylaş',
+          'achievement_share_title': 'Nailiyyəti paylaş',
+          'achievement_share_desc':
+              'Uğurunu dostlarınla və sosial şəbəkələrdə bölüş',
+          'achievement_share_whatsapp': 'WhatsApp ilə paylaş',
+          'achievement_share_copy': 'Mətni kopyala',
+          'achievement_share_copied': 'Paylaşım mətni kopyalandı!',
+          'achievement_share_locked_hint':
+              'Bu rozeti qazandıqdan sonra paylaşa bilərsiniz.',
+          'achievement_share_message':
+              'Mən HazırOl tətbiqində "@title" nailiyyətini qazandım! 🏆 Sən də qoşul və imtahana bizimlə hazırlaş: https://hazirol.az',
           'achievement_unlock_cta': 'Rozeti açmaq üçün',
           'achievement_progress': '@current / @target',
           'achievement_first_test_desc':

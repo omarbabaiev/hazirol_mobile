@@ -24,12 +24,13 @@ class ResultView extends GetView<ResultController> {
       return const _DiagnosticResultView();
     }
 
-    final result = controller.result;
-    final isFresh = result.mode == SessionMode.startFresh;
-    final hasUnanswered = controller.unansweredCount > 0;
-    var stagger = 0;
+    return Obx(() {
+      final result = controller.result;
+      final isFresh = result.mode == SessionMode.startFresh;
+      final hasUnanswered = controller.unansweredCount > 0;
+      var stagger = 0;
 
-    return AppScreenBackground(
+      return AppScreenBackground(
       child: Stack(
         children: [
           Scaffold(
@@ -149,6 +150,7 @@ class ResultView extends GetView<ResultController> {
         ],
       ),
     );
+  });
   }
 }
 

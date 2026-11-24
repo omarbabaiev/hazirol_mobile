@@ -5,6 +5,7 @@ import 'package:hazirol_mobile/core/utils/haptic_helper.dart';
 import 'package:hazirol_mobile/core/utils/xp_level.dart';
 import 'package:hazirol_mobile/core/widgets/app_bottom_sheet.dart';
 import 'package:hazirol_mobile/data/models/exam_models.dart';
+import 'package:hazirol_mobile/data/repositories/exam_repository.dart';
 import 'package:hazirol_mobile/modules/tests/result/result_share_sheet.dart';
 import 'package:hazirol_mobile/services/catalog_service.dart';
 import 'package:hazirol_mobile/data/models/prep_profile_models.dart';
@@ -17,7 +18,8 @@ import 'package:hazirol_mobile/services/prep_profile_service.dart';
 import 'package:hazirol_mobile/services/user_progress_service.dart';
 
 class ResultController extends GetxController {
-  late final TestResultModel result;
+  late final Rx<TestResultModel> _resultRx;
+  TestResultModel get result => _resultRx.value;
 
   bool get isOnboardingDiagnostic =>
       result.topicId == PrepCatalog.onboardingDiagnosticTopicId;
@@ -25,7 +27,8 @@ class ResultController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    result = Get.arguments as TestResultModel;
+    final initial = Get.arguments as TestResultModel;
+    _resultRx = initial.obs;
     if (result.isGreatScore && !result.fromHistory) {
       HapticHelper.success();
     }
@@ -104,12 +107,31 @@ class ResultController extends GetxController {
     return 'result_subject_fallback'.tr;
   }
 
-  void openExplanationPaywall(ResultItem item) {
+  final isRefreshingExplanations = false.obs;
+
+  Future<void> refreshResult() async {
+    final attemptId = result.attemptId;
+    if (attemptId == null || !Get.isRegistered<ExamRepository>()) return;
+    try {
+      isRefreshingExplanations.value = true;
+      final repo = Get.find<ExamRepository>();
+      final api = await repo.getResult(attemptId);
+      final updated = result.copyWithAttemptResult(api);
+      _resultRx.value = updated;
+    } catch (_) {
+      // Keep existing result on network failure
+    } finally {
+      isRefreshingExplanations.value = false;
+    }
+  }
+
+  Future<void> openExplanationPaywall(ResultItem item) async {
     HapticHelper.light();
-    showPaywallSheet(
+    await showPaywallSheet(
       reason: PaywallReason.explanationLocked,
       decision: item.paywall,
     );
+    await refreshResult();
   }
 
   TestSessionArgs _sessionArgs({int? initialQuestionIndex}) {

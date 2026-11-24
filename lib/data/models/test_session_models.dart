@@ -280,6 +280,32 @@ class TestResultModel {
     );
   }
 
+  TestResultModel copyWithAttemptResult(AttemptResult api) {
+    return TestResultModel(
+      topicId: topicId,
+      topicTitle: topicTitle,
+      mode: mode,
+      totalQuestions: totalQuestions,
+      correctCount: api.correctCount,
+      durationSeconds: durationSeconds,
+      questionStats: questionStats,
+      earnedXp: earnedXp,
+      countsTowardProgress: countsTowardProgress,
+      earnedStars: earnedStars,
+      isNewStarRecord: isNewStarRecord,
+      bestStars: bestStars,
+      attemptId: api.attemptId,
+      quizId: api.quizId ?? quizId,
+      review: review,
+      subjectId: subjectId,
+      apiScorePct: api.scorePct,
+      reviewItems: api.items,
+      subjectScores:
+          api.subjectScores.isNotEmpty ? api.subjectScores : subjectScores,
+      fromHistory: fromHistory,
+    );
+  }
+
   int get wrongCount {
     if (questionStats.isEmpty) return totalQuestions - correctCount;
     return questionStats.where((s) => s.wasAnswered && !s.isCorrect).length;
