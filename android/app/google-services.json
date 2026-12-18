@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "928093175391-17opeslpov33vs2o3v3ar3fdpe7jei14.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hazirol.mobile",
+            "certificate_hash": "d722142255a5c0b41db679334aacefb845e10c6e"
+          }
+        },
+        {
           "client_id": "928093175391-eialu2e1g8nas42n6b0qd0ranmns8o6j.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {

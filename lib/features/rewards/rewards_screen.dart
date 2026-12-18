@@ -1,0 +1,400 @@
+import 'dart:math' as math;
+import 'package:hazirol_mobile/features/rewards/demo/highlights.dart';
+import 'package:hazirol_mobile/features/rewards/demo/highlight_player.dart';
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/core/design_system/app_icons.dart';
+import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
+import 'package:flutter/services.dart';
+import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_refresh_scroll_view.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/streak_chest.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/weekly_streak_strip.dart';
+import 'package:hazirol_mobile/core/navigation/app_shell.dart';
+
+class RewardsScreen extends StatefulWidget {
+  const RewardsScreen({super.key});
+
+  @override
+  State<RewardsScreen> createState() => _RewardsScreenState();
+}
+
+class _RewardsScreenState extends State<RewardsScreen>
+    with WidgetsBindingObserver {
+  late Timer _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleMinute();
+  }
+
+  void _scheduleMinute() {
+    final now = DateTime.now();
+    _timer = Timer(Duration(seconds: 60 - now.second), () {
+      setState(() {});
+      _scheduleMinute();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer.cancel();
+    super.dispose();
+  }
+
+  String get _countdown {
+    final now = DateTime.now();
+    final minutes = (DateTime(now.year, now.month, now.day + 1)
+                .difference(now)
+                .inMilliseconds /
+            60000)
+        .ceil();
+    return minutes < 60
+        ? '$minutes dəq'
+        : '${minutes ~/ 60} s ${minutes % 60} dəq';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final deps = AppScope.of(context);
+    final text = Theme.of(context).textTheme;
+    final section = text.labelLarge?.copyWith(
+        fontSize: 14,
+        letterSpacing: .8,
+        fontWeight: FontWeight.w900,
+        color: palette.muted);
+    final accent = palette.brightness == Brightness.dark
+        ? AppColors.primary
+        : const Color(0xFF9C4900);
+    return Scaffold(
+      body: ListenableBuilder(
+        listenable: Listenable.merge([
+          deps.rewards,
+          deps.progressRepository.changes,
+          deps.authRepository.changes,
+        ]),
+        builder: (context, _) {
+          final wallet = deps.rewards.state;
+          final goal =
+              (deps.authRepository.currentUser?.dailyGoalQuestions ?? 20)
+                  .clamp(1, 200);
+          final solved = deps.progressRepository.getDailySolvedCount();
+          final claimed = wallet.dailyClaimed;
+          void openChest() => showStreakChest(context);
+          final hasGoalChest = deps.rewards is GoalRewardRepository;
+          final ready = solved >= goal;
+          final collected = wallet.goalClaimed;
+          final complete = claimed && (hasGoalChest ? collected : ready);
+          final milestone = switch (wallet.streak) {
+            7 => Highlight.week,
+            30 => Highlight.month,
+            100 => Highlight.hundred,
+            365 => Highlight.year,
+            _ => null
+          };
+          return Column(children: [
+            _Header(
+                balance: wallet.balance,
+                streak: wallet.streak,
+                complete: complete),
+            Expanded(
+                child: IziRefreshScrollView(
+              onRefresh: deps.rewards.refreshCoins,
+              slivers: [
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
+                  sliver: SliverList.list(children: [
+                    Row(children: [
+                      Expanded(
+                          child: Text('GÜNLÜK TAPŞIRIQLAR', style: section)),
+                      const SizedBox(width: 8),
+                      Icon(Icons.timelapse_rounded,
+                          size: 17, color: palette.muted),
+                      const SizedBox(width: 5),
+                      Text(_countdown,
+                          style:
+                              text.labelLarge?.copyWith(color: palette.muted)),
+                    ]),
+                    const SizedBox(height: 16),
+                    _Quest(
+                      title: hasGoalChest && collected
+                          ? 'Hədəf sandığı açıldı'
+                          : '$goal suala cavab ver',
+                      value: solved.clamp(0, goal),
+                      target: goal,
+                      collected: collected,
+                      color: const Color(0xFF49D7C6),
+                      icon: AppSvgIcon(
+                          hasGoalChest
+                              ? AppIconAssets.iziGoalChest
+                              : AppIconAssets.iziGoal,
+                          size: 62),
+                      available: hasGoalChest && ready && !collected,
+                      onTap: hasGoalChest && (ready || collected)
+                          ? () => showStreakChest(context, goal: true)
+                          : () => AppShellScope.maybeOf(context)?.selectTab(0),
+                    ),
+                    const SizedBox(height: 12),
+                    _Quest(
+                      title: claimed
+                          ? 'Gündəlik sandıq açıldı'
+                          : 'Gündəlik sandığı aç',
+                      value: claimed ? 1 : 0,
+                      target: 1,
+                      available: !claimed,
+                      collected: claimed,
+                      color: AppColors.primary,
+                      icon: const AppSvgIcon(AppIconAssets.iziDailyChest,
+                          size: 62),
+                      onTap: openChest,
+                    ),
+                    Divider(height: 42, thickness: 1.5, color: palette.border),
+                    Row(children: [
+                      Expanded(child: Text('HƏFTƏLİK SERİYA', style: section)),
+                      const AppSvgIcon(AppIconAssets.iziStreak, size: 22),
+                      const SizedBox(width: 4),
+                      Text('${wallet.streak} gün',
+                          style: text.titleMedium?.copyWith(color: accent)),
+                    ]),
+                    const SizedBox(height: 18),
+                    WeeklyStreakStrip(activeDays: wallet.streak),
+                    AchievementButton([
+                      if (complete)
+                        const HighlightItem(Highlight.tasks, sample: false),
+                      if (milestone != null)
+                        HighlightItem(milestone, sample: false),
+                    ]),
+                    if (wallet.canRepair)
+                      TextButton(
+                          onPressed: openChest,
+                          child: const Text('Seriyanı bərpa et')),
+                    Divider(height: 42, thickness: 1.5, color: palette.border),
+                    Text('SABAH', style: section),
+                    const SizedBox(height: 12),
+                    _Quest(
+                      title: 'Yeni gündəlik sandıq',
+                      value: 0,
+                      target: 1,
+                      color: palette.border,
+                      icon: const ColorFiltered(
+                        colorFilter: ColorFilter.matrix([
+                          .15,
+                          .35,
+                          0,
+                          0,
+                          0,
+                          .16,
+                          .40,
+                          0,
+                          0,
+                          8,
+                          .17,
+                          .44,
+                          0,
+                          0,
+                          12,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                        ]),
+                        child:
+                            AppSvgIcon(AppIconAssets.iziDailyChest, size: 58),
+                      ),
+                    ),
+                  ]),
+                ),
+              ],
+            )),
+          ]);
+        },
+      ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(
+      {required this.balance, required this.streak, required this.complete});
+  final int balance, streak;
+  final bool complete;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Container(
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+                colors: [AppColors.secondaryDark, AppColors.secondary]),
+          ),
+          child: SafeArea(
+              bottom: false,
+              child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 10, 10, 16),
+                  child: Row(children: [
+                    Expanded(
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          Text('Tapşırıqlar',
+                              style: text.headlineMedium?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w900)),
+                          const SizedBox(height: 4),
+                          Text(
+                              complete
+                                  ? 'Bu gün hər iki tapşırığı tamamladın!'
+                                  : 'Hədəfinə çat, sandığını aç!',
+                              style: text.bodyMedium?.copyWith(
+                                  color: Colors.white, height: 1.25)),
+                          const SizedBox(height: 10),
+                          Wrap(
+                              spacing: 8,
+                              runSpacing: 6,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Row(mainAxisSize: MainAxisSize.min, children: [
+                                  const AppSvgIcon(AppIconAssets.iziStreak,
+                                      size: 22),
+                                  const SizedBox(width: 4),
+                                  Text('$streak gün',
+                                      style: text.labelLarge
+                                          ?.copyWith(color: Colors.white)),
+                                ]),
+                                DecoratedBox(
+                                  decoration: BoxDecoration(
+                                      color: const Color(0x55002B30),
+                                      borderRadius: BorderRadius.circular(22)),
+                                  child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 4),
+                                      child: Text('$balance coin',
+                                          style: text.labelLarge?.copyWith(
+                                              color: AppColors.primaryLight))),
+                                ),
+                              ]),
+                        ])),
+                    AppSvgIcon(AppIconAssets.iziStreakFox,
+                        size: (MediaQuery.sizeOf(context).width * .35)
+                            .clamp(96.0, 152.0)),
+                  ])))),
+    );
+  }
+}
+
+class _Quest extends StatelessWidget {
+  const _Quest(
+      {required this.title,
+      required this.value,
+      required this.target,
+      required this.color,
+      required this.icon,
+      this.available = false,
+      this.collected = false,
+      this.onTap});
+  final String title;
+  final int value, target;
+  final Color color;
+  final Widget icon;
+  final bool available, collected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final text = Theme.of(context).textTheme;
+    final locked = onTap == null;
+    final done = collected || value >= target;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(children: [
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(title,
+                    style: text.titleMedium?.copyWith(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: locked ? palette.muted : palette.ink)),
+                const SizedBox(height: 10),
+                Stack(alignment: Alignment.center, children: [
+                  ChunkyProgressBar(
+                      value: collected ? 1 : value / target,
+                      height: 21,
+                      color: color,
+                      trackColor: palette.brightness == Brightness.dark
+                          ? palette.border
+                          : palette.surfaceElevated),
+                  if (!locked)
+                    Text(
+                        collected
+                            ? 'Mükafat alındı'
+                            : available
+                                ? 'Sandığı aç'
+                                : '$value / $target',
+                        style: text.labelLarge?.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w900,
+                            color: collected || value * 2 >= target
+                                ? AppColors.lightText
+                                : palette.ink)),
+                ]),
+              ])),
+          const SizedBox(width: 14),
+          SizedBox(
+              width: 62,
+              height: 62,
+              child: Stack(alignment: Alignment.center, children: [
+                if (available && !MediaQuery.disableAnimationsOf(context))
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0, end: 1),
+                    duration: const Duration(milliseconds: 1300),
+                    builder: (_, t, child) => Transform.rotate(
+                        angle: .12 * (1 - t) * math.sin(8 * math.pi * t),
+                        child: child),
+                    child: icon,
+                  )
+                else
+                  icon,
+                if (available || done || locked)
+                  Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: CircleAvatar(
+                          radius: 12,
+                          backgroundColor: palette.canvas,
+                          child: Icon(
+                              available
+                                  ? Icons.touch_app_rounded
+                                  : locked
+                                      ? Icons.lock_rounded
+                                      : Icons.check_circle_rounded,
+                              size: 21,
+                              color: locked
+                                  ? palette.muted
+                                  : AppColors.secondary))),
+              ])),
+        ]),
+      ),
+    );
+  }
+}

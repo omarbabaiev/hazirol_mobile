@@ -13,6 +13,8 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_local_notifications: 19.5.0
+  flutter_secure_storage: ^10.3.4
+  flutter_svg: ^2.2.0
   fluttertoast: ^8.2.14
   get: ^4.7.2
   get_storage: ^2.1.1
@@ -20,9 +22,12 @@ dependencies:
   google_sign_in: ^6.3.0
   http: ^1.6.0
   http_parser: ^4.1.2
-  iconsax_flutter: ^1.0.1
   image_picker: 1.2.0
+  lottie: ^3.3.1
   package_info_plus: ^9.0.1
+  phosphor_icons: ^3.0.1
+  qr: ^3.0.2
+  share_plus: ^10.1.4
   skeletonizer: 1.4.3
   url_launcher: ^6.3.1
 
@@ -30,22 +35,18 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
-  flutter_launcher_icons: ^0.14.4
 
 flutter:
   uses-material-design: true
   assets:
+    - assets/animations/
+    - assets/icons/
     - assets/images/
-
-# Branding icons — light/dark backgrounds match AppColors.
-# Regenerate: dart run flutter_launcher_icons
-flutter_launcher_icons:
-  image_path: "assets/branding/app_icon_light.png"
-  ios: true
-  remove_alpha_ios: true
-  android: "ic_launcher"
-  min_sdk_android: 21
-  # Adaptive icon: logo FG + theme BG (night override in values-night)
-  adaptive_icon_background: "#F5F5F5"
-  adaptive_icon_foreground: "assets/branding/app_icon_foreground.png"
-  adaptive_icon_monochrome: "assets/branding/app_icon_foreground.png"
+    - assets/sounds/ui/
+    - assets/sounds/izi/
+    - assets/sounds/quiz/
+    - assets/sounds/combo/
+    - assets/sounds/lesson/
+    - assets/sounds/xp/
+    - assets/sounds/chest/
+    - assets/sounds/streak/

@@ -3,40 +3,46 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:http_parser/http_parser.dart';
-import 'package:hazirol_mobile/core/constants/api_constants.dart';
+import 'package:hazirol_mobile/core/network/api_constants.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
-import 'package:hazirol_mobile/data/models/api_error.dart';
 
 typedef TokenProvider = String? Function();
-
 typedef TrackIdProvider = String? Function();
+typedef DeviceIdProvider = String? Function();
 
 /// Returns `true` when a new access token was stored, `false` when the
-/// session is definitively invalid. Throws on transient failures (timeout,
-/// network) so the caller surfaces the error without ending the session.
+/// session is definitively invalid. Throws on transient failures so the caller
+/// surfaces the error without ending the session.
 typedef TokenRefresher = Future<bool> Function();
 
 class ApiClient {
   ApiClient({
     required this.tokenProvider,
     this.trackIdProvider,
+    this.deviceIdProvider,
     this.tokenRefresher,
     this.onSessionExpired,
     this.onSessionReplaced,
     http.Client? httpClient,
   }) : _http = httpClient ?? http.Client();
 
+  static final _uuidRegex = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
   final TokenProvider tokenProvider;
   final TrackIdProvider? trackIdProvider;
+  final DeviceIdProvider? deviceIdProvider;
   TokenRefresher? tokenRefresher;
   VoidCallback? onSessionExpired;
-
-  /// Another device signed in. Do not refresh — the session is dead.
   VoidCallback? onSessionReplaced;
   final http.Client _http;
 
   Future<bool>? _refreshInFlight;
+  Duration _clockSkew = Duration.zero;
+
+  /// Approximate offset `deviceNow - serverNow` learned from HTTP `Date` headers.
+  Duration get clockSkew => _clockSkew;
 
   Future<Map<String, dynamic>?> get(
     String path, {
@@ -58,8 +64,16 @@ class ApiClient {
     Map<String, dynamic>? body,
     Map<String, String>? headers,
     bool auth = false,
+    Duration? timeout,
   }) {
-    return _request('POST', path, body: body, headers: headers, auth: auth);
+    return _request(
+      'POST',
+      path,
+      body: body,
+      headers: headers,
+      auth: auth,
+      timeout: timeout,
+    );
   }
 
   Future<Map<String, dynamic>?> put(
@@ -83,6 +97,7 @@ class ApiClient {
     Map<String, String>? query,
     Map<String, String>? headers,
     bool auth = false,
+    Duration? timeout,
   }) {
     return _request(
       'DELETE',
@@ -90,6 +105,7 @@ class ApiClient {
       query: query,
       headers: headers,
       auth: auth,
+      timeout: timeout,
     );
   }
 
@@ -97,10 +113,11 @@ class ApiClient {
   Future<List<dynamic>> getList(
     String path, {
     Map<String, String>? query,
+    Map<String, String>? headers,
     bool auth = false,
   }) async {
     final uri = _uri(path, query);
-    final response = await _raw('GET', uri, auth: auth);
+    final response = await _raw('GET', uri, headers: headers, auth: auth);
     final decoded = _decodeBody(response);
     if (decoded == null) return const [];
     if (decoded is List) return decoded;
@@ -120,136 +137,11 @@ class ApiClient {
       body: body,
       auth: auth,
     );
-    final text = response.body.trim();
+    final text = utf8.decode(response.bodyBytes).trim();
     if (text.startsWith('"') && text.endsWith('"')) {
       return jsonDecode(text) as String;
     }
     return text.replaceAll('"', '');
-  }
-
-  /// `multipart/form-data` upload of a single file under [field].
-  Future<Map<String, dynamic>?> postMultipart(
-    String path, {
-    required List<int> bytes,
-    required String filename,
-    required String contentType,
-    String field = 'file',
-    bool auth = false,
-  }) async {
-    final uri = _uri(path);
-    final response = await _rawMultipart(
-      uri,
-      field: field,
-      bytes: bytes,
-      filename: filename,
-      contentType: contentType,
-      auth: auth,
-    );
-    if (response.statusCode == 204 || response.body.isEmpty) return null;
-    final decoded = _decodeBody(response);
-    if (decoded is Map<String, dynamic>) return decoded;
-    if (decoded is Map) return Map<String, dynamic>.from(decoded);
-    throw const ApiException(message: 'Gözlənilən JSON obyekt alınmadı');
-  }
-
-  Future<http.Response> _rawMultipart(
-    Uri uri, {
-    required String field,
-    required List<int> bytes,
-    required String filename,
-    required String contentType,
-    bool auth = false,
-    bool isRetry = false,
-  }) async {
-    const method = 'POST';
-    final request = http.MultipartRequest(method, uri)
-      ..headers['Accept'] = 'application/json'
-      ..files.add(http.MultipartFile.fromBytes(
-        field,
-        bytes,
-        filename: filename,
-        contentType: MediaType.parse(contentType),
-      ));
-
-    if (auth) {
-      final token = tokenProvider();
-      if (token != null && token.isNotEmpty) {
-        request.headers['Authorization'] = 'Bearer $token';
-      }
-      _applyContextHeaders(request.headers);
-    }
-
-    _logRequest(
-      method,
-      uri,
-      request.headers,
-      '[multipart $field: $filename, $contentType, ${bytes.length} bytes]',
-    );
-
-    try {
-      final streamed =
-          await _http.send(request).timeout(ApiConstants.uploadTimeout);
-      final response = await http.Response.fromStream(streamed)
-          .timeout(ApiConstants.uploadTimeout);
-
-      _logResponse(method, uri, response);
-
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        return response;
-      }
-
-      if (auth &&
-          !isRetry &&
-          response.statusCode == 401 &&
-          _isSessionReplaced(response)) {
-        onSessionReplaced?.call();
-        throw _mapError(response);
-      }
-
-      if (auth && !isRetry && response.statusCode == 401) {
-        final refreshed = await _refreshTokens();
-        if (refreshed) {
-          return _rawMultipart(
-            uri,
-            field: field,
-            bytes: bytes,
-            filename: filename,
-            contentType: contentType,
-            auth: auth,
-            isRetry: true,
-          );
-        }
-        onSessionExpired?.call();
-      }
-
-      throw _mapError(response);
-    } on TimeoutException {
-      _logError(method, uri, 'TIMEOUT');
-      throw const ApiException(
-        message: 'Bağlantı vaxtı bitdi. Yenidən cəhd edin.',
-      );
-    } on ApiException {
-      rethrow;
-    } on http.ClientException catch (e) {
-      _logError(method, uri, e.message);
-      throw ApiException(message: e.message);
-    } catch (e) {
-      _logError(method, uri, e.toString());
-      throw const ApiException(
-        message: 'Şəbəkə xətası. İnterneti yoxlayın.',
-      );
-    }
-  }
-
-  /// Raw response bytes (file downloads).
-  Future<Uint8List> getBytes(String path, {bool auth = false}) async {
-    final response = await _raw(
-      'GET',
-      _uri(path),
-      headers: const {'Accept': '*/*'},
-      auth: auth,
-    );
-    return response.bodyBytes;
   }
 
   Future<Map<String, dynamic>?> _request(
@@ -259,6 +151,7 @@ class ApiClient {
     Map<String, String>? query,
     Map<String, String>? headers,
     bool auth = false,
+    Duration? timeout,
   }) async {
     final uri = _uri(path, query);
     final response = await _raw(
@@ -267,9 +160,10 @@ class ApiClient {
       body: body,
       headers: headers,
       auth: auth,
+      timeout: timeout,
     );
 
-    if (response.statusCode == 204 || response.body.isEmpty) {
+    if (response.statusCode == 204 || response.bodyBytes.isEmpty) {
       return null;
     }
 
@@ -286,17 +180,20 @@ class ApiClient {
     Map<String, String>? headers,
     bool auth = false,
     bool isRetry = false,
+    Duration? timeout,
   }) async {
+    final effectiveTimeout = timeout ?? ApiConstants.receiveTimeout;
     final requestHeaders = <String, String>{
       'Accept': 'application/json',
-      'Content-Type': 'application/json',
+      if (body != null) 'Content-Type': 'application/json',
       ...?headers,
     };
 
+    String? sentToken;
     if (auth) {
-      final token = tokenProvider();
-      if (token != null && token.isNotEmpty) {
-        requestHeaders['Authorization'] = 'Bearer $token';
+      sentToken = tokenProvider();
+      if (sentToken != null && sentToken.isNotEmpty) {
+        requestHeaders['Authorization'] = 'Bearer $sentToken';
       }
       _applyContextHeaders(requestHeaders);
     }
@@ -311,35 +208,35 @@ class ApiClient {
         case 'GET':
           response = await _http
               .get(uri, headers: requestHeaders)
-              .timeout(ApiConstants.receiveTimeout);
+              .timeout(effectiveTimeout);
         case 'POST':
           response = await _http
               .post(uri, headers: requestHeaders, body: encoded)
-              .timeout(ApiConstants.receiveTimeout);
+              .timeout(effectiveTimeout);
         case 'PUT':
           response = await _http
               .put(uri, headers: requestHeaders, body: encoded)
-              .timeout(ApiConstants.receiveTimeout);
+              .timeout(effectiveTimeout);
         case 'PATCH':
           response = await _http
               .patch(uri, headers: requestHeaders, body: encoded)
-              .timeout(ApiConstants.receiveTimeout);
+              .timeout(effectiveTimeout);
         case 'DELETE':
           response = await _http
               .delete(uri, headers: requestHeaders)
-              .timeout(ApiConstants.receiveTimeout);
+              .timeout(effectiveTimeout);
         default:
           throw ApiException(message: 'Unsupported HTTP method: $method');
       }
 
       _logResponse(method, uri, response);
+      _updateClockSkew(response);
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         return response;
       }
 
       if (auth &&
-          !isRetry &&
           response.statusCode == 401 &&
           !_isRefreshRequest(uri) &&
           _isSessionReplaced(response)) {
@@ -347,20 +244,35 @@ class ApiClient {
         throw _mapError(response);
       }
 
-      if (auth &&
-          !isRetry &&
-          response.statusCode == 401 &&
-          !_isRefreshRequest(uri)) {
-        final refreshed = await _refreshTokens();
-        if (refreshed) {
-          return _raw(
-            method,
-            uri,
-            body: body,
-            headers: headers,
-            auth: auth,
-            isRetry: true,
-          );
+      if (auth && response.statusCode == 401 && !_isRefreshRequest(uri)) {
+        if (!isRetry) {
+          final latestToken = tokenProvider();
+          if (latestToken != null &&
+              latestToken.isNotEmpty &&
+              latestToken != sentToken) {
+            return _raw(
+              method,
+              uri,
+              body: body,
+              headers: headers,
+              auth: auth,
+              isRetry: true,
+              timeout: timeout,
+            );
+          }
+
+          final refreshed = await _refreshTokens();
+          if (refreshed) {
+            return _raw(
+              method,
+              uri,
+              body: body,
+              headers: headers,
+              auth: auth,
+              isRetry: true,
+              timeout: timeout,
+            );
+          }
         }
         onSessionExpired?.call();
       }
@@ -368,14 +280,16 @@ class ApiClient {
       throw _mapError(response);
     } on TimeoutException {
       _logError(method, uri, 'TIMEOUT');
-      throw const ApiException(
+      throw const ApiException.connection(
         message: 'Bağlantı vaxtı bitdi. Yenidən cəhd edin.',
       );
     } on ApiException {
       rethrow;
     } on http.ClientException catch (e) {
       _logError(method, uri, e.message);
-      throw ApiException(message: e.message);
+      throw const ApiException.connection(
+        message: 'Şəbəkə xətası. İnterneti yoxlayın.',
+      );
     } catch (e) {
       _logError(method, uri, e.toString());
       throw const ApiException(
@@ -392,7 +306,6 @@ class ApiClient {
     if (refresher == null) return Future.value(false);
 
     final future = refresher();
-
     _refreshInFlight = future;
     return future.whenComplete(() {
       if (identical(_refreshInFlight, future)) {
@@ -403,15 +316,18 @@ class ApiClient {
 
   void _applyContextHeaders(Map<String, String> headers) {
     final trackId = trackIdProvider?.call();
-    if (trackId != null && trackId.isNotEmpty) {
+    if (trackId != null && _uuidRegex.hasMatch(trackId)) {
       headers.putIfAbsent('X-Track-Id', () => trackId);
+    }
+    final deviceId = deviceIdProvider?.call();
+    if (deviceId != null && deviceId.isNotEmpty && deviceId.length <= 128) {
+      headers.putIfAbsent('X-Device-Id', () => deviceId);
     }
   }
 
   bool _isSessionReplaced(http.Response response) {
-    if (response.body.isEmpty) return false;
     try {
-      final decoded = jsonDecode(response.body);
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
       return decoded is Map && decoded['code']?.toString() == 'SESSION_REPLACED';
     } catch (_) {
       return false;
@@ -424,26 +340,37 @@ class ApiClient {
   }
 
   Uri _uri(String path, [Map<String, String>? query]) {
-    return Uri.parse('${ApiConstants.baseUrl}$path').replace(
+    var base = ApiConstants.baseUrl.trim();
+    while (base.endsWith('/')) {
+      base = base.substring(0, base.length - 1);
+    }
+    final normalizedPath = path.startsWith('/') ? path : '/$path';
+    final uri = Uri.parse('$base$normalizedPath').replace(
       queryParameters: query == null || query.isEmpty ? null : query,
     );
+    if (kReleaseMode && uri.scheme.toLowerCase() != 'https') {
+      throw const ApiException(
+        message: 'Təhlükəsiz olmayan bağlantı rədd edildi.',
+      );
+    }
+    return uri;
   }
 
   dynamic _decodeBody(http.Response response) {
-    if (response.body.isEmpty) return null;
-    return jsonDecode(response.body);
+    if (response.bodyBytes.isEmpty) return null;
+    return jsonDecode(utf8.decode(response.bodyBytes));
   }
 
   ApiException _mapError(http.Response response) {
     try {
-      final decoded = jsonDecode(response.body);
+      final decoded = jsonDecode(utf8.decode(response.bodyBytes));
       if (decoded is Map<String, dynamic>) {
         final error = ApiError.fromJson(decoded);
         final status = error.status != 0 ? error.status : response.statusCode;
         final code = decoded['code']?.toString();
         return ApiException(
           message: _isInternalMessage(status, error.message)
-              ? _serverErrorMessage
+              ? _fallbackMessageForStatus(status)
               : error.message,
           status: status,
           code: code == null || code.isEmpty ? null : code,
@@ -452,9 +379,7 @@ class ApiClient {
     } catch (_) {}
 
     return ApiException(
-      message: response.statusCode >= 500
-          ? _serverErrorMessage
-          : 'Xəta (${response.statusCode})',
+      message: _fallbackMessageForStatus(response.statusCode),
       status: response.statusCode,
     );
   }
@@ -462,13 +387,70 @@ class ApiClient {
   static const _serverErrorMessage =
       'Serverdə xəta baş verdi. Bir az sonra yenidən cəhd edin.';
 
-  /// Backend 500s may carry raw Spring/Java text that must not reach the UI.
+  String _fallbackMessageForStatus(int status) {
+    return switch (status) {
+      402 => 'Bu xüsusiyyət mövcud planınıza daxil deyil.',
+      403 => 'Bu əməliyyata icazəniz yoxdur.',
+      429 => 'Çox tez sorğu göndərildi. Bir az gözləyib yenidən cəhd edin.',
+      503 => 'Xidmət müvəqqəti əlçatan deyil. Bir az sonra yenidən cəhd edin.',
+      _ when status >= 500 => _serverErrorMessage,
+      _ => 'Xəta ($status)',
+    };
+  }
+
   bool _isInternalMessage(int status, String message) {
-    if (message.trim().isEmpty) return true;
+    final trimmed = message.trim();
+    if (trimmed.isEmpty) return true;
     if (status >= 500) return true;
-    return message.contains('org.springframework') ||
-        message.contains('Exception') ||
-        message.contains('com.hazirol.');
+    final lower = trimmed.toLowerCase();
+    return lower.contains('org.springframework') ||
+        lower.contains('com.hazirol.') ||
+        lower.contains('java.') ||
+        lower.contains('jakarta.') ||
+        lower.contains('hibernate') ||
+        lower.contains('sql') ||
+        trimmed.contains('Exception');
+  }
+
+  void _updateClockSkew(http.Response response) {
+    final raw = response.headers['date'];
+    if (raw == null || raw.isEmpty) return;
+    final parsed = _parseHttpDate(raw);
+    if (parsed != null) {
+      _clockSkew = DateTime.now().toUtc().difference(parsed);
+    }
+  }
+
+  static DateTime? _parseHttpDate(String raw) {
+    // Handles IMF-fixdate / RFC 1123: "Mon, 14 Dec 2026 16:30:00 GMT"
+    final match = RegExp(
+      r'^[A-Za-z]{3},\s+(\d{1,2})\s+([A-Za-z]{3})\s+(\d{4})\s+(\d{2}):(\d{2}):(\d{2})\s+GMT$',
+    ).firstMatch(raw.trim());
+    if (match == null) return null;
+    const months = {
+      'jan': 1,
+      'feb': 2,
+      'mar': 3,
+      'apr': 4,
+      'may': 5,
+      'jun': 6,
+      'jul': 7,
+      'aug': 8,
+      'sep': 9,
+      'oct': 10,
+      'nov': 11,
+      'dec': 12,
+    };
+    final month = months[match.group(2)!.toLowerCase()];
+    if (month == null) return null;
+    return DateTime.utc(
+      int.parse(match.group(3)!),
+      month,
+      int.parse(match.group(1)!),
+      int.parse(match.group(4)!),
+      int.parse(match.group(5)!),
+      int.parse(match.group(6)!),
+    );
   }
 
   void _logRequest(
@@ -478,64 +460,59 @@ class ApiClient {
     String? body,
   ) {
     if (!kDebugMode) return;
-    debugPrint('┌── API REQUEST ──────────────────────────────');
-    debugPrint('│ $method $uri');
-    debugPrint('│ headers: ${_redactHeaders(headers)}');
-    debugPrint('│ body: ${body ?? '(empty)'}');
-    debugPrint('└─────────────────────────────────────────────');
+    debugPrint(
+      'API $method ${_redactUri(uri)} headers=${_redactHeaders(headers)}',
+    );
   }
 
   void _logResponse(String method, Uri uri, http.Response response) {
     if (!kDebugMode) return;
-    debugPrint('┌── API RESPONSE ─────────────────────────────');
-    debugPrint('│ $method $uri');
-    debugPrint('│ status: ${response.statusCode}');
-    debugPrint('│ body: ${_describeBody(response)}');
-    debugPrint('└─────────────────────────────────────────────');
+    debugPrint('API $method ${_redactUri(uri)} -> ${response.statusCode}');
   }
 
   void _logError(String method, Uri uri, String message) {
     if (!kDebugMode) return;
-    debugPrint('┌── API ERROR ────────────────────────────────');
-    debugPrint('│ $method $uri');
-    debugPrint('│ error: $message');
-    debugPrint('└─────────────────────────────────────────────');
+    debugPrint('API ERR $method ${_redactUri(uri)} -> $message');
+  }
+
+  Uri _redactUri(Uri uri) {
+    if (uri.queryParameters.isEmpty) return uri;
+    const sensitiveParams = {
+      'token',
+      'refreshtoken',
+      'code',
+      'otp',
+      'password',
+      'secret',
+    };
+    var changed = false;
+    final redacted = <String, String>{};
+    for (final entry in uri.queryParameters.entries) {
+      if (sensitiveParams.contains(entry.key.toLowerCase())) {
+        redacted[entry.key] = '***';
+        changed = true;
+      } else {
+        redacted[entry.key] = entry.value;
+      }
+    }
+    return changed ? uri.replace(queryParameters: redacted) : uri;
   }
 
   Map<String, String> _redactHeaders(Map<String, String> headers) {
-    final copy = Map<String, String>.from(headers);
-    final auth = copy['Authorization'];
-    if (auth != null && auth.startsWith('Bearer ')) {
-      final token = auth.substring(7);
-      if (token.length <= 12) {
-        copy['Authorization'] = 'Bearer ***';
+    final copy = <String, String>{};
+    for (final entry in headers.entries) {
+      final lower = entry.key.toLowerCase();
+      if (lower == 'authorization' ||
+          lower == 'refresh-token' ||
+          lower == 'cookie' ||
+          lower == 'set-cookie' ||
+          lower == 'x-api-key' ||
+          lower == 'x-device-id') {
+        copy[entry.key] = '***';
       } else {
-        copy['Authorization'] =
-            'Bearer ${token.substring(0, 6)}…${token.substring(token.length - 4)}';
+        copy[entry.key] = entry.value;
       }
     }
-    final refresh = copy['Refresh-Token'];
-    if (refresh != null && refresh.isNotEmpty) {
-      copy['Refresh-Token'] = refresh.length <= 12
-          ? '***'
-          : '${refresh.substring(0, 6)}…${refresh.substring(refresh.length - 4)}';
-    }
     return copy;
-  }
-
-  String _describeBody(http.Response response) {
-    final type = response.headers['content-type'] ?? '';
-    final isText = type.isEmpty ||
-        type.contains('json') ||
-        type.startsWith('text/') ||
-        type.contains('xml');
-    if (isText) return _truncate(response.body);
-    return '[binary $type, ${response.bodyBytes.length} bytes]';
-  }
-
-  String _truncate(String body, {int max = 4000}) {
-    if (body.isEmpty) return '(empty)';
-    if (body.length <= max) return body;
-    return '${body.substring(0, max)}… (+${body.length - max} chars)';
   }
 }

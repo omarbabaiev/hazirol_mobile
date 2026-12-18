@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+<defs>
+<linearGradient id="glass" x2="0" y2="1"><stop stop-color="#fffaff"/><stop offset="1" stop-color="#d6b7ff"/></linearGradient>
+<linearGradient id="juice" x2="0" y2="1"><stop stop-color="#f77aff"/><stop offset="1" stop-color="#8a30de"/></linearGradient>
+</defs>
+<ellipse cx="100" cy="184" rx="63" ry="7" fill="#440485" opacity=".35"/>
+<path d="M76 39h48v33l48 76q17 33-19 33H47q-36 0-19-33l48-76Z" fill="url(#glass)"/>
+<path d="M60 115q17-31 42-15t37 11l24 41q9 17-11 17H48q-20 0-10-17Z" fill="url(#juice)"/>
+<rect x="79" y="14" width="42" height="35" rx="9" fill="#e28b23"/>
+<rect x="80" y="13" width="40" height="11" rx="6" fill="#ffdb79"/>
+<rect x="66" y="33" width="68" height="24" rx="12" fill="#be98ef"/>
+<rect x="66" y="29" width="68" height="23" rx="11" fill="#fff"/>
+<path d="M102 107l-23 32h17l-4 23 29-37h-18l6-18Z" fill="#fff492"/>
+<g fill="white" opacity=".72"><circle cx="67" cy="129" r="7"/><circle cx="130" cy="150" r="9"/><circle cx="123" cy="126" r="4"/><path d="M48 142l-6 12q-3 10 8 9l11-17Z"/></g></svg>

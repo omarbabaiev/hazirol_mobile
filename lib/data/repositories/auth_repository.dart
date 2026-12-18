@@ -1,120 +1,73 @@
-import 'package:hazirol_mobile/core/constants/api_constants.dart';
-import 'package:hazirol_mobile/core/network/api_client.dart';
-import 'package:hazirol_mobile/core/network/api_exception.dart';
-import 'package:hazirol_mobile/data/models/auth_models.dart';
+import 'package:flutter/foundation.dart';
+import 'package:hazirol_mobile/data/models/user_session.dart';
 
-class AuthRepository {
-  AuthRepository(this._client);
+/// Contract for authentication, OTP verification, and user track preferences.
+abstract class AuthRepository {
+  Listenable get changes;
+  UserProfile? get currentUser;
+  bool get isAuthenticated => currentUser != null;
 
-  final ApiClient _client;
+  /// Whether Sign in with Apple should be offered by the UI.
+  bool get supportsAppleSignIn => true;
 
-  Future<AuthenticationResponse> login(LoginRequest request) async {
-    final json = await _client.post(ApiConstants.login, body: request.toJson());
-    return _auth(json);
-  }
+  /// Non-null only in local mock mode; production API sends OTP via email.
+  String? get demoOtpHint => null;
 
-  Future<AuthenticationResponse> loginWithGoogleIdToken(String idToken) async {
-    final json = await _client.post(
-      ApiConstants.googleMobile,
-      body: {'idToken': idToken},
-    );
-    return _auth(json);
-  }
+  /// One-shot session notification (e.g. `SESSION_REPLACED`), consumed on read.
+  String? takeSessionMessage() => null;
 
-  Future<RegisteredUser> register(RegisterRequest request) async {
-    final json =
-        await _client.post(ApiConstants.register, body: request.toJson());
-    if (json == null) {
-      throw const ApiException(message: 'Boş cavab alındı');
-    }
-    return RegisteredUser.fromJson(json);
-  }
+  Future<String?> registerWithEmail({
+    required String name,
+    required String surname,
+    required String email,
+    required String password,
+    required String trackId,
+    int? diagnosticScorePercent,
+    int? dailyGoalQuestions,
+    ExperienceLevel? experienceLevel,
+    int? initialXp,
+    bool? remindersEnabled,
+  });
 
-  Future<OtpStatus> verifyOtp(OtpRequest request) async {
-    final raw = await _client.postRawString(
-      ApiConstants.verifyOtp,
-      body: request.toJson(),
-    );
-    return OtpStatus.fromApi(raw);
-  }
+  Future<bool> verifyOtp({
+    required String email,
+    required String code,
+  });
 
-  Future<OtpStatus> checkOtp(OtpRequest request) async {
-    final raw = await _client.postRawString(
-      ApiConstants.checkOtp,
-      body: request.toJson(),
-    );
-    return OtpStatus.fromApi(raw);
-  }
+  Future<void> resendOtp(String email);
 
-  Future<void> resendOtp({required String email}) async {
-    await _client.post(ApiConstants.resendOtp, body: {'email': email});
-  }
+  Future<String?> loginWithEmail({
+    required String email,
+    required String password,
+  });
 
-  Future<AuthenticationResponse> refreshToken(String refreshToken) async {
-    final json = await _client.post(
-      ApiConstants.refresh,
-      body: {'refreshToken': refreshToken},
-    );
-    return _auth(json);
-  }
+  Future<void> signInWithGoogle({
+    String? trackId,
+    int? diagnosticScorePercent,
+    int? dailyGoalQuestions,
+    ExperienceLevel? experienceLevel,
+    int? initialXp,
+    bool? remindersEnabled,
+  });
 
-  Future<void> logout({required String refreshToken}) async {
-    await _client.post(
-      ApiConstants.logout,
-      auth: true,
-      headers: {'Refresh-Token': refreshToken},
-    );
-  }
+  Future<void> signInWithApple({
+    String? trackId,
+    int? diagnosticScorePercent,
+    int? dailyGoalQuestions,
+    ExperienceLevel? experienceLevel,
+    int? initialXp,
+    bool? remindersEnabled,
+  });
 
-  Future<void> forgotPassword({required String email}) async {
-    await _client.post(
-      ApiConstants.forgotPassword,
-      body: {'email': email},
-    );
-  }
+  Future<void> requestPasswordReset(String email);
 
-  Future<void> changePassword({
-    required String currentPassword,
-    required String newPassword,
-    required String confirmPassword,
-  }) async {
-    await _client.post(
-      ApiConstants.changePassword,
-      auth: true,
-      body: {
-        'currentPassword': currentPassword,
-        'newPassword': newPassword,
-        'confirmPassword': confirmPassword,
-      },
-    );
-  }
+  Future<void> updateActiveTrack(String trackId);
 
-  Future<void> setPassword({
-    required String newPassword,
-    required String confirmPassword,
-  }) async {
-    await _client.post(
-      ApiConstants.setPassword,
-      auth: true,
-      body: {
-        'newPassword': newPassword,
-        'confirmPassword': confirmPassword,
-      },
-    );
-  }
+  Future<void> updateDailyGoal(int dailyGoalQuestions);
 
-  Future<void> updateUser(UpdateUserRequest request) async {
-    await _client.put(
-      ApiConstants.updateUser,
-      auth: true,
-      body: request.toJson(),
-    );
-  }
+  Future<void> updateRemindersEnabled(bool enabled) async {}
 
-  AuthenticationResponse _auth(Map<String, dynamic>? json) {
-    if (json == null) {
-      throw const ApiException(message: 'Boş cavab alındı');
-    }
-    return AuthenticationResponse.fromJson(json);
-  }
+  Future<void> awardLocalXp(int delta) async {}
+
+  Future<void> logout();
 }

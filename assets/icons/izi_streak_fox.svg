@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 184 144">
+<ellipse cx="92" cy="131" rx="67" ry="8" fill="#034C53" opacity=".4"/>
+<path fill="#FA711B" d="M109 109Q146 113 158 59Q189 86 163 114Q148 135 103 126Z"/>
+<path fill="#FFF1D3" d="M143 94Q154 78 158 59Q178 76 171 99L164 91L159 100Z"/>
+<path fill="#E96612" d="M59 83Q31 128 65 131H114Q149 127 117 83Z"/>
+<ellipse fill="#FFF1D3" cx="90" cy="107" rx="30" ry="24"/>
+<g transform="rotate(-7 86 60)">
+<path fill="#FF8D22" d="M36 58Q21 33 29 9Q32 3 72 29Q91 24 107 30Q136 7 146 10Q154 32 139 60Q146 70 154 73Q143 104 89 107Q38 106 21 74Q33 68 36 58Z"/>
+<path fill="#733832" d="M40 43Q33 29 36 18L58 32Z M118 33L139 19Q141 31 134 46Z"/>
+<path fill="#FFAF78" d="M42 44L42 29L54 36Z M123 37L134 30L132 45Z"/>
+<path fill="#FF8D22" d="M61 32Q68 22 86 18L82 25L100 21L96 30Z"/>
+<path fill="#FFF2D8" d="M21 74Q31 69 35 63Q54 82 87 79Q121 83 141 64L154 73Q141 107 88 107Q43 107 21 74Z"/>
+<ellipse cx="66" cy="63" rx="15" ry="18" fill="#FFF"/>
+<ellipse cx="70" cy="65" rx="9" ry="13" fill="#42202B"/>
+<circle cx="67" cy="59" r="3.6" fill="#FFF"/>
+<path fill="none" stroke="#42202B" stroke-width="5" stroke-linecap="round" d="M99 64Q110 51 122 64M54 41Q64 36 73 41M102 41Q113 35 121 39"/>
+<ellipse cx="88" cy="77" rx="8" ry="5.5" fill="#42202B"/>
+<path fill="none" stroke="#42202B" stroke-width="3.5" stroke-linecap="round" d="M79 87Q89 95 100 84"/>
+<path stroke="#FFAC7A" stroke-width="5" stroke-linecap="round" d="M44 78L51 79M123 79L130 77"/>
+</g>
+<path fill="#FFBE32" d="M45 83Q65 104 91 103L78 111Q56 106 45 83Z"/>
+<path fill="#FF8D22" d="M110 65Q128 74 127 92L135 84C154 127 94 141 86 112Q82 99 93 90L97 100Q111 81 110 65Z"/>
+<path fill="#FFDB47" d="M113 83Q111 99 103 104L100 100Q92 120 112 123Q133 122 128 100L121 106Q124 93 113 83Z"/>
+<path fill="#FFF2B0" d="M114 102Q99 120 113 123Q127 121 114 102Z"/>
+<ellipse cx="86" cy="115" rx="14" ry="10" transform="rotate(24 86 115)" fill="#67332C"/>
+<ellipse cx="139" cy="111" rx="12" ry="9" transform="rotate(-31 139 111)" fill="#67332C"/>
+<path fill="#FFE478" d="M17 31L20 40L29 43L20 46L17 55L14 46L5 43L14 40Z M164 20L166 27L173 29L166 31L164 38L162 31L155 29L162 27Z"/>
+<circle fill="#A2F8E4" cx="17" cy="96" r="4"/><circle fill="#FFF" cx="149" cy="54" r="3"/>
+</svg>

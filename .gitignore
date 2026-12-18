@@ -54,3 +54,8 @@ tmp/
 Untitled
 star.png
 *—Pngtree—*
+
+# Release signing credentials
+/android/key.properties
+*.jks
+*.keystore

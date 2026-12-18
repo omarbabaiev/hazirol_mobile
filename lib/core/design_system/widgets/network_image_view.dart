@@ -1,0 +1,241 @@
+import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
+import 'package:hazirol_mobile/core/network/api_constants.dart';
+import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
+
+/// Renders a question or option image safely from either a presigned URL or a
+/// backend-relative API path, with retry UI, optional lightbox zoom, and
+/// same-origin bearer authentication.
+class NetworkImageView extends StatefulWidget {
+  const NetworkImageView({
+    super.key,
+    required this.url,
+    this.maxHeight = 200,
+    this.borderRadius = AppRadius.md,
+    this.enableZoom = true,
+    this.semanticLabel = 'Sual şəkli',
+  });
+
+  final String? url;
+  final double maxHeight;
+  final double borderRadius;
+  final bool enableZoom;
+  final String semanticLabel;
+
+  /// Resolves relative backend URLs and checks scheme safety (`http`/`https`).
+  static Uri? resolveUri(String? rawUrl) {
+    final trimmed = rawUrl?.trim() ?? '';
+    if (trimmed.isEmpty) return null;
+    final parsed = Uri.tryParse(trimmed);
+    if (parsed == null) return null;
+
+    Uri resolved;
+    if (parsed.hasScheme) {
+      resolved = parsed;
+    } else {
+      var base = ApiConstants.baseUrl.trim();
+      while (base.endsWith('/')) {
+        base = base.substring(0, base.length - 1);
+      }
+      final baseUri = Uri.tryParse(base);
+      if (baseUri == null) return null;
+      resolved = baseUri.resolveUri(parsed);
+    }
+
+    final scheme = resolved.scheme.toLowerCase();
+    if (scheme != 'https' && scheme != 'http') return null;
+    if (resolved.host.isEmpty) return null;
+    return resolved;
+  }
+
+  /// Sends `Authorization` ONLY to the trusted API origin (never to S3/CDN URLs).
+  static Map<String, String>? headersFor(BuildContext context, Uri uri) {
+    final baseUri = Uri.tryParse(ApiConstants.baseUrl.trim());
+    if (baseUri == null) return null;
+    final sameOrigin = baseUri.scheme.toLowerCase() == uri.scheme.toLowerCase() &&
+        baseUri.host.toLowerCase() == uri.host.toLowerCase() &&
+        baseUri.port == uri.port;
+    if (!sameOrigin) return null;
+
+    final deps = AppScope.maybeOf(context);
+    final auth = deps?.authRepository;
+    if (auth is ApiAuthRepository) {
+      final token = auth.accessToken;
+      if (token != null && token.isNotEmpty) {
+        return {'Authorization': 'Bearer $token'};
+      }
+    }
+    return null;
+  }
+
+  @override
+  State<NetworkImageView> createState() => _NetworkImageViewState();
+}
+
+class _NetworkImageViewState extends State<NetworkImageView> {
+  int _retryCount = 0;
+
+  void _retry(Uri uri, Map<String, String>? headers) {
+    PaintingBinding.instance.imageCache.evict(
+      NetworkImage(uri.toString(), headers: headers),
+    );
+    setState(() => _retryCount++);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final uri = NetworkImageView.resolveUri(widget.url);
+    if (uri == null) {
+      if ((widget.url?.trim() ?? '').isEmpty) return const SizedBox.shrink();
+      return _brokenBox(context, null, null);
+    }
+
+    final palette = context.palette;
+    final headers = NetworkImageView.headersFor(context, uri);
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final cacheHeight =
+        widget.maxHeight > 0 ? (widget.maxHeight * dpr).round() : null;
+
+    final image = ClipRRect(
+      borderRadius: BorderRadius.circular(widget.borderRadius),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: widget.maxHeight),
+        child: Image.network(
+          uri.toString(),
+          key: ValueKey('${uri}_$_retryCount'),
+          headers: headers,
+          fit: BoxFit.contain,
+          cacheHeight: cacheHeight,
+          semanticLabel: widget.semanticLabel,
+          loadingBuilder: (context, child, progress) {
+            if (progress == null) return child;
+            return Container(
+              height: widget.maxHeight.clamp(64.0, 120.0),
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: palette.canvas,
+                borderRadius: BorderRadius.circular(widget.borderRadius),
+              ),
+              child: const Center(
+                child: SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            );
+          },
+          errorBuilder: (_, __, ___) => _brokenBox(context, uri, headers),
+        ),
+      ),
+    );
+
+    if (!widget.enableZoom) return image;
+
+    return GestureDetector(
+      onTap: () => _openLightbox(context, uri, headers),
+      child: image,
+    );
+  }
+
+  Widget _brokenBox(
+    BuildContext context,
+    Uri? uri,
+    Map<String, String>? headers,
+  ) {
+    final palette = context.palette;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.sm,
+      ),
+      decoration: BoxDecoration(
+        color: palette.canvas,
+        borderRadius: BorderRadius.circular(widget.borderRadius),
+        border: Border.all(color: palette.border, width: 1),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          PhosphorIcon(
+            PhosphorIconsDuotone.imageBroken,
+            size: 18,
+            color: palette.muted,
+          ),
+          const SizedBox(width: AppSpacing.xs),
+          Flexible(
+            child: Text(
+              'Şəkil yüklənmədi',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodySmall
+                  ?.copyWith(color: palette.muted),
+            ),
+          ),
+          if (uri != null) ...[
+            const SizedBox(width: AppSpacing.sm),
+            InkWell(
+              onTap: () => _retry(uri, headers),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: Text(
+                  'Yenidən',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: palette.primary,
+                      ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  void _openLightbox(
+    BuildContext context,
+    Uri uri,
+    Map<String, String>? headers,
+  ) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black87,
+      builder: (dialogContext) => Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Stack(
+          children: [
+            Center(
+              child: InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 5.0,
+                child: Image.network(
+                  uri.toString(),
+                  headers: headers,
+                  fit: BoxFit.contain,
+                ),
+              ),
+            ),
+            Positioned(
+              top: MediaQuery.paddingOf(dialogContext).top + 12,
+              right: 16,
+              child: IconButton(
+                style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                icon: const PhosphorIcon(
+                  PhosphorIconsBold.x,
+                  color: Colors.white,
+                ),
+                tooltip: 'Bağla',
+                onPressed: () => Navigator.of(dialogContext).pop(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
