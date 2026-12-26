@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -35,6 +37,51 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
   final _navigatorKey = GlobalKey<NavigatorState>();
   final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   Timer? _midnight;
+  bool _applyingReferral = false;
+  static const _pendingReferral = 'pending_referral_link';
+
+  void _captureReferral(String? route) {
+    if (route == null) return;
+    final uri = Uri.tryParse(route);
+    if (uri == null || (uri.hasAuthority && uri.host != 'hazirol.az')) return;
+    final parts = uri.pathSegments;
+    if (parts.length != 2 || parts.first != 'i' ||
+        !RegExp(r'^[A-Za-z0-9]{1,32}$').hasMatch(parts.last)) return;
+    dependencies.profileStore.write(_pendingReferral, parts.last).then((_) {
+      _applyPendingReferral();
+    });
+  }
+
+  Future<void> _applyPendingReferral() async {
+    final auth = dependencies.authRepository;
+    if (_applyingReferral || auth is! ApiAuthRepository || !auth.isAuthenticated) return;
+    final code = dependencies.profileStore.read<String>(_pendingReferral);
+    if (code == null) return;
+    _applyingReferral = true;
+    final userId = auth.currentUser?.id;
+    String? message;
+    try {
+      await auth.waitUntilBootstrapped();
+      if (auth.currentUser?.id != userId) return;
+      final result = await auth.client.post('/billing/referral/apply', auth: true, body: {'code': code});
+      if (auth.currentUser?.id != userId) return;
+      await dependencies.profileStore.remove(_pendingReferral);
+      message = result?['status'] == 'REJECTED'
+          ? 'Eyni cihazdakı hesablar dəvət mükafatı ala bilmir.'
+          : 'Dəvət qəbul edildi. Cüzdanınıza ${result?['rewardDiamonds'] ?? 50} almaz əlavə olundu.';
+    } on ApiException catch (e) {
+      if (e.status == 400) await dependencies.profileStore.remove(_pendingReferral);
+      message = e.message;
+    } catch (_) {
+      message = 'Dəvət tətbiq olunmadı. İnternet bağlantısını yoxlayın.';
+    } finally {
+      _applyingReferral = false;
+    }
+    if (!mounted || auth.currentUser?.id != userId || message == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _messengerKey.currentState?.showSnackBar(SnackBar(content: Text(message!)));
+    });
+  }
   String? _checkedInUserId;
 
   @override
@@ -42,6 +89,7 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     dependencies.authRepository.changes.addListener(_onAuthChanged);
+    _captureReferral(WidgetsBinding.instance.platformDispatcher.defaultRouteName);
     _checkInIfSessionChanged();
   }
 
@@ -99,6 +147,7 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
     final now = DateTime.now();
     final tomorrow = DateTime(now.year, now.month, now.day + 1);
     _midnight = Timer(tomorrow.difference(now), _checkIn);
+    unawaited(_applyPendingReferral());
     dependencies.rewards.checkIn().catchError((Object error) {
       if (kDebugMode) {
         debugPrint('Daily check-in failed: $error');
@@ -130,6 +179,12 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
 
           return MaterialApp(
             title: 'Hazır Ol',
+            initialRoute: '/',
+            onGenerateRoute: (settings) {
+              _captureReferral(settings.name);
+              WidgetsBinding.instance.addPostFrameCallback((_) => _navigatorKey.currentState?.popUntil((route) => route.isFirst));
+              return MaterialPageRoute<void>(builder: (_) => const SizedBox.shrink());
+            },
             navigatorKey: _navigatorKey,
             scaffoldMessengerKey: _messengerKey,
             debugShowCheckedModeBanner: false,

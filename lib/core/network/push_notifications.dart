@@ -27,7 +27,7 @@ class PushNotificationCoordinator {
   bool _initialized = false;
 
   static const _androidChannel = AndroidNotificationChannel(
-    'hazirol_push',
+    'hazirol_push_v2',
     'Hazırol bildirişlər',
     description: 'Hazırol tədris və sınaq bildirişləri',
     importance: Importance.high,
@@ -58,6 +58,7 @@ class PushNotificationCoordinator {
         return;
       }
 
+      _auth.changes.addListener(_syncSessionToken);
       FirebaseMessaging.onMessage.listen(_showForegroundNotification);
       FirebaseMessaging.onMessageOpenedApp.listen(_onNotificationOpened);
       messaging.onTokenRefresh.listen(_auth.syncPushTokenValue);
@@ -80,6 +81,19 @@ class PushNotificationCoordinator {
     }
   }
 
+  String? _registeredUser;
+  void _syncSessionToken() {
+    final user = _auth.currentUser?.id;
+    if (!_auth.isAuthenticated) { _registeredUser = null; return; }
+    if (user == _registeredUser) return;
+    _registeredUser = user;
+    FirebaseMessaging.instance.getToken().then((token) async {
+      if (token != null && _auth.currentUser?.id == user) {
+        await _auth.syncPushTokenValue(token);
+      }
+    }).catchError((Object _) { _registeredUser = null; });
+  }
+
   Future<void> _initLocalNotifications() async {
     const androidInit = AndroidInitializationSettings('izi_mono');
     const iosInit = DarwinInitializationSettings();
@@ -91,6 +105,8 @@ class PushNotificationCoordinator {
       final android = _local.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
       await android?.createNotificationChannel(_androidChannel);
+      await android?.createNotificationChannel(const AndroidNotificationChannel(
+        'daily_study_v2', 'Məşq xatırlatmaları', importance: Importance.high));
       await android?.requestNotificationsPermission();
     }
   }
@@ -102,6 +118,8 @@ class PushNotificationCoordinator {
   }
 
   Future<void> _showForegroundNotification(RemoteMessage message) async {
+    // iOS presents remote notifications itself through the foreground options.
+    if (Platform.isIOS && message.notification != null) return;
     final notification = message.notification;
     final title = notification?.title ?? message.data['title']?.toString();
     final body = notification?.body ?? message.data['body']?.toString();
@@ -113,7 +131,7 @@ class PushNotificationCoordinator {
       body ?? '',
       NotificationDetails(
         android: AndroidNotificationDetails(
-          _androidChannel.id,
+          message.data['kind'] == 'PRACTICE_REMINDER' ? 'daily_study_v2' : _androidChannel.id,
           _androidChannel.name,
           channelDescription: _androidChannel.description,
           importance: Importance.high,

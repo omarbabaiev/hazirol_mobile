@@ -3,19 +3,37 @@ import 'package:flutter/services.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
 import 'package:qr/qr.dart';
+import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
 import 'package:share_plus/share_plus.dart';
-
-const _link = 'https://hazirol.az';
 
 String publicHandle(UserProfile user) {
   final handle = user.username.trim().replaceFirst(RegExp('^@'), '');
   return handle.isEmpty || handle.contains('@') ? '' : '@$handle';
 }
 
-Future<void> showInvite(BuildContext context, UserProfile user) {
+Future<void> showInvite(BuildContext context, UserProfile user) async {
+  final auth = AppScope.of(context).authRepository;
+  if (auth is! ApiAuthRepository) return;
+  String link;
+  int? diamonds;
+  try {
+    final result = await auth.client.get('/billing/referral', auth: true);
+    link = result?['link'] as String? ?? '';
+    if (link.isEmpty) throw StateError('Dəvət linki alınmadı');
+    try {
+      final wallet = await auth.client.get('/wallet', auth: true);
+      diamonds = (wallet?['balance'] as num?)?.toInt();
+    } catch (_) {}
+  } catch (_) {
+    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Dəvət linki alınmadı. Yenidən yoxlayın.')));
+    return;
+  }
+  if (!context.mounted) return;
   final handle = publicHandle(user);
   final code = QrImage(
-      QrCode.fromData(data: _link, errorCorrectLevel: QrErrorCorrectLevel.H));
+      QrCode.fromData(data: link, errorCorrectLevel: QrErrorCorrectLevel.H));
   return showDialog<void>(
       context: context,
       builder: (context) => Dialog(
@@ -73,6 +91,7 @@ Future<void> showInvite(BuildContext context, UserProfile user) {
                       const Text('Dostunu HazırOl-a dəvət et',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: AppColors.lightText)),
+                      if (diamonds != null) Text('Almaz balansı $diamonds', style: const TextStyle(color: AppColors.lightText)),
                       const SizedBox(height: 16),
                       Row(children: [
                         Expanded(
@@ -84,7 +103,7 @@ Future<void> showInvite(BuildContext context, UserProfile user) {
                                           .findRenderObject()! as RenderBox;
                                       try {
                                         await Share.share(
-                                            'HazırOl-da birlikdə hazırlaşaq! $_link${handle.isEmpty ? "" : "\nMənim istifadəçi adım: $handle"}',
+                                            'HazırOl-da birlikdə hazırlaşaq! $link${handle.isEmpty ? "" : "\nMənim istifadəçi adım: $handle"}',
                                             sharePositionOrigin:
                                                 box.localToGlobal(Offset.zero) &
                                                     box.size);
@@ -101,7 +120,7 @@ Future<void> showInvite(BuildContext context, UserProfile user) {
                             child: _Action(Icons.link_rounded, 'Kopyala',
                                 () async {
                           await Clipboard.setData(
-                              const ClipboardData(text: _link));
+                              ClipboardData(text: link));
                           if (!context.mounted) return;
                           Navigator.pop(context);
                           ScaffoldMessenger.of(context).showSnackBar(

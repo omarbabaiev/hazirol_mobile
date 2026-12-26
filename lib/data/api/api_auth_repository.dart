@@ -1081,11 +1081,13 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
 
   /// Registers a fresh or refreshed FCM token for the signed-in user.
   Future<void> syncPushTokenValue(String token) async {
-    if (!syncPostLoginWithServer || kIsWeb || token.isEmpty || !isAuthenticated) {
+    if (kIsWeb || token.isEmpty || !isAuthenticated) {
       return;
     }
     final epoch = _sessionEpoch;
     try {
+      await _registerDevice();
+      if (epoch != _sessionEpoch || !isAuthenticated) return;
       await _client.post(
         ApiConstants.pushTokens,
         auth: true,
