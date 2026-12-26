@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:hazirol_mobile/core/design_system/subject_visuals.dart';
@@ -12,24 +13,34 @@ import 'package:hazirol_mobile/data/models/subject.dart';
 import 'package:hazirol_mobile/data/models/topic.dart';
 import 'package:hazirol_mobile/data/repositories/auth_repository.dart';
 import 'package:hazirol_mobile/data/repositories/catalog_repository.dart';
+import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 
 class ApiCatalogRepository implements CatalogRepository {
   ApiCatalogRepository({
     required ApiClient client,
     required AuthRepository auth,
     required ApiProgressRepository progressRepository,
+    KeyValueStore? store,
   })  : _client = client,
         _auth = auth,
-        _progress = progressRepository {
+        _progress = progressRepository,
+        _store = store {
     _cachedSessionScope = _currentScope;
+    if (_cachedSessionScope != null) {
+      _hydrateCache(_cachedSessionScope!);
+    }
     _auth.changes.addListener(_onAuthChanged);
   }
+
+  static String _cacheKey(String scope) => 'api_catalog_cache_$scope';
 
   final ApiClient _client;
   final AuthRepository _auth;
   final ApiProgressRepository _progress;
+  final KeyValueStore? _store;
 
   List<ExamTrack> _tracks = const [];
+  List<Subject> _cachedSubjects = const [];
   final Map<String, List<Topic>> _topicsByTrackAndSubject = {};
   String? _cachedSessionScope;
   Future<List<Subject>>? _subjectsInFlight;
@@ -48,12 +59,174 @@ class ApiCatalogRepository implements CatalogRepository {
     if (nextScope == _cachedSessionScope) return;
     _cachedSessionScope = nextScope;
     _topicsByTrackAndSubject.clear();
+    _cachedSubjects = const [];
     _topicsInFlight.clear();
     _subjectsInFlight = null;
     _subjectsInFlightScope = null;
     if (nextScope == null) {
       _tracks = const [];
+    } else {
+      _hydrateCache(nextScope);
     }
+  }
+
+  void _hydrateCache(String scope) {
+    final store = _store;
+    if (store == null) return;
+    final raw = store.read<Map<dynamic, dynamic>>(_cacheKey(scope));
+    if (raw == null) return;
+    final rawTracks = raw['tracks'];
+    if (rawTracks is List) {
+      _tracks = [
+        for (final item in rawTracks)
+          if (jMap(item) != null)
+            ExamTrack(
+              id: jStr(jMap(item)!['id']) ?? '',
+              code: jStr(jMap(item)!['code']) ?? '',
+              name: jStr(jMap(item)!['name']) ?? '',
+              subtitle: jStr(jMap(item)!['subtitle']) ?? '',
+              accentKey: jStr(jMap(item)!['accentKey']) ?? 'general',
+              iconKey: jStr(jMap(item)!['iconKey']) ?? 'general',
+              ordinal: jInt(jMap(item)!['ordinal']),
+            ),
+      ];
+    }
+    final rawSubjects = raw['subjects'];
+    if (rawSubjects is List) {
+      _cachedSubjects = [
+        for (final item in rawSubjects)
+          if (jMap(item) != null)
+            Subject(
+              id: jStr(jMap(item)!['id']) ?? '',
+              code: jStr(jMap(item)!['code']) ?? '',
+              name: jStr(jMap(item)!['name']) ?? '',
+              description: jStr(jMap(item)!['description']) ?? '',
+              accentKey: jStr(jMap(item)!['accentKey']) ?? 'general',
+              iconKey: jStr(jMap(item)!['iconKey']) ?? 'general',
+              ordinal: jInt(jMap(item)!['ordinal']),
+              topicCount: jInt(jMap(item)!['topicCount']),
+              completedTopics: jInt(jMap(item)!['completedTopics']),
+              earnedStars: jInt(jMap(item)!['earnedStars']),
+              maxStars: jInt(jMap(item)!['maxStars']),
+            ),
+      ];
+    }
+    final rawTopics = jMap(raw['topics']);
+    if (rawTopics != null) {
+      for (final entry in rawTopics.entries) {
+        final list = entry.value;
+        if (list is! List) continue;
+        _topicsByTrackAndSubject[entry.key] = [
+          for (final item in list)
+            if (jMap(item) != null) _topicFromCache(jMap(item)!),
+        ];
+      }
+    }
+  }
+
+  Topic _topicFromCache(Map<String, dynamic> m) {
+    final statusName = jStr(m['status']) ?? 'open';
+    final status = TopicStatus.values.firstWhere(
+      (s) => s.name == statusName,
+      orElse: () => TopicStatus.open,
+    );
+    final rawQuizzes = m['quizzes'];
+    final quizzes = <QuizSummary>[
+      if (rawQuizzes is List)
+        for (final q in rawQuizzes)
+          if (jMap(q) != null)
+            QuizSummary(
+              id: jStr(jMap(q)!['id']) ?? '',
+              topicId: jStr(jMap(q)!['topicId']) ?? '',
+              title: jStr(jMap(q)!['title']) ?? '',
+              questionCount: jInt(jMap(q)!['questionCount']),
+              estimatedMinutes: jInt(jMap(q)!['estimatedMinutes'], 5),
+              bestScorePercent: jIntOrNull(jMap(q)!['bestScorePercent']),
+              earnedStars: jInt(jMap(q)!['earnedStars']),
+              isAccessible: jBool(jMap(q)!['isAccessible'], true),
+              denyReason: jStr(jMap(q)!['denyReason']),
+            ),
+    ];
+    return Topic(
+      id: jStr(m['id']) ?? '',
+      subjectId: jStr(m['subjectId']) ?? '',
+      title: jStr(m['title']) ?? '',
+      subtitle: jStr(m['subtitle']) ?? '',
+      ordinal: jInt(m['ordinal']),
+      quizzes: quizzes,
+      status: status,
+      bestScorePercent: jIntOrNull(m['bestScorePercent']),
+      earnedStars: jInt(m['earnedStars']),
+    );
+  }
+
+  void _persistCache(String scope) {
+    final store = _store;
+    if (store == null) return;
+    unawaited(
+      store.write(_cacheKey(scope), {
+        'tracks': [
+          for (final t in _tracks)
+            {
+              'id': t.id,
+              'code': t.code,
+              'name': t.name,
+              'subtitle': t.subtitle,
+              'accentKey': t.accentKey,
+              'iconKey': t.iconKey,
+              'ordinal': t.ordinal,
+            },
+        ],
+        'subjects': [
+          for (final s in _cachedSubjects)
+            {
+              'id': s.id,
+              'code': s.code,
+              'name': s.name,
+              'description': s.description,
+              'accentKey': s.accentKey,
+              'iconKey': s.iconKey,
+              'ordinal': s.ordinal,
+              'topicCount': s.topicCount,
+              'completedTopics': s.completedTopics,
+              'earnedStars': s.earnedStars,
+              'maxStars': s.maxStars,
+            },
+        ],
+        'topics': {
+          for (final entry in _topicsByTrackAndSubject.entries)
+            entry.key: [
+              for (final t in entry.value)
+                {
+                  'id': t.id,
+                  'subjectId': t.subjectId,
+                  'title': t.title,
+                  'subtitle': t.subtitle,
+                  'ordinal': t.ordinal,
+                  'status': t.status.name,
+                  if (t.bestScorePercent != null)
+                    'bestScorePercent': t.bestScorePercent,
+                  'earnedStars': t.earnedStars,
+                  'quizzes': [
+                    for (final q in t.quizzes)
+                      {
+                        'id': q.id,
+                        'topicId': q.topicId,
+                        'title': q.title,
+                        'questionCount': q.questionCount,
+                        'estimatedMinutes': q.estimatedMinutes,
+                        if (q.bestScorePercent != null)
+                          'bestScorePercent': q.bestScorePercent,
+                        'earnedStars': q.earnedStars,
+                        'isAccessible': q.isAccessible,
+                        if (q.denyReason != null) 'denyReason': q.denyReason,
+                      },
+                  ],
+                },
+            ],
+        },
+      }).catchError((Object _) {}),
+    );
   }
 
   void dispose() {
@@ -83,6 +256,8 @@ class ApiCatalogRepository implements CatalogRepository {
       for (final t in rawTracks)
         _mapTrack(t),
     ];
+    final scope = _currentScope;
+    if (scope != null) _persistCache(scope);
     return _tracks;
   }
 
@@ -118,8 +293,14 @@ class ApiCatalogRepository implements CatalogRepository {
         getTracks().catchError((Object _) => const <ExamTrack>[])
       else
         Future.value(_tracks),
-    ]);
+    ]).catchError((Object e) {
+      if (_cachedSubjects.isNotEmpty && _currentScope == expectedScope) {
+        return <dynamic>[null];
+      }
+      throw e;
+    });
     if (_currentScope != expectedScope) return const [];
+    if (results.first == null) return _cachedSubjects;
 
     final subjectList = jList(results[0], _SubjectDto.fromJson)
       ..sort((a, b) => a.ordinal.compareTo(b.ordinal));
@@ -131,9 +312,11 @@ class ApiCatalogRepository implements CatalogRepository {
     ]);
     if (_currentScope != expectedScope) return const [];
 
-    return [
+    _cachedSubjects = [
       for (final dto in subjectList) _mapSubject(dto),
     ];
+    _persistCache(expectedScope);
+    return _cachedSubjects;
   }
 
   @override
@@ -166,8 +349,17 @@ class ApiCatalogRepository implements CatalogRepository {
       _client.getList(ApiConstants.subjectTopics(subjectId), auth: true),
       _progress.loadSubjectTopics(subjectId, expectedKey: expectedScope),
       _progress.ensureOverviewSynced(),
-    ]);
+    ]).catchError((Object e) {
+      final cached = _topicsByTrackAndSubject[subjectId];
+      if (cached != null && _currentScope == expectedScope) {
+        return <dynamic>[null];
+      }
+      throw e;
+    });
     if (_currentScope != expectedScope) return const [];
+    if (results.first == null) {
+      return _topicsByTrackAndSubject[subjectId] ?? const [];
+    }
 
     final topicDtos = jList(results[0], _TopicDto.fromJson)
       ..sort((a, b) => a.ordinal.compareTo(b.ordinal));
@@ -195,6 +387,7 @@ class ApiCatalogRepository implements CatalogRepository {
 
     if (_currentScope == expectedScope) {
       _topicsByTrackAndSubject[subjectId] = mapped;
+      _persistCache(expectedScope);
     }
     return mapped;
   }
@@ -286,6 +479,63 @@ class ApiCatalogRepository implements CatalogRepository {
         );
     if (firstUnlocked == null) return null;
     return RecommendedStudy(subject: firstSubject, topic: firstUnlocked);
+  }
+
+  Future<List<QuizSummary>> getFreeSamples() async {
+    if (!_auth.isAuthenticated) return const [];
+    final list = await _client.getList(ApiConstants.freeSamples, auth: true);
+    return _mapQuizSummaries(jList(list, _QuizDto.fromJson));
+  }
+
+  Future<List<QuizSummary>> getSubjectMocks(String subjectId) async {
+    if (!_auth.isAuthenticated) return const [];
+    final list = await _client.getList(
+      ApiConstants.subjectMocks(subjectId),
+      auth: true,
+    );
+    return _mapQuizSummaries(jList(list, _QuizDto.fromJson));
+  }
+
+  Future<List<QuizSummary>> getTopicMocks(String topicId) async {
+    if (!_auth.isAuthenticated) return const [];
+    final list = await _client.getList(
+      ApiConstants.topicMocks(topicId),
+      auth: true,
+    );
+    return _mapQuizSummaries(jList(list, _QuizDto.fromJson), topicId: topicId);
+  }
+
+  Future<List<QuizSummary>> getGeneralMocks() async {
+    if (!_auth.isAuthenticated) return const [];
+    final list = await _client.getList(ApiConstants.generalMocks, auth: true);
+    return _mapQuizSummaries(jList(list, _QuizDto.fromJson));
+  }
+
+  List<QuizSummary> _mapQuizSummaries(List<_QuizDto> dtos, {String topicId = ''}) {
+    dtos.sort((a, b) {
+      final byOrdinal = a.ordinal.compareTo(b.ordinal);
+      return byOrdinal != 0
+          ? byOrdinal
+          : a.variantOrdinal.compareTo(b.variantOrdinal);
+    });
+    return [
+      for (final q in dtos)
+        () {
+          final record = _progress.getQuizProgress(q.id);
+          return QuizSummary(
+            id: q.id,
+            topicId: topicId,
+            title: q.title,
+            questionCount: q.questionCount,
+            estimatedMinutes: q.durationMinutes ??
+                math.max(3, (q.questionCount * 1.2).round()),
+            bestScorePercent: record?.bestScorePercent,
+            earnedStars: record?.earnedStars ?? 0,
+            isAccessible: q.accessible,
+            denyReason: q.denyReason,
+          );
+        }(),
+    ];
   }
 
   Future<List<_QuizDto>> _safeGetQuizzes(String topicId) async {
@@ -399,7 +649,7 @@ class ApiCatalogRepository implements CatalogRepository {
 
     final status = !dto.accessible
         ? TopicStatus.locked
-        : (tp?.completed == true || allQuizzesPassed)
+        : (tp?.completed == true || (tp == null && allQuizzesPassed))
             ? TopicStatus.completed
             : ((tp?.quizAttempts ?? 0) > 0 || attemptedInQuizzes)
                 ? TopicStatus.inProgress
@@ -524,6 +774,7 @@ class _QuizDto {
     required this.durationMinutes,
     required this.accessible,
     this.denyReason,
+    this.diamondCost,
   });
 
   final String id;
@@ -534,6 +785,7 @@ class _QuizDto {
   final int? durationMinutes;
   final bool accessible;
   final String? denyReason;
+  final int? diamondCost;
 
   factory _QuizDto.fromJson(Map<String, dynamic> json) {
     final paywall = jMap(json['paywall']);
@@ -546,6 +798,7 @@ class _QuizDto {
       durationMinutes: jIntOrNull(json['durationMinutes']),
       accessible: jBool(json['accessible'], true),
       denyReason: jStr(paywall?['reason']),
+      diamondCost: jIntOrNull(paywall?['diamondCost']),
     );
   }
 }

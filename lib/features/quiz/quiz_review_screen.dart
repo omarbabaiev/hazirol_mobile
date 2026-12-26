@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_back_button.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
@@ -6,7 +7,6 @@ import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/data/models/quiz_result.dart';
 import 'package:hazirol_mobile/data/models/subject.dart';
 import 'package:hazirol_mobile/features/quiz/widgets/review_question_card.dart';
-import 'package:phosphor_icons/phosphor_icons.dart';
 
 enum _ReviewFilter { all, wrongOnly }
 
@@ -25,9 +25,10 @@ class QuizReviewScreen extends StatefulWidget {
 }
 
 class _QuizReviewScreenState extends State<QuizReviewScreen> {
-  late _ReviewFilter _filter = widget.result.wrongCount > 0
-      ? _ReviewFilter.wrongOnly
-      : _ReviewFilter.all;
+  late _ReviewFilter _filter =
+      (widget.result.wrongCount + widget.result.blankCount) > 0
+          ? _ReviewFilter.wrongOnly
+          : _ReviewFilter.all;
 
   @override
   Widget build(BuildContext context) {
@@ -37,20 +38,15 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
       for (var i = 0; i < widget.result.answers.length; i++)
         (index: i + 1, item: widget.result.answers[i]),
     ];
-    final isServerResult = widget.result.serverWrongCount != null;
+    final missedCount = widget.result.wrongCount + widget.result.blankCount;
+    final hasBlanks = widget.result.blankCount > 0;
     final visible = _filter == _ReviewFilter.all
         ? entries
-        : entries
-            .where((e) => isServerResult ? e.item.isWrong : !e.item.isCorrect)
-            .toList();
+        : entries.where((e) => !e.item.isCorrect).toList();
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Geri',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const PhosphorIcon(PhosphorIconsBold.caretLeft),
-        ),
+        leading: const IziBackButton(),
         title: Text(
           'Sual təhlili',
           style: Theme.of(context).textTheme.titleLarge,
@@ -90,7 +86,9 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: _FilterChipButton(
-                    label: 'Səhvlərim (${widget.result.wrongCount})',
+                    label: hasBlanks
+                        ? 'Səhv və boş ($missedCount)'
+                        : 'Səhvlərim (${widget.result.wrongCount})',
                     selected: _filter == _ReviewFilter.wrongOnly,
                     accentColor: palette.error,
                     onTap: () =>
@@ -108,13 +106,21 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const AppSvgIcon(
-                            AppIconAssets.statusCorrect,
-                            size: 48,
-                          ),
+                          if (widget.result.blankCount == 0 &&
+                              widget.result.answers.length ==
+                                  widget.result.totalCount)
+                            const AppSvgIcon(
+                              AppIconAssets.statusCorrect,
+                              size: 48,
+                            ),
                           const SizedBox(height: AppSpacing.md),
                           Text(
-                            'Bütün suallara düzgün cavab vermisən!',
+                            widget.result.answers.length <
+                                    widget.result.totalCount
+                                ? 'Sualların tam təhlili əlçatan deyil.'
+                                : widget.result.blankCount > 0
+                                    ? '${widget.result.blankCount} sual cavabsız qalıb.'
+                                    : 'Bütün suallara düzgün cavab vermisən!',
                             textAlign: TextAlign.center,
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
@@ -165,27 +171,34 @@ class _FilterChipButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
 
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? accentColor : palette.surface,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(
-            color: selected ? accentColor : palette.borderStrong,
-            width: 1.5,
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: AnimatedContainer(
+          duration: reduce ? Duration.zero : const Duration(milliseconds: 140),
+          constraints: const BoxConstraints(minHeight: 48),
+          padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? accentColor : palette.surface,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(
+              color: selected ? accentColor : palette.borderStrong,
+              width: 1.5,
+            ),
           ),
-        ),
-        child: Text(
-          label,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                fontSize: 13,
-                color: selected ? Colors.white : palette.ink,
-              ),
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  fontSize: 13,
+                  color:
+                      selected ? AppColors.onAccent(accentColor) : palette.ink,
+                ),
+          ),
         ),
       ),
     );

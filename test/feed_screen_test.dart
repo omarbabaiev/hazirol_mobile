@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/features/profile/avatar/avatar_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
@@ -9,12 +10,11 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(320, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(MaterialApp(
-        theme: dark
-            ? AppTheme.dark(useGoogleFonts: false)
-            : AppTheme.light(useGoogleFonts: false),
+        theme: dark ? AppTheme.dark() : AppTheme.dark(),
         home: const FeedScreen(),
       ));
       await tester.pumpAndSettle();
+      expect(find.byType(AvatarView), findsWidgets);
       Future<void> tap(Finder target) async {
         await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
         await tester.pumpAndSettle();
@@ -30,7 +30,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Aysel'), findsOneWidget);
-      await tester.tap(find.byType(CloseButton));
+      expect(tester.getCenter(find.byKey(const Key('story_close_button'))).dx,
+          lessThan(48));
+      await tester.tap(find.byTooltip('Bağla'));
       await tester.pumpAndSettle();
       for (var i = 0; i < 2; i++) {
         await tester.tap(find.text('Bir sual paylaşdı'));
@@ -47,7 +49,7 @@ void main() {
       await tap(find.text('Murad'));
       expect(find.text('Son 7 gün'), findsOneWidget);
       expect(find.text('İzləyirsən'), findsOneWidget);
-      await tester.pageBack();
+      await tester.tap(find.byTooltip('Profili bağla'));
       await tester.pumpAndSettle();
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -60,16 +62,16 @@ void main() {
         await tap(find.text('5'));
         await tap(find.text('Yoxla'));
         expect(find.text('Əla, düzdür!'), findsOneWidget);
-        expect(find.text('+5 XP'), i == 0 ? findsOneWidget : findsNothing);
+        expect(find.text('+5 XP'), findsNothing);
       }
       await tap(find.text('24'));
       expect(find.text('25'), findsOneWidget);
       await tap(find.byTooltip('Paylaş').first);
       expect(find.text('Dostla paylaş'), findsOneWidget);
-      await tap(find.text('Aysel').last);
+      await tap(find.byTooltip('Bağla'));
       await tester.drag(find.byType(ListView), const Offset(0, -1400));
       await tester.pumpAndSettle();
-      expect(find.textContaining('10 sualın'), findsOneWidget);
+      expect(find.textContaining('5 sualın'), findsOneWidget);
     });
   }
 }

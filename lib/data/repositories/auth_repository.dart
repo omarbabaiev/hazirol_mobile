@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
+import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
 
 /// Contract for authentication, OTP verification, and user track preferences.
 abstract class AuthRepository {
@@ -68,6 +69,13 @@ abstract class AuthRepository {
   Future<void> updateRemindersEnabled(bool enabled) async {}
 
   Future<void> awardLocalXp(int delta) async {}
+
+  Future<void> updateProfile(
+      {required String name,
+      required String surname,
+      required String username});
+
+  Future<void> updateAvatar(AvatarStyle style) async {}
 
   Future<void> logout();
 }

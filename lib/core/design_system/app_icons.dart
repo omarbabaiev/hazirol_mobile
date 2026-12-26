@@ -33,7 +33,6 @@ abstract final class AppIconAssets {
   static const unitNotes = '$_dir/unit_notes.svg';
 
   // Gamification & status
-  static const iziStreak = '$_dir/izi_streak.svg';
   static const iziStreakFox = '$_dir/izi_streak_fox.svg';
   static const iziGoalChest = '$_dir/izi_goal_chest.svg';
   static const iziGoal = '$_dir/izi_goal.svg';
@@ -42,7 +41,8 @@ abstract final class AppIconAssets {
   static const starEmpty = '$_dir/star_empty.svg';
   static const crown = '$_dir/crown.svg';
   static const streakFlame = '$_dir/streak_flame.svg';
-  static const xpGem = '$_dir/xp_gem.svg';
+  static const diamond = '$_dir/diamond.svg';
+  static const xpBolt = '$_dir/xp_bolt.svg';
   static const hintBulb = '$_dir/hint_bulb.svg';
   static const statusCorrect = '$_dir/status_correct.svg';
   static const statusWrong = '$_dir/status_wrong.svg';
@@ -52,6 +52,17 @@ abstract final class AppIconAssets {
   // Onboarding
   static const onboardingLevelChart = '$_dir/onboarding_level_chart.svg';
   static const onboardingGoalSun = '$_dir/onboarding_goal_sun.svg';
+
+  // Achievements
+  static const _achDir = '$_dir/achievements';
+  static const achQuiz = '$_achDir/ach_quiz.svg';
+  static const achPerfect = '$_achDir/ach_perfect.svg';
+  static const achStars = '$_achDir/ach_stars.svg';
+  static const achTopics = '$_achDir/ach_topics.svg';
+  static const achLeague = '$_achDir/ach_league.svg';
+  static const achGoal = '$_achDir/ach_goal.svg';
+  static const achFix = '$_achDir/ach_fix.svg';
+  static const achChest = '$_achDir/ach_chest.svg';
 }
 
 /// Renders a crisp multi-tone vector SVG icon from [AppIconAssets].

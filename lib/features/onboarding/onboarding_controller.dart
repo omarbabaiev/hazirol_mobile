@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:flutter/foundation.dart';
@@ -24,6 +25,106 @@ class OnboardingController extends ChangeNotifier {
     }
   }
 
+  static const draftKey = 'onboarding_draft_v1';
+
+  void attachDraft(KeyValueStore store) {
+    final draft = store.read<Map>(draftKey);
+    if (draft != null) _restore(draft);
+    addListener(() {
+      store.write(draftKey, {
+        'stage': _stage.name,
+        'track': _selectedTrack?.id,
+        'level': _selectedLevel?.name,
+        'goal': _selectedDailyGoal,
+        'reminders': _remindersEnabled,
+        'reminderHour': _reminderHour,
+        'reminderMinute': _reminderMinute,
+        'index': _questionIndex,
+        'selected': _selectedOptionId,
+        'answers': [
+          for (final a in _answers) [a.question.id, a.selectedOptionId]
+        ],
+      });
+    });
+  }
+
+  void _restore(Map draft) {
+    final stage = OnboardingStage.values
+        .where((v) => v.name == draft['stage'])
+        .firstOrNull;
+    final track = _tracks.where((v) => v.id == draft['track']).firstOrNull;
+    if (stage == null || track == null) return;
+    _selectedTrack = track;
+    _selectedLevel = ExperienceLevel.values
+        .where((v) => v.name == draft['level'])
+        .firstOrNull;
+    if (_selectedLevel == null &&
+        stage.index > OnboardingStage.chooseLevel.index) {
+      return;
+    }
+    if (const [10, 20, 30].contains(draft['goal'])) {
+      _selectedDailyGoal = draft['goal'] as int;
+    }
+    _remindersEnabled = draft['reminders'] == true;
+    final savedHour = draft['reminderHour'];
+    final savedMinute = draft['reminderMinute'];
+    if (savedHour is int &&
+        savedHour >= 0 &&
+        savedHour < 24 &&
+        savedMinute is int &&
+        savedMinute >= 0 &&
+        savedMinute < 60) {
+      _reminderHour = savedHour;
+      _reminderMinute = savedMinute;
+    }
+    if (stage.index >= OnboardingStage.diagnosticQuiz.index) {
+      final questions = MockSeedData.diagnosticQuestionsByTrack[track.id] ??
+          const <Question>[];
+      final index = draft['index'];
+      final answers = draft['answers'];
+      if (answers is! List ||
+          index is! int ||
+          index < 0 ||
+          index >= questions.length ||
+          answers.length < index ||
+          answers.length > index + 1 ||
+          (stage != OnboardingStage.diagnosticQuiz &&
+              answers.length != questions.length)) {
+        return;
+      }
+      final restored = <AnsweredQuestion>[];
+      for (var i = 0; i < answers.length; i++) {
+        final pair = answers[i];
+        final q = questions[i];
+        if (pair is! List ||
+            pair.length != 2 ||
+            pair.first != q.id ||
+            !q.options.any((o) => o.id == pair.last)) {
+          return;
+        }
+        restored.add(AnsweredQuestion(
+            question: q, selectedOptionId: pair.last as String));
+      }
+      _questions = questions;
+      _questionIndex = index;
+      _answers.addAll(restored);
+      _isChecked = restored.length > index;
+      _selectedOptionId = _isChecked
+          ? restored.last.selectedOptionId
+          : questions[index]
+              .options
+              .where((o) => o.id == draft['selected'])
+              .firstOrNull
+              ?.id;
+      _currentStreakCombo =
+          restored.reversed.takeWhile((a) => a.isCorrect).length;
+      if (stage == OnboardingStage.diagnosticQuiz) {
+        _diagnosticStartedAt = DateTime.now();
+      }
+    }
+    _stage = stage;
+  }
+
   final List<ExamTrack> _tracks;
   final List<AnsweredQuestion> _answers = [];
 
@@ -37,6 +138,10 @@ class OnboardingController extends ChangeNotifier {
   bool _isChecked = false;
   int _currentStreakCombo = 0;
   bool _remindersEnabled = false;
+  int _reminderHour = 20;
+  int _reminderMinute = 0;
+  DateTime? _diagnosticStartedAt;
+  Duration _diagnosticElapsed = Duration.zero;
 
   List<ExamTrack> get tracks => _tracks;
   OnboardingStage get stage => _stage;
@@ -49,6 +154,11 @@ class OnboardingController extends ChangeNotifier {
   bool get isChecked => _isChecked;
   int get currentStreakCombo => _currentStreakCombo;
   bool get remindersEnabled => _remindersEnabled;
+  int get reminderHour => _reminderHour;
+  int get reminderMinute => _reminderMinute;
+  String get reminderTimeLabel =>
+      '${_reminderHour.toString().padLeft(2, '0')}:${_reminderMinute.toString().padLeft(2, '0')}';
+  Duration get diagnosticElapsed => _diagnosticElapsed;
   List<AnsweredQuestion> get answers => List.unmodifiable(_answers);
 
   Question? get currentQuestion =>
@@ -135,6 +245,8 @@ class OnboardingController extends ChangeNotifier {
     _isChecked = false;
     _currentStreakCombo = 0;
     _answers.clear();
+    _diagnosticStartedAt = DateTime.now();
+    _diagnosticElapsed = Duration.zero;
     _stage = _questions.isEmpty
         ? OnboardingStage.hookResult
         : OnboardingStage.diagnosticQuiz;
@@ -173,6 +285,9 @@ class OnboardingController extends ChangeNotifier {
       return;
     }
 
+    final startedAt = _diagnosticStartedAt;
+    _diagnosticElapsed =
+        startedAt == null ? Duration.zero : DateTime.now().difference(startedAt);
     _stage = OnboardingStage.hookResult;
     notifyListeners();
   }
@@ -194,6 +309,12 @@ class OnboardingController extends ChangeNotifier {
     notifyListeners();
   }
 
+  void setReminderTime(int hour, int minute) {
+    _reminderHour = hour.clamp(0, 23);
+    _reminderMinute = minute.clamp(0, 59);
+    notifyListeners();
+  }
+
   /// Steps back one stage; returns `false` at the first stage so caller pops.
   bool goBack() {
     switch (_stage) {
@@ -203,8 +324,11 @@ class OnboardingController extends ChangeNotifier {
         _stage = OnboardingStage.chooseTrack;
       case OnboardingStage.chooseDailyGoal:
         _stage = OnboardingStage.chooseLevel;
-      case OnboardingStage.diagnosticQuiz:
       case OnboardingStage.hookResult:
+        _stage = _questions.isEmpty
+            ? OnboardingStage.chooseDailyGoal
+            : OnboardingStage.diagnosticQuiz;
+      case OnboardingStage.diagnosticQuiz:
         _stage = OnboardingStage.chooseDailyGoal;
         _questionIndex = 0;
         _selectedOptionId = null;

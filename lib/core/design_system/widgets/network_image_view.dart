@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:hazirol_mobile/core/network/api_constants.dart';
 import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
@@ -93,7 +95,6 @@ class _NetworkImageViewState extends State<NetworkImageView> {
       return _brokenBox(context, null, null);
     }
 
-    final palette = context.palette;
     final headers = NetworkImageView.headersFor(context, uri);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     final cacheHeight =
@@ -112,20 +113,9 @@ class _NetworkImageViewState extends State<NetworkImageView> {
           semanticLabel: widget.semanticLabel,
           loadingBuilder: (context, child, progress) {
             if (progress == null) return child;
-            return Container(
+            return IziImageSkeleton(
               height: widget.maxHeight.clamp(64.0, 120.0),
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: palette.canvas,
-                borderRadius: BorderRadius.circular(widget.borderRadius),
-              ),
-              child: const Center(
-                child: SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              ),
+              borderRadius: widget.borderRadius,
             );
           },
           errorBuilder: (_, __, ___) => _brokenBox(context, uri, headers),
@@ -135,9 +125,23 @@ class _NetworkImageViewState extends State<NetworkImageView> {
 
     if (!widget.enableZoom) return image;
 
-    return GestureDetector(
-      onTap: () => _openLightbox(context, uri, headers),
-      child: image,
+    return Semantics(
+      button: true,
+      label: '${widget.semanticLabel}. Böyütmək üçün toxun',
+      child: FocusableActionDetector(
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              _openLightbox(context, uri, headers);
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          onTap: () => _openLightbox(context, uri, headers),
+          child: ExcludeSemantics(child: image),
+        ),
+      ),
     );
   }
 
@@ -181,13 +185,19 @@ class _NetworkImageViewState extends State<NetworkImageView> {
             InkWell(
               onTap: () => _retry(uri, headers),
               borderRadius: BorderRadius.circular(AppRadius.sm),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Text(
-                  'Yenidən',
-                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                        color: palette.primary,
-                      ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                child: Center(
+                  widthFactor: 1,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(
+                      'Yenidən',
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                            color: palette.primary,
+                          ),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -217,20 +227,17 @@ class _NetworkImageViewState extends State<NetworkImageView> {
                   uri.toString(),
                   headers: headers,
                   fit: BoxFit.contain,
+                  semanticLabel: widget.semanticLabel,
                 ),
               ),
             ),
             Positioned(
               top: MediaQuery.paddingOf(dialogContext).top + 12,
-              right: 16,
-              child: IconButton(
-                style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                icon: const PhosphorIcon(
-                  PhosphorIconsBold.x,
-                  color: Colors.white,
-                ),
-                tooltip: 'Bağla',
-                onPressed: () => Navigator.of(dialogContext).pop(),
+              left: 12,
+              child: const Material(
+                color: Colors.black45,
+                shape: CircleBorder(),
+                child: IziCloseButton(color: Colors.white),
               ),
             ),
           ],

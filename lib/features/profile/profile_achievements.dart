@@ -1,201 +1,463 @@
-import 'dart:math' as math;
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
+import 'package:hazirol_mobile/core/navigation/app_shell.dart';
+import 'package:hazirol_mobile/core/sounds.dart';
+import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
+import 'package:hazirol_mobile/features/achievements/achievement_store.dart';
+import 'package:hazirol_mobile/features/achievements/medals.dart';
+import 'package:hazirol_mobile/features/achievements/widgets/achievement_badge_art.dart';
+import 'package:hazirol_mobile/features/achievements/widgets/achievement_detail_sheet.dart';
+import 'package:hazirol_mobile/features/profile/personal_records.dart';
 
-typedef _Award = ({
-  String title,
-  String image,
-  int value,
-  int target,
-  String unit
-});
+import 'collection_screen.dart';
+import 'profile_medals.dart';
+import 'profile_typography.dart';
 
-class ProfileAchievements extends StatelessWidget {
-  const ProfileAchievements(
-      {super.key,
-      required this.tests,
-      required this.xp,
-      required this.streak,
-      this.expanded = false});
-  final int tests, xp, streak;
+enum _AchievementFilter { all, unlocked, locked, closest }
+
+class ProfileAchievements extends StatefulWidget {
+  const ProfileAchievements({
+    super.key,
+    this.tests = 0,
+    this.xp = 0,
+    this.streak = 0,
+    this.expanded = false,
+  });
+
+  final int tests;
+  final int xp;
+  final int streak;
   final bool expanded;
+
+  @override
+  State<ProfileAchievements> createState() => _ProfileAchievementsState();
+}
+
+class _ProfileAchievementsState extends State<ProfileAchievements> {
+  AppDependencies? _deps;
+  int? _completedTopics;
+  String? _topicAccount;
+  int _loadSeq = 0;
+  _AchievementFilter _filter = _AchievementFilter.all;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final nextDeps = AppScope.maybeOf(context);
+    if (_deps != nextDeps) {
+      _detachListeners();
+      _deps = nextDeps;
+      _attachListeners();
+      _syncCatalogAndState();
+    }
+  }
+
+  void _attachListeners() {
+    final deps = _deps;
+    if (deps == null) return;
+    deps.authRepository.changes.addListener(_onSourceChanged);
+    deps.progressRepository.changes.addListener(_onSourceChanged);
+    deps.rewards.addListener(_onSourceChanged);
+    deps.achievements.addListener(_onStoreChanged);
+  }
+
+  void _detachListeners() {
+    final deps = _deps;
+    if (deps == null) return;
+    deps.authRepository.changes.removeListener(_onSourceChanged);
+    deps.progressRepository.changes.removeListener(_onSourceChanged);
+    deps.rewards.removeListener(_onSourceChanged);
+    deps.achievements.removeListener(_onStoreChanged);
+  }
+
+  void _onSourceChanged() {
+    _syncCatalogAndState();
+    if (mounted) setState(() {});
+  }
+
+  void _syncMedals() {
+    final deps = _deps;
+    final key = deps?.authRepository.currentUser?.accountKey;
+    if (deps == null || key == null || key.isEmpty) return;
+    final saved = deps.achievements.medals(key);
+    final earned = Medal.earned(_buildReport(), saved);
+    if (earned.any((m) => !saved.contains(m.name))) {
+      unawaited(deps.achievements
+          .awardMedals(key, earned.map((m) => m.name))
+          .catchError(
+              (Object e) => debugPrint('Medal save failed: ${e.runtimeType}')));
+    }
+  }
+
+  Future<void> _syncServerMedals(AppDependencies deps, int seq) async {
+    final extras = deps.extrasRepository;
+    final key = deps.authRepository.currentUser?.accountKey;
+    if (extras == null || key == null || key.isEmpty) return;
+    try {
+      final results = await Future.wait<dynamic>([
+        extras.fetchEarnedMedals(),
+        extras.fetchAchievements().catchError((Object _) => null),
+      ]);
+      final serverEarned = results[0] as Set<String>;
+      if (!mounted || seq != _loadSeq || serverEarned.isEmpty) return;
+      await deps.achievements.awardMedals(key, serverEarned);
+    } catch (_) {}
+  }
+
+  void _onStoreChanged() {
+    _syncMedals();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _syncCatalogAndState() async {
+    final deps = _deps;
+    if (deps == null) return;
+    final seq = ++_loadSeq;
+    final user = deps.authRepository.currentUser;
+
+    if (_topicAccount != user?.accountKey) {
+      _topicAccount = user?.accountKey;
+      _completedTopics = null;
+    }
+    if (user != null) {
+      unawaited(
+        deps.achievements
+            .syncFromLiveState(
+              accountKey: user.accountKey,
+              wallet: deps.rewards.state,
+              dailySolved: deps.progressRepository.getDailySolvedCount(),
+              dailyGoal: deps.rewards.state.goalFor(user.dailyGoalQuestions),
+            )
+            .catchError((Object _) {}),
+      );
+    }
+
+    final progress = deps.progressRepository;
+    if (progress is ApiProgressRepository) {
+      final cached = progress.cachedCompletedTopicsCount;
+      if (cached > 0 && mounted) {
+        setState(() => _completedTopics = cached);
+      }
+    }
+
+    _syncMedals();
+    unawaited(_syncServerMedals(deps, seq));
+    try {
+      final subjects = await deps.catalogRepository.getSubjects();
+      if (!mounted || seq != _loadSeq) return;
+      final completed =
+          subjects.fold<int>(0, (sum, s) => sum + s.completedTopics);
+      if (user != null) {
+        unawaited(
+          deps.achievements
+              .cacheCompletedTopics(user.accountKey, completed)
+              .catchError((Object _) {}),
+        );
+      }
+      if (_completedTopics != completed) {
+        setState(() => _completedTopics = completed);
+        _syncMedals();
+      }
+    } catch (_) {}
+  }
+
+  @override
+  void dispose() {
+    _detachListeners();
+    super.dispose();
+  }
+
+  AchievementReport _buildReport() {
+    final deps = _deps;
+    if (deps == null) {
+      return AchievementEvaluator.evaluate(
+        fallbackTests: widget.tests,
+        fallbackXp: widget.xp,
+        fallbackStreak: widget.streak,
+      );
+    }
+    return AchievementEvaluator.evaluate(
+      user: deps.authRepository.currentUser,
+      progress: deps.progressRepository,
+      wallet: deps.rewards.state,
+      store: deps.achievements,
+      completedTopicsCount: _completedTopics,
+      fallbackTests: widget.tests,
+      fallbackXp: widget.xp,
+      fallbackStreak: widget.streak,
+    );
+  }
+
+  void _openExpanded() {
+    Sfx.tap();
+    AppHaptics.light();
+    final shell = AppShellScope.maybeOf(context);
+    final screen = ProfileAchievements(
+      tests: widget.tests,
+      xp: widget.xp,
+      streak: widget.streak,
+      expanded: true,
+    );
+    // The new route sits above the tab shell. Keep practice navigation available.
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => shell == null
+          ? screen
+          : AppShellScope(
+              selectedIndex: shell.selectedIndex,
+              selectTab: shell.selectTab,
+              child: screen,
+            ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final report = _buildReport();
+    if (!widget.expanded) {
+      final store = _deps?.achievements;
+      final key = _deps?.authRepository.currentUser?.accountKey;
+      final saved = key == null ? <String>{} : store!.medals(key);
+      final earned = Medal.earned(report, saved);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PersonalRecords(report: report),
+          const SizedBox(height: 28),
+          ProfileMedals(report: report, earned: earned),
+          const SizedBox(height: 28),
+          _PreviewCard(report: report, onOpenAll: _openExpanded),
+        ],
+      );
+    }
+    return _ExpandedAchievementsScaffold(
+      report: report,
+      filter: _filter,
+      onFilterChanged: (next) => setState(() => _filter = next),
+    );
+  }
+}
+
+class _PreviewCard extends StatelessWidget {
+  const _PreviewCard({
+    required this.report,
+    required this.onOpenAll,
+  });
+
+  final AchievementReport report;
+  final VoidCallback onOpenAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final preview = report.previewSelection(3);
+    return InkWell(
+      onTap: onOpenAll,
+      borderRadius: BorderRadius.circular(12),
+      child: Column(children: [
+        Row(children: [
+          Expanded(child: Text('Nailiyyətlər', style: profileHeading(context))),
+          Text('${report.unlockedCount} / ${report.items.length}',
+              style: profileHeading(context)),
+          Icon(Icons.chevron_right_rounded, color: p.muted),
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          for (final item in preview)
+            Expanded(
+                child: Semantics(
+                    label: '${item.displayTitle}, ${item.tierLabel}',
+                    child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: AchievementBadgeArt.collection(
+                                progress: item, size: 96))))),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _ExpandedAchievementsScaffold extends StatelessWidget {
+  const _ExpandedAchievementsScaffold({
+    required this.report,
+    required this.filter,
+    required this.onFilterChanged,
+  });
+
+  final AchievementReport report;
+  final _AchievementFilter filter;
+  final ValueChanged<_AchievementFilter> onFilterChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final filtered = switch (filter) {
+      _AchievementFilter.all => report.items,
+      _AchievementFilter.closest =>
+        report.items.where((i) => !i.isMaxed && i.value > 0).toList()
+          ..sort((a, b) => b.progressToNext.compareTo(a.progressToNext)),
+      _AchievementFilter.unlocked =>
+        report.items.where((i) => i.isUnlocked).toList(),
+      _AchievementFilter.locked =>
+        report.items.where((i) => !i.isUnlocked).toList(),
+    };
+
+    return CollectionScreen(
+      title: 'Nailiyyətlər',
+      earned: report.unlockedCount,
+      total: report.items.length,
+      controls: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 12, bottom: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const AppSvgIcon(AppIconAssets.starFilled, size: 20),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    '${report.earnedTiers} / ${report.totalTiers} pillə',
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          color: context.palette.muted,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final f in _AchievementFilter.values)
+                _FilterChip(
+                  label: switch (f) {
+                    _AchievementFilter.all => 'Hamısı',
+                    _AchievementFilter.closest => 'Hədəfə yaxın',
+                    _AchievementFilter.unlocked => 'Açıq',
+                    _AchievementFilter.locked => 'Kilidli',
+                  },
+                  selected: filter == f,
+                  onTap: () {
+                    AppHaptics.select();
+                    onFilterChanged(f);
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+      empty: _EmptyFilterCard(filter: filter),
+      itemCount: filtered.length,
+      itemBuilder: (context, index, size) {
+        final item = filtered[index];
+        return CollectionTile(
+          title: item.displayTitle,
+          status:
+              '${item.tierLabel}, ${item.isMaxed ? "Tamamlandı" : item.progressText}',
+          earned: item.isUnlocked,
+          art: AchievementBadgeArt.collection(progress: item, size: size),
+          onTap: () => showAchievementDetail(context, item),
+        );
+      },
+    );
+  }
+}
+
+class _FilterChip extends StatelessWidget {
+  const _FilterChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+          decoration: BoxDecoration(
+            color: selected ? p.primaryTint : p.canvas,
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+            border: Border.all(
+              color: selected ? p.primary : p.border,
+              width: 1.5,
+            ),
+          ),
+          child: Text(
+            label,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: selected ? p.ink : p.muted,
+                ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyFilterCard extends StatelessWidget {
+  const _EmptyFilterCard({required this.filter});
+
+  final _AchievementFilter filter;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final text = Theme.of(context).textTheme;
-    final awards = <_Award>[
-      (
-        title: 'İlk test',
-        image: 'ilktest',
-        value: tests,
-        target: 1,
-        unit: 'test'
-      ),
-      (
-        title: 'Bir həftə',
-        image: 'streak7',
-        value: streak,
-        target: 7,
-        unit: 'gün ardıcıl'
-      ),
-      (
-        title: 'XP ustası',
-        image: '1000xp',
-        value: xp,
-        target: 1000,
-        unit: 'XP'
-      ),
-      (
-        title: 'Test ustası',
-        image: '50test',
-        value: tests,
-        target: 50,
-        unit: 'test'
-      ),
-      (
-        title: 'Davamlılıq',
-        image: 'medal_gold_front',
-        value: streak,
-        target: 30,
-        unit: 'gün ardıcıl'
-      ),
-      (title: 'Zəfər', image: 'zefer', value: xp, target: 5000, unit: 'XP'),
-    ];
-    final earned = awards.where((a) => a.value >= a.target).length;
-    if (!expanded) {
-      void open() => Navigator.push(
-          context,
-          MaterialPageRoute<void>(
-              builder: (_) => ProfileAchievements(
-                  tests: tests, xp: xp, streak: streak, expanded: true)));
-      return InkWell(
-          onTap: open,
-          child: Column(children: [
-            Row(children: [
-              Expanded(child: Text('Nailiyyətlər', style: text.titleLarge)),
-              Text('$earned / ${awards.length}',
-                  style: text.labelLarge?.copyWith(color: p.muted)),
-              Icon(Icons.chevron_right_rounded, color: p.muted)
-            ]),
-            const SizedBox(height: 14),
-            Row(children: [
-              for (final a in awards.take(4))
-                Expanded(
-                    child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 5),
-                        child: _Medal(a)))
-            ]),
-          ]));
-    }
-    final records = [
-      (AppIconAssets.iziStreakFox, '$streak gün', 'Ən uzun seriya'),
-      (AppIconAssets.xpGem, '$xp XP', 'Ümumi təcrübə'),
-      (AppIconAssets.nodeBook, '$tests test', 'Bitirilən testlər')
-    ];
-    return Scaffold(
-        appBar: AppBar(centerTitle: true, title: const Text('Nailiyyətlər')),
-        body: SafeArea(
-            child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 20),
-                children: [
-              Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Text('Şəxsi nəticələr', style: text.titleLarge)),
-              const SizedBox(height: 14),
-              SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.only(left: 20, right: 8, bottom: 5),
-                  child: Row(children: [
-                    for (final r in records)
-                      Container(
-                          width: 154,
-                          margin: const EdgeInsets.only(right: 12),
-                          padding: const EdgeInsets.symmetric(
-                              vertical: 18, horizontal: 6),
-                          decoration: BoxDecoration(
-                              border: Border.all(color: p.border, width: 2),
-                              borderRadius: BorderRadius.circular(18),
-                              color: p.canvas,
-                              boxShadow: [
-                                BoxShadow(
-                                    color: p.border, offset: const Offset(0, 3))
-                              ]),
-                          child: Column(children: [
-                            AppSvgIcon(r.$1, size: 74),
-                            const SizedBox(height: 10),
-                            Text(r.$2, style: text.titleLarge),
-                            Text(r.$3,
-                                textAlign: TextAlign.center,
-                                style:
-                                    text.bodyMedium?.copyWith(color: p.muted))
-                          ])),
-                  ])),
-              Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 26, 20, 18),
-                  child: Text('Medallar  ·  $earned / ${awards.length}',
-                      style: text.titleLarge)),
-              LayoutBuilder(builder: (context, c) {
-                final columns = (c.maxWidth /
-                        (106 * MediaQuery.textScalerOf(context).scale(1)))
-                    .floor()
-                    .clamp(2, 5);
-                return Wrap(runSpacing: 24, children: [
-                  for (final a in awards)
-                    SizedBox(
-                        width: c.maxWidth / columns,
-                        child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 10),
-                            child: Column(children: [
-                              _Medal(a),
-                              const SizedBox(height: 10),
-                              Text(a.title,
-                                  textAlign: TextAlign.center,
-                                  style: text.titleMedium),
-                              Text(
-                                  '${math.min(a.value, a.target)} / ${a.target} ${a.unit}',
-                                  textAlign: TextAlign.center,
-                                  style:
-                                      text.bodySmall?.copyWith(color: p.muted)),
-                              const SizedBox(height: 8),
-                              ChunkyProgressBar(
-                                  value: (a.value / a.target).clamp(0.0, 1.0),
-                                  color: p.primary),
-                            ])))
-                ]);
-              }),
-            ])));
-  }
-}
+    final msg = filter == _AchievementFilter.closest
+        ? 'Hazırda yarımçıq pillə yoxdur.'
+        : filter == _AchievementFilter.unlocked
+            ? 'Hələ açılmış nailiyyət yoxdur. İlk testini bitirib kolleksiyanı aç!'
+            : 'Təbriklər! Artıq bütün nişanların kilidini açmısan!';
 
-class _Medal extends StatelessWidget {
-  const _Medal(this.award);
-  final _Award award;
-  @override
-  Widget build(BuildContext context) {
-    final locked = award.value < award.target;
-    final p = context.palette;
-    return Semantics(
-        label: '${award.title}, ${locked ? "kilidli" : "qazanılıb"}',
-        child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 108),
-            child: AspectRatio(
-                aspectRatio: 1,
-                child: Stack(
-                    alignment: Alignment.center,
-                    fit: StackFit.expand,
-                    children: [
-                      Image.asset('assets/images/${award.image}.png',
-                          color: locked ? p.border : null, cacheWidth: 300),
-                      if (locked)
-                        FractionallySizedBox(
-                            widthFactor: .4,
-                            heightFactor: .4,
-                            child: FittedBox(
-                                child:
-                                    Icon(Icons.lock_rounded, color: p.muted))),
-                    ]))));
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: p.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: p.border, width: 1.5),
+      ),
+      child: Column(
+        children: [
+          HazirolMascot(
+            size: 86,
+            mood: filter == _AchievementFilter.unlocked
+                ? MascotMood.encouraging
+                : MascotMood.celebrating,
+            showShadowPad: false,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            msg,
+            textAlign: TextAlign.center,
+            style: text.bodyMedium?.copyWith(color: p.muted),
+          ),
+        ],
+      ),
+    );
   }
 }

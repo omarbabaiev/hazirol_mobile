@@ -66,6 +66,8 @@ class HazirolMascot extends StatefulWidget {
     this.tiltAngle = 0,
     this.showShadowPad = true,
     this.repeat = false,
+    this.decorative = false,
+    this.artwork,
   });
 
   final double size;
@@ -74,6 +76,10 @@ class HazirolMascot extends StatefulWidget {
   final double tiltAngle;
   final bool showShadowPad;
   final bool repeat;
+  final bool decorative;
+
+  /// Custom artwork that keeps İzi's tap feedback and entrance animation.
+  final Widget? artwork;
 
   @override
   State<HazirolMascot> createState() => _HazirolMascotState();
@@ -114,22 +120,45 @@ class _HazirolMascotState extends State<HazirolMascot>
   bool get _shouldLoop =>
       widget.repeat && WidgetsBinding.instance is WidgetsFlutterBinding;
 
+  bool _lastReduced = false;
+
+  void _syncPose({required bool restart}) {
+    if (_pose.duration == null) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pose.stop();
+      _pose.value = widget.mood.poster;
+      _boingController.reset();
+      return;
+    }
+    if (_shouldLoop) {
+      if (restart || !_pose.isAnimating) {
+        _pose.repeat();
+      }
+    } else if (restart) {
+      _pose.forward(from: 0);
+    }
+  }
+
   @override
   void didUpdateWidget(covariant HazirolMascot oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.mood != widget.mood) {
-      _pose.value =
-          MediaQuery.disableAnimationsOf(context) ? widget.mood.poster : 0;
+    if (oldWidget.mood != widget.mood || oldWidget.repeat != widget.repeat) {
+      _syncPose(restart: true);
     }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    if (reduced) {
+      _pose.stop();
       _pose.value = widget.mood.poster;
       _boingController.reset();
+    } else if (_lastReduced) {
+      _syncPose(restart: true);
     }
+    _lastReduced = reduced;
   }
 
   @override
@@ -166,84 +195,101 @@ class _HazirolMascotState extends State<HazirolMascot>
       _ => widget.tiltAngle,
     };
 
-    return Semantics(
-        label: 'İzi, ağıllı tülkü',
-        button: true,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: _triggerBoing,
-          child: TweenAnimationBuilder<double>(
-            key: ValueKey(widget.mood),
-            tween: Tween<double>(begin: reduceMotion ? 1.0 : 0.80, end: 1.0),
-            duration: reduceMotion
-                ? Duration.zero
-                : const Duration(milliseconds: 520),
-            curve: Curves.elasticOut,
-            builder: (context, springScale, child) {
-              return ScaleTransition(
-                scale: _boingScale,
-                child: Transform.scale(
-                  scale: springScale,
-                  child: child,
-                ),
-              );
-            },
-            child: SizedBox(
-              width: widget.size * 1.18,
-              height: widget.size * (widget.showShadowPad ? 1.12 : 1.0),
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  if (widget.showShadowPad && !hasShadow)
-                    Positioned(
-                      bottom: 2,
-                      child: Container(
-                        width: widget.size * 0.78,
-                        height: widget.size * 0.12,
-                        decoration: BoxDecoration(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.12)
-                              : activeColor.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                      ),
-                    ),
-                  Transform.rotate(
-                    angle: baseRotation,
-                    child: Lottie.asset(
-                      'assets/animations/$asset.json',
-                      key: ValueKey<String>(asset),
-                      controller: _pose,
-                      onLoaded: (composition) {
-                        _pose.duration = composition.duration;
-                        if (reduceMotion) return;
-                        if (_shouldLoop) {
-                          _pose.repeat();
-                        } else {
-                          _pose.forward(from: 0);
-                        }
-                      },
-                      width: widget.size * 1.18,
-                      height: widget.size,
-                      fit: BoxFit.contain,
-                      errorBuilder: (_, __, ___) => Image.asset(
-                        'assets/images/$fallback.png',
-                        width: widget.size,
-                        height: widget.size,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => PhosphorIcon(
-                          PhosphorIconsDuotone.medal,
-                          size: widget.size * 0.48,
-                          color: activeColor,
-                        ),
+    final content = TweenAnimationBuilder<double>(
+      key: ValueKey(widget.mood),
+      tween: Tween<double>(begin: reduceMotion ? 1.0 : 0.80, end: 1.0),
+      duration:
+          reduceMotion ? Duration.zero : const Duration(milliseconds: 520),
+      curve: Curves.elasticOut,
+      builder: (context, springScale, child) {
+        return ScaleTransition(
+          scale: _boingScale,
+          child: Transform.scale(
+            scale: springScale,
+            child: child,
+          ),
+        );
+      },
+      child: widget.artwork ??
+          SizedBox(
+            width: widget.size * 1.18,
+            height: widget.size * (widget.showShadowPad ? 1.12 : 1.0),
+            child: Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
+                if (widget.showShadowPad && !hasShadow)
+                  Positioned(
+                    bottom: 2,
+                    child: Container(
+                      width: widget.size * 0.78,
+                      height: widget.size * 0.12,
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.12)
+                            : activeColor.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                     ),
                   ),
-                ],
-              ),
+                Transform.rotate(
+                  angle: baseRotation,
+                  child: Lottie.asset(
+                    'assets/animations/$asset.json',
+                    key: ValueKey<String>(asset),
+                    controller: _pose,
+                    onLoaded: (composition) {
+                      _pose.duration = composition.duration;
+                      if (reduceMotion) return;
+                      if (_shouldLoop) {
+                        _pose.repeat();
+                      } else {
+                        _pose.forward(from: 0);
+                      }
+                    },
+                    width: widget.size * 1.18,
+                    height: widget.size,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => Image.asset(
+                      'assets/images/$fallback.png',
+                      width: widget.size,
+                      height: widget.size,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => PhosphorIcon(
+                        PhosphorIconsDuotone.medal,
+                        size: widget.size * 0.48,
+                        color: activeColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ));
+    );
+
+    if (widget.decorative || widget.size < 48) {
+      return ExcludeSemantics(child: content);
+    }
+
+    return Semantics(
+      label: 'İzi, ağıllı tülkü',
+      button: true,
+      child: FocusableActionDetector(
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              _triggerBoing();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _triggerBoing,
+          child: content,
+        ),
+      ),
+    );
   }
 }

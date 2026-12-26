@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="az">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hazır Ol! | İzi ilə bir sualdan başlayaq</title>
+<style>
+:root{--ink:#173636;--teal:#096b6b;--paper:#fffbf2;--line:#deddd4;--gold:#ffbe32;--pale:#e2f6f0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.56 system-ui,sans-serif}
+main,header,footer{width:min(1100px,90%);margin:auto}
+header,nav,footer,.answers{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+header,footer{justify-content:space-between;padding:24px 0}
+a{color:var(--teal);text-underline-offset:5px}
+nav a{font-weight:600;text-decoration:none;font-size:.94rem}
+nav a:hover{text-decoration:underline}
+.brand{font-size:1.6rem;letter-spacing:-.055em;font-weight:900}
+.brand b, .kicker{color:var(--teal)}
+.kicker,small,summary,button{font-size:.91rem;font-weight:750}
+.kicker{margin:0 0 14px;letter-spacing:.09em}
+section{border-top:1px solid var(--line);padding:clamp(36px,6vw,74px) 0}
+.split,.pair,.cards{display:grid;gap:clamp(16px,3vw,40px);align-items:start}
+.split{grid-template-columns:1.35fr 1fr;align-items:center}
+.pair{grid-template-columns:1fr 1fr}
+.cards{grid-template-columns:repeat(3,1fr);gap:18px}
+.cards>*{height:100%}
+h1,h2,h3,p{margin:0 0 14px}
+h1,h2,h3{line-height:1.1;letter-spacing:-.036em;text-wrap:balance}
+h1{font-size:clamp(2.9rem,6.3vw,5.5rem);letter-spacing:-.057em}
+h2{font-size:clamp(2rem,3.9vw,3rem);margin-bottom:28px}
+h3{font-size:1.3rem}
+p{max-width:70ch}
+.lead{font-size:1.15rem}
+.hero{position:relative;isolation:isolate;text-align:center}
+.hero:before{content:"";position:absolute;inset:2% 6% 0 10%;background:#ffe9ab;border-radius:53% 44% 50% 45%;transform:rotate(-12deg);z-index:-1}
+img{display:block;max-width:100%;height:auto;margin:auto}
+.box,.demo,details{background:white;border:1px solid var(--line);border-radius:22px;padding:24px}
+.box p:last-child,details p:last-child{margin-bottom:0}
+.ink{background:var(--ink);color:var(--paper)}
+.ink .kicker{color:var(--gold)}
+.mint{background:var(--pale);border-color:transparent}
+.demo{box-shadow:0 6px 0 var(--line);padding:clamp(18px,3vw,36px)}
+.answers{gap:9px;margin:22px 0}
+button,.go{cursor:pointer;border:1px solid #a6b6af;border-radius:13px;background:white;color:var(--ink);font:inherit;font-weight:700;padding:10px 18px;min-height:46px}
+.go{display:inline-block;background:var(--gold);text-decoration:none;border:0;box-shadow:0 4px 0 #cf9210;margin-top:10px}
+button:hover:enabled,button[aria-pressed=true]{background:var(--pale);border-color:var(--teal)}
+button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--teal)}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--teal);outline-offset:5px}
+#note{margin:16px 0 0;border-left:4px solid var(--gold);padding-left:14px}
+#note:empty{display:none}
+summary{cursor:pointer;color:var(--teal)}
+details{margin:12px 0;padding:18px 22px}
+details[open] summary{margin-bottom:12px}
+ol{list-style:none;padding:0;margin:0;counter-reset:journey}
+li{display:grid;grid-template-columns:44px minmax(120px,1fr) 2.6fr;gap:18px;padding:19px 0;border-top:1px solid var(--line);align-items:baseline}
+li:before{counter-increment:journey;content:counter(journey,decimal-leading-zero);color:var(--teal);font-weight:800}
+li p{margin:0}
+.quote{font-size:1.25rem;font-weight:660;line-height:1.4}
+footer{border-top:1px solid var(--line);font-size:.91rem}
+@media(max-width:760px){.split,.pair,.cards{grid-template-columns:1fr}.hero{max-width:285px;margin:auto;grid-row:1}li{grid-template-columns:32px 1fr;gap:5px}li p{grid-column:2}.answers button{padding:10px 13px}nav{gap:.7rem}body{font-size:16px}}
+@media print{body{background:white;color:#182828;font-size:11pt}header nav,.go,#reset{display:none}section{padding:18px 0}h2,h3{break-after:avoid}li,.box,details,.demo{break-inside:avoid}.ink{background:white;color:#182828}.ink .kicker{color:var(--teal)}}
+</style>
+<header id="top"><div class="brand">Hazır <b>Ol!</b></div>
+<nav aria-label="Bələdçi"><a href="#izi">İzi</a><a href="#sual">Sual</a><a href="#yol">İstifadə yolu</a><a href="#ses">Üslub</a><a href="#plan">Plan</a></nav></header>
+<main>
+<section class="split">
+<div><p class="kicker">MƏHSUL VƏ SSENARİ &nbsp; / &nbsp; 2026</p>
+<h1>Bir sualdan<br>başlayaq.</h1>
+<p class="lead">Hazır Ol imtahana hazırlaşan insana bu gün nə işləyəcəyini seçməyə, səhvin səbəbini anlamağa və sabah haradan davam edəcəyini bilməyə kömək edir.</p>
+<a class="go" href="#sual">İzi ilə bir sual həll et ↓</a></div>
+<div class="hero"><img src="../assets/images/mascot_fox.png" alt="Göy lentli, narıncı tülkü İzi salam verir"></div>
+</section>
+<section id="izi"><p class="kicker">01 &nbsp; / &nbsp; XARAKTER</p><h2>Salam, mən İziyəm!</h2>
+<div class="pair">
+<div><p class="lead">İzi həll yolunu izlə tapmağı sevir. Bir gün dəftərindəki ədədlərin arasına balaca oxlar çəkir. Cavabı elə o oxların üstündə görür. İndi kimsə ilişəndə İzi belə bir sual verir. “İki ədədin arasında nə dəyişdi?”</p>
+<p><b>Adın kökü “iz”dir.</b> Tülkünün qoyduğu pəncə izi sualın həllinə aparan ipucunu xatırladır. Qısa adı danışıqda rahat işlətmək olur. “İzidən ipucu” kömək istəmək, “İzi ilə təkrar” isə həllə yenidən baxmaq üçündür.</p></div>
+<div class="box ink"><p class="kicker">İZİNİN ÜÇ VƏRDİŞİ</p>
+<h3>Əvvəlcə gözləyir.</h3><p>İpucu istifadəçi istəyəndə açılır.</p>
+<h3>Bir addım göstərir.</h3><p>“Fərqləri yaz” kimi sınana bilən bir əməl təklif edir.</p>
+<h3>Nə vaxt susacağını bilir.</h3><p>Oxu zamanı sakit qalır. Fasilədən sonra hesabat istəmir. Yarışa qoşulmaq və ya sandıq açmaq məşqin şərti deyil.</p></div>
+</div></section>
+<section id="sual" class="split">
+<div><p class="kicker">02 &nbsp; / &nbsp; CANLI NÜMUNƏ</p><h2>İpucu nə vaxt kömək edir?</h2>
+<p>Magistratura üzrə ilk sualı sına. İstəsən, əvvəlcə ipucunu aç. Bir variant seçəndə izahı görəcəksən. Bu nümunə tətbiqdəki hesabına yazılmır.</p>
+<img src="../assets/images/mascot_fox_study.png" width="212" alt="İzi eynək taxıb dəftərində işləyir"></div>
+<div class="demo"><p class="kicker">MƏNTİQ &nbsp; / &nbsp; 1 · 3</p><h3>Ardıcıllığı tamamla</h3><h2>2, 6, 12, 20, 30, ?</h2>
+<details id="hint"><summary>İzidən ipucu</summary>Yanaşı ədədləri bir-birindən çıx. Fərqlər necə dəyişir?</details>
+<div class="answers" role="group" aria-label="Cavab variantları"><button>36</button><button>40</button><button>42</button><button>44</button><button>48</button></div>
+<p id="note" role="status"></p><button id="reset" class="go" hidden style="display:none">Bir də sına</button></div>
+</section>
+<section id="yol"><p class="kicker">03 &nbsp; / &nbsp; EKRANDAN EKRANA</p><h2>İlk salamdan ikinci məşqə</h2>
+<p>İşləyən Flutter prototipinin yolu. Giriş və hesab məlumatları hazırda sınaq rejimindədir.</p>
+<ol>
+<li><b>Qarşılama</b><p>“Salam, mən İziyəm! Gəl, imtahana hazırlığa üç sualla başlayaq.” Yeni istifadəçi “Başla” seçir. Hesabı olan birbaşa girişə keçir.</p></li>
+<li><b>İmtahan</b><p>Magistratura, Dövlət qulluğu, Abituriyent və MİQ. Seçim ilk üç sualı dəyişir. Sonrakı ümumi fənn kataloqu hələ bütün istiqamətlərdə eynidir.</p></li>
+<li><b>Hazırlıq mərhələsi</b><p>“Təzə başlayıram” üçün 10, “Əsasları bilirəm” üçün 20, “Sürətli təkrar edirəm” üçün 30 sual təklif edilir. İstifadəçi istədiyi gündəlik sayı seçir.</p></li>
+<li><b>İlk üç sual</b><p>İpucu könüllüdür. A–E arasında seçim edilir. “Yoxla”dan sonra səbəb görünür. Cavabı dəyişmək olmur. Səhv edən də birbaşa növbəti suala keçir.</p></li>
+<li><b>İlk nəticə</b><p>2/3 düzgün cavab 67% və 50 XP verir. İstifadəçi “İzi ilə təkrar”ı açıb öz cavabını, düzgün cavabı və izahı görür. 3/3 olduqda təkrar bölməsi gizlənir. Üç sual əsasında imtahan balı proqnozlaşdırılmır.</p></li>
+<li><b>Xatırlatma və hesab</b><p>“İndi yox” seçimi də eyni yerə aparır. Bildiriş seçimi saxlanır, bildiriş göndərilmir. Sınaq hesabı ilə girişdən sonra gündəlik mövzu məşqləri başlayır. İlkin üç sual gündəlik sayğaca daxil olmur.</p></li>
+<li><b>Ana səhifə</b><p>“Salam, Aysel!” və “Bu gün 0/10 sual” görünür. Təklif edilən mövzudan başlamaq və ya fənni özün seçmək olar. Seriya və balans ayrıca açılır.</p></li>
+<li><b>Mövzu yolu</b><p>Fənn → açıq mövzu → test → beş sual → nəticə. Bir mövzuda bir neçə test ola bilər. Aktiv mövzudan sonrakı bağlı addımlar əvvəlki mərhələ tamamlandıqca açılır.</p></li>
+<li><b>Səhvə qayıdış</b><p>3/5 olduqda “İzi ilə təkrar” iki səhvi açır. “Hamısı” bütün cavabları göstərir. “Yenidən işlə” tam testi təkrarlayır. Ən yaxşı nəticə qorunur.</p></li>
+<li><b>Sabah</b><p>Gündəlik sayğac sıfırdan başlayır. Tətbiq son fəndə tamamlanmamış mövzunu təklif edir. İki fərqli test bitirəndən sonra nümunə reytinq açılır. Profil hədəfi və ilk yoxlamanı göstərir.</p></li>
+</ol></section>
+<section><p class="kicker">04 &nbsp; / &nbsp; BİR HƏFTƏDƏ ÜÇ AN</p><h2>Ayselin dəftəri</h2>
+<p>Nümunə ssenari. Aysel abituriyentdir. Dərsdən sonra evə avtobusla gedir.</p>
+<div class="cards">
+<article class="box"><h3>Bazar ertəsi</h3><p>“They have lived in Baku ___ 2018.” Aysel “for” seçir. İzahı oxuyur. 2018 başlanğıc ilidir, ona görə “since” işlənir. Aysel bunu dəftərinə öz sözləri ilə yazır.</p></article>
+<article class="box mint"><h3>Çərşənbə</h3><p>Dünən vaxtı olmayıb. Aysel seriyanı bərpa etmədən ingilis dilini açır. Bir test bitirir. “Bu gün 5/10 sual” görüb telefonu bağlayır. Qaldığı yerdən davam edə biləcəyini bilir.</p></article>
+<article class="box"><h3>Bazar · gələcək təkrar</h3><p>İzi bu dəfə “I have known her ___ three years” soruşur. Aysel “for” seçir. İndi müddətlə başlanğıc nöqtəsini ayırd edə bilir. Bu tip planlı təkrar növbəti versiya üçün təklifdir.</p></article>
+</div></section>
+<section class="split"><div><p class="kicker">05 &nbsp; / &nbsp; MÜKAFATLAR</p><h2>Qazandığını aydın gör.</h2>
+<p><b>XP</b> ilkin məşqdə 30 başlanğıc xalı və hər düzgün cavaba 10 xal verir. Ulduzlar testin düzgün cavab faizindən asılıdır. 50%, 70% və 90% hədlərində müvafiq olaraq 1, 2 və 3 ulduz verilir.</p>
+<p><b>Coin</b> sandıqdan balansa gəlir. Gündəlik sandıq +10, mövzu yolunda açılmış sandıq +25 coin verir. Eyni mükafat ikinci dəfə hesablanmır. Sandığı basıb saxla. Azaldılmış hərəkət rejimində bir toxunuş kifayətdir.</p>
+<p><b>Seriya</b> tətbiqə ardıcıl giriş günlərini sayır. Bir gün buraxılıbsa, qayıdış günü 20 coin ödəməklə bərpa mümkündür. Fasilə düzgün cavab faizinə təsir etmir.</p></div>
+<div class="box mint"><img src="../assets/images/mascot_fox_celebrate.png" width="228" alt="İzi kubokla sevinir"><h3>Bir hesab nümunəsi</h3><p>Gündəlik sandıqdan 10, mövzu sandığından 25 coin gəldi. Balans 35 oldu. Bir günlük fasilədən sonra bərpanı seçsən, 15 coin qalacaq. Məşqə birbaşa keçsən, 35 coin qalacaq.</p></div>
+</section>
+<section id="ses"><p class="kicker">06 &nbsp; / &nbsp; DİL VƏ HƏRƏKƏT</p><h2>Səmimi, aydın, yerində.</h2>
+<div class="pair"><div><h3>İzi necə danışır?</h3><p>“Sən” deyir. Bir dəfəyə bir sual verir. İnsanın bacarığı barədə hökm çıxarmır. “Gəl, iki sualın həllinə bir də baxaq” deyir. Cümlənin ardınca həmin iki sual açılmalıdır.</p>
+<p>İmtahan balı, real mükafat, bildiriş və ya məlumatın həmişə qalacağı barədə təminat vermir. Sistemdə xəta olanda nə baş verdiyini və istifadəçinin nə edə biləcəyini izah edirik.</p></div>
+<div><h3>İzi necə görünür?</h3><p>Salamda pəncə yelləyir. İpucunda eynək taxıb dəftərinə baxır. Nəticədə kubokla sevinir. Hərəkət bir dəfə oynayır. Şəkilə toxunanda yenidən oynaya bilər.</p>
+<p>Sarı vurğu üçün, tünd firuzəyi oxunaqlı başlıq üçün, açıq fon uzun mətn üçün uyğundur. Səhv və doğru cavabı yazı və ikonla da göstər. Səs və hərəkət olmadan bütün qərarlar başa düşülsün.</p></div></div>
+<h3>Gələcək ekranlar üçün mətn bankı</h3>
+<details open><summary>Fasilə və gündəlik hədəf</summary><p>“Xoş gəldin. Keçən dəfə ədədi ardıcıllıqlarda qalmışdın. Davam edək?”</p><p>“Bu gün 10 sual həll etdin. İstəsən, burada dayana bilərik.”</p></details>
+<details open><summary>Əlaqə və balans</summary><p>“Nəticəni göndərə bilmədik. Yenidən yoxla.” Cavablar yalnız həqiqətən cihazda saxlanıbsa, bunu ayrıca bildir.</p><p>“Sandığın vəziyyətini yoxlayırıq.” Təsdiq gələnədək məbləği dəyişmə. Təkrar cəhd eyni əməliyyatı yoxlasın.</p></details>
+<details open><summary>Bağlı mövzu və dəstək</summary><p>“Bu mövzunu açmaq üçün əvvəlki testi bitir.” Düymə həmin testə aparır.</p><p>“İzahda uyğunsuzluq gördün?” İstifadəçi istəsə, sualın kodunu və öz qeydini redaktora göndərə bilər.</p></details>
+</section>
+<section id="plan"><p class="kicker">07 &nbsp; / &nbsp; BURAXILIŞ PLANI</p><h2>İlk məşqdən imtahan gününə</h2>
+<div class="cards"><article class="box"><h3>1 · İndi</h3><p>İzi, 12 ipucu, üç suallıq məşq, gündəlik hədəf, mövzu testləri, səhvlərin izahı, lokal balans və seriya var. Mövcud prototipdə tanışlıqdan təkrara qədər yolu yoxlamaq olar.</p></article>
+<article class="box"><h3>2 · Real hesabdan əvvəl</h3><p>API ilə təhlükəsiz giriş, istiqamət üzrə yoxlanmış suallar, serverdə balans və hər əməliyyat üçün tək təsdiq qurulsun. Şəbəkə kəsiləndə cavablar qorunsun. Reytinqdə görünmək könüllü olsun.</p></article>
+<article class="box"><h3>3 · Növbəti mərhələ</h3><p>Səhvlər dəftəri oxşar sualı bir neçə gün sonra qaytarsın. Vaxtlı sınaqda İzi sakit qalsın, izahlar sonda açılsın. İmtahan ərəfəsində qısa təkrar, imtahandan sonra xatırlatmaları dayandırmaq seçimi verilsin.</p></article></div>
+<div class="pair" style="margin-top:32px">
+<div><h3>Uğuru necə ölçək?</h3><p>Əsas göstərici səhv etdiyi bacarıq üzrə 7 gün ərzində yeni sualı ipucusuz düz həll edənlərin payıdır. Məxrəc həmin dövrdə bənzər sual təklif edilən, əvvəl səhv etmiş istifadəçilərdir. Qayıtma və düzgünlük ayrıca da izlənir.</p><p>Əlavə olaraq ilk sualı yoxlayanların, üç sualı bitirənlərin və ikinci məşqə qayıdanların payını ölç. Bu göstəricilər gələcək analitika planıdır.</p></div>
+<div><h3>İlk istifadəçi sınağı</h3><p>Hər istiqamətdən iştirakçı ilə birinci sualı səssiz müşahidə et. Sonra bu sualları ver. “İpucu sənə nəyi göstərdi?”, “Sabah buraya qayıtsan, nə edərsən?”, “Seriyanı bərpa etsən, balansın necə dəyişər?”</p><p>İştirakçı səhvini öz sözləri ilə izah edə, növbəti məşqi tapa və ödəmədən davam edə bilirsə, ssenari məqsədinə çatır.</p></div></div>
+</section></main>
+<footer><span>Hazır Ol! · Məhsul konsepsiyası · 14 dekabr 2026</span><a href="#top">Yuxarı qayıt ↑</a></footer>
+<script>
+const answers = [...document.querySelectorAll('.answers button')];
+const note = document.getElementById('note');
+const reset = document.getElementById('reset');
+answers.forEach(button => button.addEventListener('click', () => {
+  for (const option of answers) {
+    option.disabled = true;
+    option.setAttribute('aria-pressed', String(button === option));
+  }
+  note.textContent = (button.textContent === '42' ? 'Düz tapdın! ' : 'Sən ' + button.textContent + ' seçdin. Düzgün cavab 42-dir. ') +
+    'Fərqlər 4, 6, 8, 10 şəklində artır. Növbəti fərq 12-dir. 30 + 12 = 42.';
+  reset.hidden = false;
+  reset.style.display = 'inline-block';
+}));
+reset.addEventListener('click', () => {
+  for (const option of answers) {
+    option.disabled = false;
+    option.removeAttribute('aria-pressed');
+  }
+  document.getElementById('hint').open = false;
+  note.textContent = '';
+  reset.hidden = true;
+  reset.style.display = 'none';
+  answers[0].focus();
+});
+</script>
+</html>

@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/core/baku_clock.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -39,8 +40,8 @@ class LeagueHeader extends StatefulWidget {
 class _LeagueHeaderState extends State<LeagueHeader>
     with WidgetsBindingObserver {
   static DateTime _nextMonday(DateTime now) =>
-      DateTime(now.year, now.month, now.day + 8 - now.weekday);
-  DateTime _end = _nextMonday(DateTime.now());
+      DateTime.utc(now.year, now.month, now.day + 8 - now.weekday);
+  DateTime _end = _nextMonday(BakuClock.now());
   late final Timer _timer;
   final _activeCup = GlobalKey();
 
@@ -73,7 +74,7 @@ class _LeagueHeaderState extends State<LeagueHeader>
   }
 
   void _tick() {
-    final next = _nextMonday(DateTime.now());
+    final next = _nextMonday(BakuClock.now());
     if (next != _end) widget.onNewWeek();
     setState(() => _end = next);
   }
@@ -90,7 +91,7 @@ class _LeagueHeaderState extends State<LeagueHeader>
     final active = League.forXp(widget.xp);
     final next =
         active == League.values.last ? null : League.values[active.index + 1];
-    final remaining = _end.difference(DateTime.now());
+    final remaining = _end.difference(BakuClock.now());
     final time = remaining.inHours >= 24
         ? '${(remaining.inHours / 24).ceil()} GÜN'
         : remaining.inMinutes >= 60
@@ -108,9 +109,12 @@ class _LeagueHeaderState extends State<LeagueHeader>
           const SizedBox(width: 20),
           Icon(Icons.timelapse_rounded, size: 17, color: accent),
           const SizedBox(width: 5),
-          Text(time,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  color: accent, fontSize: 15, fontWeight: FontWeight.w900)),
+          Flexible(
+              child: Text('Həftənin sonuna ${time.toLowerCase()}',
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: accent,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500))),
         ]),
         if (!compact)
           Padding(
@@ -157,59 +161,21 @@ class _LeagueHeaderState extends State<LeagueHeader>
                       key: league == active ? _activeCup : ValueKey(league),
                       width: compact ? 68 : 88,
                       child: Semantics(
-                        button: true,
                         selected: league == active,
                         label:
                             '${league.name} liqası, ${league.xp} XP${league.index > active.index ? ", kilidli" : ""}',
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _preview(context, league, active),
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: FractionallySizedBox(
-                              heightFactor: league == active ? 1 : .78,
-                              child: LeagueCup(league,
-                                  locked: league.index > active.index),
-                            ),
+                        child: Align(
+                          alignment: Alignment.bottomCenter,
+                          child: FractionallySizedBox(
+                            heightFactor: league == active ? 1 : .78,
+                            child: LeagueCup(league,
+                                locked: league.index > active.index),
                           ),
                         ),
                       )),
               ])),
         ),
       ]),
-    );
-  }
-
-  void _preview(BuildContext context, League league, League active) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      backgroundColor: context.palette.surface,
-      builder: (context) => SafeArea(
-          child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 4, 24, 32),
-        child: Column(children: [
-          SizedBox(height: 144, child: LeagueCup(league)),
-          const SizedBox(height: 16),
-          Text('${league.name} liqası',
-              style: Theme.of(context).textTheme.headlineSmall),
-          const SizedBox(height: 6),
-          Text(
-              league.index > active.index
-                  ? 'Bu həftə ${league.xp} XP topla. Daha ${league.xp - widget.xp} XP lazımdır.'
-                  : '${league == active ? "Hazırkı liqan" : "Açılıb"} • Bu həftə ${widget.xp} XP',
-              textAlign: TextAlign.center),
-          if (league == active && widget.onShowCup != null)
-            TextButton.icon(
-                onPressed: () {
-                  Navigator.pop(context);
-                  widget.onShowCup!();
-                },
-                icon: const Icon(Icons.play_circle_rounded),
-                label: const Text('Kuboku göstər')),
-        ]),
-      )),
     );
   }
 }

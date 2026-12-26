@@ -13,7 +13,7 @@ void main() {
 
   Widget mascot(MascotMood mood, {bool reduceMotion = false}) {
     return MaterialApp(
-      theme: AppTheme.light(useGoogleFonts: false),
+      theme: AppTheme.dark(),
       home: MediaQuery(
         data: MediaQueryData(disableAnimations: reduceMotion),
         child: Center(child: HazirolMascot(mood: mood)),

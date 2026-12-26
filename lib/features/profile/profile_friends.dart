@@ -1,13 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
+import 'package:hazirol_mobile/data/api/api_social_repository.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
 import 'package:hazirol_mobile/data/repositories/leaderboard_repository.dart';
+import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
 import 'profile_invite.dart';
+import 'settings/course_settings.dart';
+import 'settings/settings_widgets.dart';
+import 'profile_typography.dart';
+import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 
 class ProfileFriends extends StatefulWidget {
-  const ProfileFriends({super.key, required this.user});
+  const ProfileFriends(
+      {super.key, required this.user, required this.trackIcon});
+  final String trackIcon;
   final UserProfile user;
   @override
   State<ProfileFriends> createState() => _ProfileFriendsState();
@@ -35,8 +45,35 @@ class _ProfileFriendsState extends State<ProfileFriends> {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    void open() => Navigator.push(
-        context, MaterialPageRoute<void>(builder: (_) => _FindFriends(people)));
+    void open({bool following = false}) => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+            builder: (_) => _FindFriends(people, following: following)));
+    Widget stat(Widget value, String label, {VoidCallback? onTap}) => Expanded(
+        child: InkWell(
+            onTap: onTap,
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              SizedBox(
+                  height: 26,
+                  child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: DefaultTextStyle.merge(
+                          style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 18,
+                              color: p.ink),
+                          child: value))),
+              const SizedBox(height: 3),
+              FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: p.muted))),
+            ])));
+
     return ListenableBuilder(
         listenable: people,
         builder: (context, _) {
@@ -47,7 +84,29 @@ class _ProfileFriendsState extends State<ProfileFriends> {
                   !people.hidden.contains(e.id))
               .take(8)
               .toList();
+          final count = people.followingCount ??
+              AppScope.of(context)
+                  .profileStore
+                  .read<List>('profile.following.${widget.user.id}')
+                  ?.toSet()
+                  .length ??
+              0;
           return Column(children: [
+            Row(children: [
+              stat(
+                  AppSvgIcon(widget.trackIcon),
+                  AppScope.of(context)
+                          .catalogRepository
+                          .trackById(widget.user.activeTrackId)
+                          ?.name ??
+                      'İstiqamət',
+                  onTap: () => openSettings(context, const CourseSettings())),
+              stat(Text('$count'), 'İzlədiklərim',
+                  onTap: () => open(following: true)),
+              stat(Text(widget.user.followerCount?.toString() ?? '—'),
+                  'İzləyicilər'),
+            ]),
+            const SizedBox(height: 16),
             Row(children: [
               Expanded(
                   child: TactileButton(
@@ -69,13 +128,13 @@ class _ProfileFriendsState extends State<ProfileFriends> {
                           side: BorderSide(color: p.border, width: 2)))),
             ]),
             if (entries.isNotEmpty) ...[
-              const SizedBox(height: 18),
+              const SizedBox(height: 30),
               InkWell(
                   onTap: open,
                   child: Row(children: [
                     Expanded(
-                        child: Text('Reytinqdən tanışlar',
-                            style: Theme.of(context).textTheme.titleMedium)),
+                        child: Text('TANIYA BİLƏCƏYİN ŞƏXSLƏR',
+                            style: profileHeading(context))),
                     Icon(Icons.chevron_right_rounded, color: p.muted)
                   ])),
               const SizedBox(height: 12),
@@ -94,7 +153,7 @@ class _ProfileFriendsState extends State<ProfileFriends> {
                                 padding:
                                     const EdgeInsets.fromLTRB(12, 16, 12, 14),
                                 child: Column(children: [
-                                  _Avatar(e),
+                                  _Avatar(e, size: 76),
                                   const SizedBox(height: 10),
                                   Text(e.name,
                                       maxLines: 1,
@@ -105,7 +164,7 @@ class _ProfileFriendsState extends State<ProfileFriends> {
                                   Text('${e.xp} XP',
                                       style: TextStyle(
                                           color: p.muted,
-                                          fontWeight: FontWeight.w700)),
+                                          fontWeight: FontWeight.w500)),
                                   const SizedBox(height: 10),
                                   TactileButton(
                                       label: 'İzlə',
@@ -128,29 +187,90 @@ class _ProfileFriendsState extends State<ProfileFriends> {
   }
 }
 
+Future<void> showFriendSearch(BuildContext context) async {
+  final deps = AppScope.of(context);
+  final user = deps.authRepository.currentUser;
+  if (user == null) return;
+  final people = _People(deps, user)..load();
+  final route = MaterialPageRoute<void>(builder: (_) => _FindFriends(people));
+  await Navigator.push(context, route);
+  await route.completed;
+  people.dispose();
+}
+
 class _People extends ChangeNotifier {
-  _People(this.deps, this.user) {
-    following.addAll(deps.profileStore.read<List>(key)?.whereType<String>() ??
-        const <String>[]);
-  }
+  _People(this.deps, this.user);
   final AppDependencies deps;
   final UserProfile user;
-  String get key => 'profile.following.${user.id}';
-  final following = <String>{};
+  final _signals = <String, ValueNotifier<bool>>{};
+  final _remoteFollowing = <String>{};
+  int? _remoteFollowingCount;
+  List<LeaderboardEntry> _searchResults = const [];
+  bool _isSearching = false;
+  int _searchSeq = 0;
+  Set<String> get following {
+    if (deps.socialRepository != null) return _remoteFollowing;
+    return {
+      for (final e in _signals.entries)
+        if (e.value.value) e.key
+    };
+  }
+  int? get followingCount => _remoteFollowingCount;
   final hidden = <String>{};
   List<LeaderboardEntry> entries = [];
   bool loading = true, failed = false, disposed = false;
+
+  LeaderboardEntry _fromPerson(SocialPerson p) => LeaderboardEntry(
+        id: p.userId,
+        name: p.displayName,
+        xp: p.totalXp,
+        rankLabel: p.rankLabel,
+        rankTier: p.rankTier,
+        avatar: p.avatar,
+        photoFileId: p.photoFileId,
+      );
 
   Future<void> load() async {
     loading = true;
     failed = false;
     notifyListeners();
     try {
-      final board =
-          await deps.leaderboardRepository.getBoard(LeaderboardPeriod.weekly);
-      entries = board.entries
-          .where((e) => !e.isCurrentUser && e.id.isNotEmpty && e.id != user.id)
-          .toList();
+      final social = deps.socialRepository;
+      if (social != null) {
+        final results = await Future.wait<dynamic>([
+          social.getSuggestions(),
+          social.getFollowing(user.id, size: 100).catchError(
+                (Object _) => const <SocialPerson>[],
+              ),
+        ]);
+        if (disposed) return;
+        final suggestions = results[0] as List<SocialPerson>;
+        final followingList = results[1] as List<SocialPerson>;
+        _remoteFollowing
+          ..clear()
+          ..addAll(followingList.map((p) => p.userId));
+        _remoteFollowingCount = followingList.length;
+        for (final s in suggestions) {
+          if (s.isFollowing) _remoteFollowing.add(s.userId);
+        }
+        entries = [
+          for (final p in suggestions)
+            if (p.userId.isNotEmpty && p.userId != user.id) _fromPerson(p),
+        ];
+      } else {
+        final board =
+            await deps.leaderboardRepository.getBoard(LeaderboardPeriod.weekly);
+        if (disposed) return;
+        entries = board.entries
+            .where((e) => !e.isCurrentUser && e.id.isNotEmpty && e.id != user.id)
+            .toList();
+        for (final e in entries) {
+          _signals.putIfAbsent(
+              e.id,
+              () => deps.followStatus(user.id, e.id)
+                ..addListener(notifyListeners));
+        }
+      }
     } catch (_) {
       failed = true;
     }
@@ -158,10 +278,68 @@ class _People extends ChangeNotifier {
     if (!disposed) notifyListeners();
   }
 
-  void toggle(String id) {
-    if (!following.remove(id)) following.add(id);
-    deps.profileStore.write(key, following.toList());
+  Future<void> search(String raw) async {
+    final social = deps.socialRepository;
+    if (social == null) return;
+    final trimmed = raw.trim();
+    final seq = ++_searchSeq;
+    if (trimmed.length < 2) {
+      _searchResults = const [];
+      _isSearching = false;
+      notifyListeners();
+      return;
+    }
+    _isSearching = true;
     notifyListeners();
+    try {
+      final list = await social.searchUsers(trimmed);
+      if (disposed || seq != _searchSeq) return;
+      for (final p in list) {
+        if (p.isFollowing) _remoteFollowing.add(p.userId);
+      }
+      _searchResults = [
+        for (final p in list)
+          if (p.userId.isNotEmpty && p.userId != user.id) _fromPerson(p),
+      ];
+    } catch (_) {}
+    if (disposed || seq != _searchSeq) return;
+    _isSearching = false;
+    notifyListeners();
+  }
+
+  Future<void> toggle(String id) async {
+    final social = deps.socialRepository;
+    if (social != null) {
+      final currently = _remoteFollowing.contains(id);
+      if (currently) {
+        _remoteFollowing.remove(id);
+      } else {
+        _remoteFollowing.add(id);
+      }
+      notifyListeners();
+      try {
+        final res =
+            currently ? await social.unfollow(id) : await social.follow(id);
+        if (disposed) return;
+        if (res.isFollowing) {
+          _remoteFollowing.add(id);
+        } else {
+          _remoteFollowing.remove(id);
+        }
+        _remoteFollowingCount = res.followingCount;
+      } catch (_) {
+        if (disposed) return;
+        if (currently) {
+          _remoteFollowing.add(id);
+        } else {
+          _remoteFollowing.remove(id);
+        }
+      }
+      notifyListeners();
+      return;
+    }
+    final signal = _signals[id]!;
+    signal.value = !signal.value;
   }
 
   void hide(String id) {
@@ -172,19 +350,23 @@ class _People extends ChangeNotifier {
   @override
   void dispose() {
     disposed = true;
+    for (final signal in _signals.values) {
+      signal.removeListener(notifyListeners);
+    }
     super.dispose();
   }
 }
 
 class _FindFriends extends StatefulWidget {
-  const _FindFriends(this.people);
+  const _FindFriends(this.people, {this.following = false});
+  final bool following;
   final _People people;
   @override
   State<_FindFriends> createState() => _FindFriendsState();
 }
 
 class _FindFriendsState extends State<_FindFriends> {
-  bool saved = false;
+  late bool saved = widget.following;
   String query = '';
   String normalize(String value) =>
       value.trim().replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
@@ -195,17 +377,24 @@ class _FindFriendsState extends State<_FindFriends> {
     final people = widget.people;
     return Scaffold(
         appBar: AppBar(
-            leading: const CloseButton(),
+            leading:
+                const IziCloseButton(key: Key('find_friends_close_button')),
             title: const Text('Dost tap'),
             centerTitle: true),
         body: SafeArea(
             child: ListenableBuilder(
                 listenable: people,
                 builder: (context, _) {
-                  final results = people.entries
+                  final isRemote = people.deps.socialRepository != null;
+                  final source = isRemote && query.length >= 2 && !saved
+                      ? people._searchResults
+                      : people.entries;
+                  final results = source
                       .where((e) =>
                           (!saved || people.following.contains(e.id)) &&
-                          normalize(e.name).contains(query))
+                          (isRemote && query.length >= 2 && !saved
+                              ? true
+                              : normalize(e.name).contains(query)))
                       .toList();
                   return ListView(
                       padding: const EdgeInsets.all(20),
@@ -213,16 +402,19 @@ class _FindFriendsState extends State<_FindFriends> {
                           ScrollViewKeyboardDismissBehavior.onDrag,
                       children: [
                         TactileButton(
-                            label: 'Dostunu dəvət et',
+                            label: 'Tətbiqi paylaş',
                             icon: Icons.qr_code_rounded,
                             onPressed: () => showInvite(context, people.user)),
                         const SizedBox(height: 24),
-                        Text('Həftəlik reytinq',
+                        Text(
+                            isRemote ? 'İstifadəçilər' : 'Nümunə reytinq',
                             style: Theme.of(context).textTheme.titleLarge),
                         const SizedBox(height: 12),
                         TextField(
-                            onChanged: (s) =>
-                                setState(() => query = normalize(s)),
+                            onChanged: (s) {
+                              setState(() => query = normalize(s));
+                              people.search(s);
+                            },
                             decoration: InputDecoration(
                                 hintText: 'Ada görə axtar',
                                 prefixIcon: const Icon(Icons.search_rounded),
@@ -238,20 +430,24 @@ class _FindFriendsState extends State<_FindFriends> {
                                 selected: flag == saved,
                                 onSelected: (_) => setState(() => saved = flag))
                         ]),
-                        Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            child: Text('İzləmə siyahın bu cihazda saxlanılır.',
-                                style: TextStyle(color: p.muted))),
-                        if (people.loading)
-                          const LinearProgressIndicator()
+                        if (!isRemote)
+                          Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Text(
+                                  'İzləmə siyahın bu cihazda saxlanılır.',
+                                  style: TextStyle(color: p.muted))),
+                        if (people.loading || people._isSearching)
+                          const IziListSkeleton(rows: 4, compact: true)
                         else if (people.failed) ...[
-                          const Text('Reytinq yüklənmədi.'),
+                          Text(isRemote
+                              ? 'İstifadəçilər yüklənmədi.'
+                              : 'Reytinq yüklənmədi.'),
                           TextButton(
                               onPressed: people.load,
                               child: const Text('Yenidən cəhd et'))
                         ] else if (results.isEmpty)
                           Text(saved && query.isEmpty
-                              ? 'Bu həftənin reytinqində izlədiyin heç kim yoxdur.'
+                              ? 'Hələ heç kimi izləmirsən.'
                               : 'İstifadəçi tapılmadı.')
                         else
                           for (final e in results)
@@ -271,7 +467,9 @@ class _FindFriendsState extends State<_FindFriends> {
                                             : Icons.person_add_alt_1_rounded,
                                         color: people.following.contains(e.id)
                                             ? p.muted
-                                            : p.primary))),
+                                            : (p.brightness == Brightness.dark
+                                                ? p.primary
+                                                : const Color(0xFF9C4900))))),
                       ]);
                 })));
   }
@@ -290,14 +488,15 @@ class _Avatar extends StatelessWidget {
       AppColors.premium
     ];
     final color = colors[entry.id.hashCode % colors.length];
-    return CircleAvatar(
-        radius: size / 2,
-        backgroundColor: Color.alphaBlend(
-            color.withValues(alpha: .25), context.palette.canvas),
-        child: Text(entry.initials,
-            style: Theme.of(context)
-                .textTheme
-                .titleLarge
-                ?.copyWith(color: context.palette.ink)));
+    return MemberAvatar(
+      userId: entry.id,
+      initials: entry.initials,
+      fallbackColor: Color.alphaBlend(
+          color.withValues(alpha: .25), context.palette.canvas),
+      fallbackTextColor: context.palette.ink,
+      size: size,
+      avatar: entry.avatar,
+      photoFileId: entry.photoFileId,
+    );
   }
 }

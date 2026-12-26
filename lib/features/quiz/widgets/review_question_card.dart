@@ -38,9 +38,12 @@ class ReviewQuestionCard extends StatelessWidget {
     final palette = context.palette;
     final isCorrect = answered.isCorrect;
     final isBlank = answered.isBlank;
+    final isDark = palette.brightness == Brightness.dark;
     final statusColor = isCorrect
-        ? palette.success
-        : (isBlank ? palette.warning : palette.error);
+        ? (isDark ? palette.success : const Color(0xFF2F7A00))
+        : (isBlank
+            ? (isDark ? palette.warning : const Color(0xFF9C4900))
+            : (isDark ? palette.error : const Color(0xFFC62828)));
     final statusTint = isCorrect
         ? palette.successTint
         : (isBlank ? palette.warningTint : palette.errorTint);
@@ -75,7 +78,7 @@ class ReviewQuestionCard extends StatelessWidget {
                   'Sual $number',
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         fontSize: 12,
-                        color: accent.primary,
+                        color: accent.inkFor(palette.brightness),
                       ),
                 ),
               ),
@@ -101,9 +104,7 @@ class ReviewQuestionCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 5),
                     Text(
-                      isCorrect
-                          ? 'Düzgün'
-                          : (isBlank ? 'Boş' : 'Yanlış'),
+                      isCorrect ? 'Düzgün' : (isBlank ? 'Boş' : 'Yanlış'),
                       style: Theme.of(context).textTheme.labelLarge?.copyWith(
                             fontSize: 12,
                             color: statusColor,
@@ -142,7 +143,7 @@ class ReviewQuestionCard extends StatelessWidget {
               prefix: 'Düzgün cavab:',
               text: _optionText(answered.question.correctOptionId),
               imageUrl: correctImage,
-              color: palette.success,
+              color: isDark ? palette.success : const Color(0xFF2F7A00),
               tint: palette.successTint,
             ),
           ],
@@ -213,6 +214,7 @@ class _AnswerBadge extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           RichText(
+            textScaler: MediaQuery.textScalerOf(context),
             text: TextSpan(
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: context.palette.ink,
@@ -221,13 +223,13 @@ class _AnswerBadge extends StatelessWidget {
                 TextSpan(
                   text: '$prefix ',
                   style: TextStyle(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w500,
                     color: color,
                   ),
                 ),
                 TextSpan(
                   text: text,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
+                  style: const TextStyle(fontWeight: FontWeight.w400),
                 ),
               ],
             ),

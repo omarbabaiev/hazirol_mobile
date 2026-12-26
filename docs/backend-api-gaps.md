@@ -8,7 +8,7 @@
 Skeleton loader-lər (payments, mistakes, notifications, mock exam loading) **mock deyil** — bu sənədə daxil deyil.
 
 **Backend iş sırası (tövsiyə):**  
-**3.L** access/progress/kontent uyğunluğu → **3.M** səhv sual detalı + məqsədli replay → **3.N** DİM ümumi sınaq/esse kontraktı → **3.O** plan endpointlərinin snapshot uyğunluğu → **3.B** leaderboard `displayName` = ad+soyad → **3.A** public profil → **3.D** `progressPct` → **3.E** achievements/rewards → **3.F** Apple auth → **3.G** banner kontrakt → **3.H** flag davranışı → **3.I** home `overallPreparationPercent` / prep catalog.
+**3.L** access/progress/kontent uyğunluğu → **3.M** səhv sual detalı + məqsədli replay → **3.N** DİM ümumi sınaq/esse kontraktı → **3.O** plan endpointlərinin snapshot uyğunluğu → **3.B** leaderboard `displayName` = ad+soyad → **3.A** public profil → **3.Q** hibrid avatar saxlanması → **3.D** `progressPct` → **3.E** achievements/rewards → **3.F** Apple auth → **3.G** banner kontrakt → **3.H** flag davranışı → **3.I** home `overallPreparationPercent` / prep catalog.
 
 ---
 
@@ -140,6 +140,22 @@ Alternativ yol adı (`MOBILE_API` təklifi ilə uyğun):
   "surname": "Məmmədova",
   "displayName": "Aynur Məmmədova",
   "photoFileId": "550e8400-e29b-41d4-a716-446655440001",
+  "avatar": {
+    "version": 1,
+    "look": 1,
+    "fabric": 0,
+    "skin": 11,
+    "shirt": 0,
+    "top": 0,
+    "eyes": 0,
+    "mouth": 0,
+    "hairColor": 0,
+    "hair": 9,
+    "glasses": 0,
+    "detail": 2,
+    "backdrop": 0,
+    "outfit": 0
+  },
   "totalXp": 1280,
   "rankTier": "GOLD",
   "rankDivision": 2,
@@ -168,7 +184,7 @@ Alternativ yol adı (`MOBILE_API` təklifi ilə uyğun):
 ```
 
 **Minimum sahələr:**  
-`userId`, `username`, `name`, `surname`, `displayName`, `photoFileId`, `totalXp`, `rankTier`, `rankDivision`, `rankLabel`, `nextThreshold`.
+`userId`, `username`, `name`, `surname`, `displayName`, `photoFileId`, `avatar`, `totalXp`, `rankTier`, `rankDivision`, `rankLabel`, `nextThreshold`.
 
 `places` / `stats` / `achievements` / `rewards` — public sheet tabları üçün; yoxdursa mobile həmin blokları gizlədir və ya boş göstərir.
 
@@ -193,6 +209,15 @@ Mövcud `GET .../gamification/leaderboard/{period}` → `Entry` schema-ya əlav�
   "surname": "Məmmədova",
   "username": "aynur_m",
   "photoFileId": "550e8400-e29b-41d4-a716-446655440001",
+  "avatar": {
+    "version": 1,
+    "look": 1,
+    "skin": 11,
+    "hair": 9,
+    "detail": 2,
+    "backdrop": 0,
+    "outfit": 0
+  },
   "xp": 1280,
   "rankLabel": "Gold II",
   "rankTier": "GOLD",
@@ -230,6 +255,7 @@ Belə olsa list + profil header əlavə call olmadan dolur; `nextThreshold` / st
   "surname": "Babayev",
   "username": "omarb",
   "photoFileId": "uuid-or-null",
+  "avatar": { "version": 1, "look": 0, "skin": 11, "hair": 1, "outfit": 0 },
   "rankLabel": "Silver I"
 }
 ```
@@ -637,6 +663,73 @@ Backend üçün qəbul meyarı: tək-fənn planı seçilən `planSubjectId`-ni h
 
 ---
 
+### 3.Q İstifadəçi avatarı (Hibrid: parametrik JSON + PNG `fileId`) — **P1**
+
+İzi vektor avatar redaktoru (`AvatarStyle`) 13 tam ədəd parametrindən ibarətdir. Tətbiq saxlama zamanı həm parametrik konfiqurasiyanı, həm də mobile tərəfindən `512×512` ölçüdə render olunmuş PNG faylını backend-ə göndərir.
+
+#### DB sxemi (`users` cədvəli)
+
+| Sütun | Tip | Qeyd |
+|---|---|---|
+| `profile_photo_file_id` | `UUID NULL` | Mövcud sütun — MinIO-da saxlanan `512×512` PNG-nin `fileId` referansı |
+| `avatar_config` | `JSONB NULL` | Yeni sütun — `AvatarConfigDto` JSON obyekti (bütün cihazlarda yenidən redaktə və vektor render üçün) |
+
+#### `AvatarConfigDto` strukturu və validasiya limitləri
+
+```json
+{
+  "version": 1,
+  "look": 0,
+  "fabric": 0,
+  "skin": 11,
+  "shirt": 0,
+  "top": 0,
+  "eyes": 0,
+  "mouth": 0,
+  "hairColor": 0,
+  "hair": 1,
+  "glasses": 0,
+  "detail": 0,
+  "backdrop": 0,
+  "outfit": 0
+}
+```
+
+| Sahə | Aralıq | Default | Qeyd |
+|---|---|---|---|
+| `version` | `>= 1` | `1` | Gələcək sxem genişlənmələri üçün versiya |
+| `look` | `0..1` | `0` | `0 = Oğlan`, `1 = Qız` |
+| `fabric` | `0..4` | `0` | Milli parça rəngi |
+| `skin` | `0..14` | `11` | Dəri tonu |
+| `shirt` | `0..9` | `0` | Üst geyim rəngi |
+| `top` | `0..5` | `0` | Üst geyim növü |
+| `eyes` | `0..5` | `0` | Baxış |
+| `mouth` | `0..5` | `0` | Təbəssüm |
+| `hairColor` | `0..9` | `0` | Saç rəngi |
+| `hair` | `0..9` | `1` | Saç düzümü |
+| `glasses` | `0..5` | `0` | Eynək |
+| `detail` | `0..5` | `0` | Üz detalı |
+| `backdrop` | `0..9` | `0` | Fon rəngi |
+| `outfit` | `0..19` | `0` | 6–8 Kəlağayı, Çuxa, Araqçın · 9 Ləzgi · 10 Talış · 11 Arxalıq · 12 Qaqa · 13 Bakı retro · 14 Aşıq · 15 Xan · 16 Şahmatçı · 17 Pilot · 18 Futbolçu · 19 Nar |
+
+- **Server-side XP kilidi:** `outfit == 4` (Kosmonavt) üçün `>= 250 XP`, `outfit == 5` (Çempion) üçün `>= 1000 XP` tələb olunur (istifadəçinin cari `X-Track-Id` və ya bütün istiqamətlərdəki maksimal XP-si üzrə yoxlanıla bilər). Yetərsizsə `403` + `code: "AVATAR_OUTFIT_LOCKED"`.
+
+#### Mövcud endpointlərin genişləndirilməsi
+
+1. **Upload + Save axını (mövcud yollar):**
+   - `POST /api/v1/file-storage/image/upload` (`multipart/form-data`, `file`: `image/png`) → `{ fileId, ... }`.
+   - `PUT /api/v1/users/update` → `UpdateUserRequest`-ə optional `avatar: AvatarConfigDto` əlavə edilir (`null` gələrsə dəyişmir).
+   - Server `profilePhotoFileId`-nin həmin istifadəçiyə məxsus şəkil faylı olduğunu təsdiqləyir; DB yenilənməsi commit olduqdan sonra köhnə `profile_photo_file_id` MinIO-dan təmizlənir (silinir).
+   - `PUT /api/v1/users/update` cavabı `200 OK` (boş və ya `{ id, name, surname, username, profilePhotoFileId, avatar }`).
+2. **Oxuma və sinxronizasiya:**
+   - `GET /api/v1/gamification/profile` (`ProfileView`) → `avatar: AvatarConfigDto | null` və `photoFileId: uuid | null` qaytarır (beləliklə yeni cihazda giriş/başlanğıcda əlavə sorğu olmadan bərpa olunur).
+   - `GET /api/v1/gamification/leaderboard/{period}` → `Entry` və `Me` obyektlərində `avatar: AvatarConfigDto | null` + `photoFileId: uuid | null` qaytarır.
+   - `GET /api/v1/gamification/users/{userId}/public` (3.A) → `avatar: AvatarConfigDto | null` + `photoFileId: uuid | null` qaytarır.
+3. **Fayl oxuma icazəsi:**
+   - `GET /api/v1/file-storage/{fileId}/download` və `/{fileId}/url` endpointləri istifadəçinin aktiv `profile_photo_file_id`-si kimi təyin olunmuş fayllar üçün bütün autentifikasiya olunmuş istifadəçilərə oxuma icazəsi verməlidir (reytinq/veb/legacy PNG fallback üçün).
+
+---
+
 ## 4. Mobile inteqrasiya (API hazır olandan sonra)
 
 ### 4.1 Leaderboard Entry (3.B) — əvvəl
@@ -733,6 +826,15 @@ Backend üçün qəbul meyarı: tək-fənn planı seçilən `planSubjectId`-ni h
 - [ ] 3.P: tək-fənn entitlements-də `planSubjectId` və paywall səbəbi/təklifləri dəqiqdir; coinlə açılan cəhddə `coinCost` görünür
 - [ ] Yeni və genişlənən bütün schema/path-lar Swagger (`api-docs`) sənədində var
 
+### 6.F Hibrid avatar saxlanması (3.Q)
+
+- [ ] `PUT /api/v1/users/update` `avatar` (`AvatarConfigDto`) + `profilePhotoFileId` sahələrini bir sorğuda yadda saxlayır (`null` sahələr dəyişmir)
+- [ ] Bütün 13 sahə üçün aralıq yoxlaması və `outfit` XP kilidləri (`4 -> 250 XP`, `5 -> 1000 XP`) serverdə yoxlanır (`403 AVATAR_OUTFIT_LOCKED`)
+- [ ] `profilePhotoFileId` dəyişəndə faylın sahibliyi yoxlanır və commit-dən sonra köhnə PNG MinIO-dan silinir
+- [ ] `GET /api/v1/gamification/profile` (`ProfileView`) və `GET /api/v1/gamification/leaderboard/{period}` (`Entry`, `Me`) `avatar` + `photoFileId` qaytarır
+- [ ] `GET /api/v1/file-storage/{fileId}/download` / `/url` aktiv avatar şəkilləri üçün digər avtorizə olunmuş istifadəçilərə `403` vermir
+- [ ] Swagger (`api-docs`) `AvatarConfigDto`, `UpdateUserRequest`, `ProfileView`, `Entry`, `Me` və `PublicUserProfileView` üçün yenilənir
+
 ---
 
-**Kontakt:** Mobile — Omar · Backend — əvvəl **3.L**, **3.M**, **3.N**; sonra köhnə P0-lar **3.B** (`displayName` = ad+soyad), **3.A** public profil və **3.D** `progressPct`.
+**Kontakt:** Mobile — Omar · Backend — əvvəl **3.L**, **3.M**, **3.N**; sonra **3.B** (`displayName` = ad+soyad), **3.A** public profil, **3.Q** hibrid avatar və **3.D** `progressPct`.

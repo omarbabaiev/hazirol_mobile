@@ -7,6 +7,7 @@ class IziRefreshScrollView extends StatefulWidget {
     super.key,
     required this.onRefresh,
     required this.slivers,
+    this.controller,
   });
 
   IziRefreshScrollView.single({
@@ -14,24 +15,27 @@ class IziRefreshScrollView extends StatefulWidget {
     required this.onRefresh,
     required EdgeInsetsGeometry padding,
     required Widget child,
+    this.controller,
   }) : slivers = [
           SliverToBoxAdapter(child: Padding(padding: padding, child: child))
         ];
 
   final Future<void> Function() onRefresh;
   final List<Widget> slivers;
+  final ScrollController? controller;
 
   @override
   State<IziRefreshScrollView> createState() => _IziRefreshScrollViewState();
 }
 
 class _IziRefreshScrollViewState extends State<IziRefreshScrollView> {
-  final _scroll = ScrollController();
+  ScrollController? _ownedScroll;
+  ScrollController get _scroll => widget.controller ?? (_ownedScroll ??= ScrollController());
   RefreshIndicatorStatus? _status;
 
   @override
   void dispose() {
-    _scroll.dispose();
+    _ownedScroll?.dispose();
     super.dispose();
   }
 

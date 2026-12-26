@@ -198,7 +198,7 @@ class _SocialTactileButtonState extends State<_SocialTactileButton> {
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         color: widget.foregroundColor,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                 )),
               ],

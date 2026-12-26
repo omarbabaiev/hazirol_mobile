@@ -1,5 +1,3 @@
-import 'package:hazirol_mobile/core/app_haptics.dart';
-import 'package:hazirol_mobile/core/sounds.dart';
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
@@ -8,15 +6,20 @@ import 'package:flutter/material.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/app/hazirol_app.dart';
-import 'package:hazirol_mobile/app/izi_launch.dart';
+import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/design_system/theme_controller.dart';
+import 'package:hazirol_mobile/core/home_widgets.dart';
 import 'package:hazirol_mobile/core/network/push_notifications.dart';
+import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
-import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
-import 'package:hazirol_mobile/data/mock/local_reward_repository.dart';
-import 'package:hazirol_mobile/data/mock/mock_catalog_repository.dart';
-import 'package:hazirol_mobile/data/mock/mock_leaderboard_repository.dart';
-import 'package:hazirol_mobile/data/mock/mock_quiz_repository.dart';
+import 'package:hazirol_mobile/data/api/api_catalog_repository.dart';
+import 'package:hazirol_mobile/data/api/api_energy_controller.dart';
+import 'package:hazirol_mobile/data/api/api_extras_repository.dart';
+import 'package:hazirol_mobile/data/api/api_leaderboard_repository.dart';
+import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
+import 'package:hazirol_mobile/data/api/api_quiz_repository.dart';
+import 'package:hazirol_mobile/data/api/api_reward_repository.dart';
+import 'package:hazirol_mobile/data/api/api_social_repository.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/firebase_options.dart';
 
@@ -39,31 +42,50 @@ Future<void> main() async {
   await store.init();
   final authRepository = ApiAuthRepository(
     store: store,
-    syncPostLoginWithServer: false,
+    syncPostLoginWithServer: true,
   );
-  unawaited(PushNotificationCoordinator(authRepository).init());
-  final progressRepository = LocalProgressRepository(
-    store: store,
+  unawaited(PushNotificationCoordinator(authRepository, store: store).init());
+
+  final progressRepository = ApiProgressRepository(
+    client: authRepository.client,
     auth: authRepository,
+    store: store,
   );
-  final catalogRepository = MockCatalogRepository(
+  final catalogRepository = ApiCatalogRepository(
+    client: authRepository.client,
+    auth: authRepository,
     progressRepository: progressRepository,
+    store: store,
   );
-  final quizRepository = MockQuizRepository();
-  final rewardRepository = LocalRewardRepository(
+  final quizRepository = ApiQuizRepository(client: authRepository.client);
+  final rewardRepository = ApiRewardRepository(
+    client: authRepository.client,
     store: store,
     auth: authRepository,
     catalog: catalogRepository,
   );
-  final leaderboardRepository = MockLeaderboardRepository(
+  final energyController = ApiEnergyController(
+    client: authRepository.client,
+    store: store,
     auth: authRepository,
-    rewards: rewardRepository,
+    onWalletChanged: rewardRepository.refreshDiamonds,
+  );
+  final leaderboardRepository = ApiLeaderboardRepository(
+    client: authRepository.client,
+    auth: authRepository,
+  );
+  final socialRepository = ApiSocialRepository(client: authRepository.client);
+  final extrasRepository = ApiExtrasRepository(client: authRepository.client);
+  bindHomeWidgets(
+    authRepository,
+    progressRepository,
+    rewardRepository,
+    extras: extrasRepository,
   );
   final themeController = ThemeController(store: store);
 
   runApp(
-    IziLaunch(
-        child: HazirolApp(
+    HazirolApp(
       dependencies: AppDependencies(
         rewards: rewardRepository,
         authRepository: authRepository,
@@ -73,7 +95,10 @@ Future<void> main() async {
         themeController: themeController,
         highlightStore: store,
         leaderboardRepository: leaderboardRepository,
+        socialRepository: socialRepository,
+        extrasRepository: extrasRepository,
+        energyController: energyController,
       ),
-    )),
+    ),
   );
 }

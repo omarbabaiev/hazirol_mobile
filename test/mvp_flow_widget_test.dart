@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/features/rewards/demo/reward_demo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
@@ -29,12 +30,12 @@ void main() {
     final quizRepository = MockQuizRepository();
     final themeController = ThemeController(store: store);
 
+    final rewards = LocalRewardRepository(
+        store: store, auth: authRepository, catalog: catalogRepository);
     await tester.pumpWidget(
       HazirolApp(
-        useGoogleFonts: false,
         dependencies: AppDependencies(
-          rewards: LocalRewardRepository(
-              store: store, auth: authRepository, catalog: catalogRepository),
+          rewards: rewards,
           authRepository: authRepository,
           catalogRepository: catalogRepository,
           quizRepository: quizRepository,
@@ -45,39 +46,45 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    // 1. Toggle theme between Light and Dark cleanly at top of SubjectsScreen.
-    await tester.tap(find.byKey(const Key('theme_toggle_button')));
-    await tester.pumpAndSettle();
+    // 1. Theme toggle is removed from the top bar; Energy badge is shown instead.
+    expect(find.byKey(const Key('theme_toggle_button')), findsNothing);
+    expect(find.byKey(const Key('top_bar_energy_button')), findsOneWidget);
     expect(themeController.mode, ThemeMode.dark);
-
-    await tester.tap(find.byKey(const Key('theme_toggle_button')));
-    await tester.pumpAndSettle();
-    expect(themeController.mode, ThemeMode.light);
 
     final chest = find.byKey(const Key('streak_entry'));
     await tester.tap(chest);
     await tester.pumpAndSettle();
-    expect(find.text('Açmaq üçün basıb saxla'), findsOneWidget);
-    await tester.tap(find.text('Bağla'));
+    expect(find.text('Almaz balansın'), findsOneWidget);
+    await tester.tap(find.text('Pulsuz qazan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Gündəlik sandıq'), findsOneWidget);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     final xpBefore = authRepository.currentUser!.xpPoints;
     await tester.longPress(chest);
     await tester.pumpAndSettle();
-    expect(find.text('+10 coin qazandın!'), findsOneWidget);
-    expect(find.text('Balans: 10 coin'), findsOneWidget);
+    Future<void> claimChest() async {
+      final press = await tester
+          .startGesture(tester.getCenter(find.text('Almaq üçün basıb saxla')));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await press.up();
+      await tester.pumpAndSettle();
+    }
+
+    await claimChest();
     expect(authRepository.currentUser!.xpPoints, xpBefore);
-    await tester.tap(find.text('Davam et'));
-    await tester.pumpAndSettle();
-    expect(find.text('10 coin'), findsOneWidget);
+    expect(
+        find.descendant(of: chest, matching: find.text('10')), findsOneWidget);
     await tester.longPress(chest);
     await tester.pumpAndSettle();
     expect(find.text('Bugünkü mükafatı almısan'), findsOneWidget);
-    expect(find.text('Balans: 10 coin'), findsOneWidget);
+    expect(find.text('Balans: 10 almaz'), findsNothing);
     await tester.tap(find.text('Davam et'));
     await tester.pumpAndSettle();
 
-    // 2. Subjects screen displays warm greeting and the three Magistratura subjects.
-    expect(find.text('Salam, Ömər!'), findsOneWidget);
+    // 2. Home screen displays Duo-style sticky banner and all three Magistratura units.
+    expect(find.byKey(const Key('home_module_banner')), findsOneWidget);
     expect(find.text('İnformatika'), findsOneWidget);
 
     await tester.scrollUntilVisible(
@@ -88,29 +95,32 @@ void main() {
     expect(find.text('Azərbaycan dili'), findsNothing);
     expect(find.text('İngilis dili'), findsOneWidget);
 
-    // 3. Open Məntiq topics learning path.
+    // 3. Open Məntiq topics learning path via unit section divider.
+    final logicDivider = find.descendant(
+      of: find.byType(CustomScrollView).first,
+      matching: find.text('Məntiq'),
+    );
     await tester.scrollUntilVisible(
-      find.text('Məntiq'),
+      logicDivider,
       -200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Məntiq'), findsOneWidget);
-    await tester.ensureVisible(find.text('Məntiq'));
+    expect(logicDivider, findsOneWidget);
+    await tester.ensureVisible(logicDivider);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Məntiq'));
+    await tester.tap(logicDivider);
     await tester.pumpAndSettle();
 
     expect(find.text('Ədədi ardıcıllıqlar'), findsOneWidget);
     expect(find.text('Məntiqi nəticə və Şifrələr'), findsOneWidget);
 
-    // 4. Tap first topic node and start quiz from bottom sheet.
+    // 4. Tap first topic node and start quiz from the anchored preview.
     await tester.tap(find.text('Ədədi ardıcıllıqlar'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Testə başla'), findsOneWidget);
-    expect(
-        find.byKey(const ValueKey(RewardMotion.lessonStart)), findsOneWidget);
-    await tester.tap(find.text('Testə başla'));
+    expect(find.text('BAŞLA: +50 XP'), findsOneWidget);
+    expect(find.byKey(const Key('lesson_preview')), findsOneWidget);
+    await tester.tap(find.text('BAŞLA: +50 XP'));
     await tester.pumpAndSettle();
 
     // 5. Answer all 5 questions (A–E visible, selecting 'C' gives 3/5 = 60% = 1 star).
@@ -121,19 +131,44 @@ void main() {
       await tester.tap(find.text('C'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Yoxla'));
+      await tester.tap(find.text('YOXLA'));
       await tester.pumpAndSettle();
 
-      final nextLabel = i == 4 ? 'Nəticəyə bax' : 'Davam et';
-      expect(find.text(nextLabel), findsOneWidget);
-      await tester.tap(find.text(nextLabel));
-      if (i < 4) {
-        await tester.pumpAndSettle();
-      } else {
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 500));
-      }
+      await tester.tap(find.text('DAVAM ET'));
+      await tester.pumpAndSettle();
     }
+
+    // Correct the two recycled prompts before viewing the first-pass score.
+    for (final option in ['B', 'E']) {
+      expect(find.text('Səhv təkrarı'), findsOneWidget);
+      await tester.ensureVisible(find.text(option));
+      await tester.tap(find.text(option));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('YOXLA'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option == 'E' ? 'NƏTİCƏYƏ BAX' : 'DAVAM ET'));
+      await tester.pumpAndSettle();
+    }
+    // Complete each automatic achievement before inspecting the result.
+    Future<void> finishHighlights() async {
+      for (var i = 0;
+          i < 20 && find.text('NÖVBƏTİ').evaluate().isNotEmpty;
+          i++) {
+        await tester.tap(find.text('NÖVBƏTİ'));
+        await tester.pumpAndSettle();
+      }
+      for (var i = 0;
+          i < 20 && find.text('Növbəti').evaluate().isNotEmpty;
+          i++) {
+        await tester.tap(find.text('Növbəti'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Keç'));
+    }
+
+    await finishHighlights();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
 
     // 6. Verify QuizResultScreen shows 60% score and 1-star warm feedback.
     expect(find.text('60%'), findsOneWidget);
@@ -149,8 +184,8 @@ void main() {
     await tester.tap(find.text('İlk test'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('İlk testini bitirdin!'), findsOneWidget);
-    await tester.tap(find.text('Bitir'));
+    expect(find.text('Nəticəni paylaş'), findsOneWidget);
+    await tester.pageBack();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
@@ -183,10 +218,16 @@ void main() {
     await tester.tap(find.text('Mövzulara qayıt'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Ən yaxşı: 60%'), findsOneWidget);
+    // A single lesson advances the ring but does not unlock the next node.
+    expect(find.text('1/3 test keçildi'), findsOneWidget);
 
     // Beat the saved record, then match it on a retry.
     await tester.tap(find.text('Ədədi ardıcıllıqlar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Bütün testlər'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sıraları tamamla'));
+    await tester.tap(find.text('Sıraları tamamla'));
     await tester.pumpAndSettle();
     final questions = await quizRepository.getQuestions('log_t1_q1');
     expect(questions, hasLength(5));
@@ -195,16 +236,27 @@ void main() {
       await tester.ensureVisible(start);
       await tester.tap(start);
       await tester.pumpAndSettle();
-      for (final q in questions) {
+      for (var index = 0; index < questions.length; index++) {
+        final q = questions.singleWhere((item) =>
+            find.byKey(ValueKey<String>(item.id)).evaluate().isNotEmpty);
         final option = find.text(q.correctOptionId);
         await tester.ensureVisible(option);
         await tester.tap(option);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Yoxla'));
+        await tester.tap(find.text('YOXLA'));
         await tester.pumpAndSettle();
-        await tester
-            .tap(find.text(q == questions.last ? 'Nəticəyə bax' : 'Davam et'));
+        await tester.tap(find
+            .text(index == questions.length - 1 ? 'NƏTİCƏYƏ BAX' : 'DAVAM ET'));
         await tester.pumpAndSettle();
+      }
+      await finishHighlights();
+      await tester.pumpAndSettle();
+      if (improved) {
+        // The tenth original answer earns the goal chest and its XP boost.
+        expect(rewards.state.goalClaimed, isFalse);
+        await claimChest();
+        expect(rewards.state.goalClaimed, isTrue);
+        expect(rewards.state.balance, 20);
       }
       expect(find.text('100%'), findsOneWidget);
       expect(find.byKey(const ValueKey('perfect_quiz')), findsOneWidget);
@@ -222,7 +274,7 @@ void main() {
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.light(useGoogleFonts: false),
+        theme: AppTheme.dark(),
         home: AppShell(
           destinations: [
             AppDestination(
@@ -241,7 +293,7 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.light(useGoogleFonts: false),
+        theme: AppTheme.dark(),
         home: AppShell(
           destinations: [
             AppDestination(
@@ -288,8 +340,8 @@ void main() {
 
     await tester.pumpWidget(
       HazirolApp(
-        useGoogleFonts: false,
         dependencies: AppDependencies(
+          rewardDemoBuilder: (_) => const RewardDemo(),
           rewards: LocalRewardRepository(
               store: store, auth: authRepository, catalog: catalogRepository),
           authRepository: authRepository,
@@ -302,7 +354,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('track_switcher_button')), findsNothing);
+    expect(find.byKey(const Key('course_menu_button')), findsOneWidget);
     expect(find.byKey(const Key('home_module_banner')), findsOneWidget);
     expect(find.byKey(const Key('nav_tab_subjects')), findsOneWidget);
     expect(find.byKey(const Key('nav_tab_rewards')), findsOneWidget);
@@ -326,7 +378,7 @@ void main() {
     await tester.tap(find.byTooltip('Lent'));
     await tester.pumpAndSettle();
     expect(find.text('+5 XP'), findsOneWidget);
-    expect(authRepository.currentUser!.xpPoints, initialXp);
+    expect(authRepository.currentUser!.xpPoints, initialXp + 5);
 
     await tester.tap(find.byTooltip('Tapşırıqlar'));
     await tester.pumpAndSettle();
@@ -339,8 +391,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Daha çox'));
     await tester.pumpAndSettle();
-    expect(find.text('Bildirişlər'), findsOneWidget);
-    expect(find.text('Ayarlar'), findsOneWidget);
+    expect(find.text('Mağaza'), findsOneWidget);
+    expect(find.text('Bildirişlər'), findsNothing);
+    expect(find.text('Ayarlar'), findsNothing);
     await tester.tapAt(const Offset(100, 140));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home_module_banner')), findsOneWidget);
@@ -362,32 +415,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('İnventar'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
+    await tester.ensureVisible(find.text('Əlavə vaxt'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Əlavə vaxt'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Tezliklə mağazada'), findsOneWidget);
-    await tester.tap(find.text('Bağla'));
+    await tester.tap(find.byTooltip('Bağla'));
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
-    for (final name in ['Ayarlar', 'Bildirişlər']) {
-      expect(find.text('Xəbər lenti'), findsOneWidget);
-      await tester.tap(find.byTooltip('Daha çox'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(name));
-      await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsNothing);
-      expect(find.text(name), findsOneWidget);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
-    }
     expect(find.text('+5 XP'), findsOneWidget);
-    await tester.tap(find.byTooltip('Daha çox'));
+    await tester.tap(find.byTooltip('Profil'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Profil'));
-    await tester.pumpAndSettle();
-    expect(find.byType(NavigationBar), findsNothing);
+    expect(find.byType(NavigationBar), findsOneWidget);
     expect(find.text('Magistratura'), findsOneWidget);
     expect(find.text('Dəyiş'), findsNothing);
+    expect(find.text('Hesabdan çıx'), findsNothing);
+    expect(find.text('Tünd tema'), findsNothing);
+    await tester.tap(find.byTooltip('Ayarlar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ayarlar'), findsOneWidget);
     await tester.ensureVisible(find.text('Mükafat demosu'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mükafat demosu'));
@@ -396,6 +443,11 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(find.text('Mükafat demosu'), findsOneWidget);
+    await tester.tap(find.byTooltip('Ayarları bağla'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Profili bağla'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('home_module_banner')), findsOneWidget);
   });
 
   testWidgets(
@@ -414,7 +466,6 @@ void main() {
 
     await tester.pumpWidget(
       HazirolApp(
-        useGoogleFonts: false,
         dependencies: AppDependencies(
           rewards: LocalRewardRepository(
               store: store, auth: authRepository, catalog: catalogRepository),
@@ -428,12 +479,11 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('İnformatika'));
-    await tester.pumpAndSettle();
-
     await tester.tap(find.text('Say sistemləri'));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.byTooltip('Bütün testlər'));
+    await tester.pumpAndSettle();
     expect(find.text('İkilik və onluq sistem'), findsOneWidget);
     expect(find.text('Səkkizlik və onaltılıq sistem'), findsOneWidget);
 
@@ -446,7 +496,7 @@ void main() {
     await tester.ensureVisible(find.text('A'));
     await tester.tap(find.text('A'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Yoxla'));
+    await tester.tap(find.text('YOXLA'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Testdən çıx'));

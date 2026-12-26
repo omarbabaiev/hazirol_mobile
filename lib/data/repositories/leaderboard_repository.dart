@@ -1,4 +1,6 @@
-enum LeaderboardPeriod { weekly, monthly, allTime }
+import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
+
+enum LeaderboardPeriod { daily, weekly, monthly, yearly, allTime }
 
 class LeaderboardEntry {
   const LeaderboardEntry({
@@ -8,7 +10,11 @@ class LeaderboardEntry {
     this.position = 0,
     this.streakDays,
     this.rankLabel,
+    this.rankTier,
+    this.rankDivision,
     this.isCurrentUser = false,
+    this.avatar,
+    this.photoFileId,
   });
 
   final String id;
@@ -17,7 +23,11 @@ class LeaderboardEntry {
   final int position;
   final int? streakDays;
   final String? rankLabel;
+  final String? rankTier;
+  final int? rankDivision;
   final bool isCurrentUser;
+  final AvatarStyle? avatar;
+  final String? photoFileId;
 
   String get initials {
     final parts = name.trim().split(RegExp(r'\s+'));
@@ -34,6 +44,16 @@ class LeaderboardBoardData {
     this.since,
     this.myPosition,
     this.myXp = 0,
+    this.myAvatar,
+    this.myPhotoFileId,
+    this.myRankLabel,
+    this.myRankTier,
+    this.myStreakDays,
+    this.previousPosition,
+    this.bestPositionThisWeek,
+    this.promotedFromTier,
+    this.completedDistinctQuizzes,
+    this.requiredQuizzesForEligibility,
     this.eligible = true,
     this.isMock = false,
   });
@@ -43,6 +63,16 @@ class LeaderboardBoardData {
   final DateTime? since;
   final int? myPosition;
   final int myXp;
+  final AvatarStyle? myAvatar;
+  final String? myPhotoFileId;
+  final String? myRankLabel;
+  final String? myRankTier;
+  final int? myStreakDays;
+  final int? previousPosition;
+  final int? bestPositionThisWeek;
+  final String? promotedFromTier;
+  final int? completedDistinctQuizzes;
+  final int? requiredQuizzesForEligibility;
   final bool eligible;
   final bool isMock;
 }

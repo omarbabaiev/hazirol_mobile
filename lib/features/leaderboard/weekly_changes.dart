@@ -1,9 +1,12 @@
+import 'package:hazirol_mobile/data/models/study_preferences.dart';
+import 'package:hazirol_mobile/core/baku_clock.dart';
 import 'dart:async';
+import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/data/repositories/leaderboard_repository.dart';
-import 'package:hazirol_mobile/features/rewards/demo/highlights.dart';
-import 'package:hazirol_mobile/features/rewards/demo/highlight_player.dart';
+import 'package:hazirol_mobile/features/rewards/highlights.dart';
+import 'package:hazirol_mobile/features/rewards/highlight_player.dart';
 import 'league_header.dart';
 
 /// Never infer a weekly win from a mid-week ranking. Only celebrate a
@@ -16,6 +19,11 @@ class WeeklyChanges extends ChangeNotifier {
   String? _period;
   bool get hasPending => _pending.isNotEmpty;
 
+  void resetWeek() {
+    _period = null;
+    _pending.clear();
+  }
+
   void select(String scope) {
     if (_scope == scope) return;
     _scope = scope;
@@ -23,26 +31,29 @@ class WeeklyChanges extends ChangeNotifier {
     _pending.clear();
   }
 
-  void observe(String scope, LeaderboardBoardData board, DateTime now) {
+  void observe(String scope, LeaderboardBoardData board, DateTime now,
+      {int? leagueXp}) {
     if (_scope != scope ||
         board.period != LeaderboardPeriod.weekly ||
         !board.eligible) {
       return;
     }
-    final monday = DateTime(now.year, now.month, now.day - now.weekday + 1);
+    final monday = BakuClock.monday(now);
     final week = board.isMock ? monday : board.since;
     if (week == null) return;
     final period = '${board.isMock}:${week.millisecondsSinceEpoch}';
     if (_period != period) _pending.clear();
     _period = period;
-    final key = 'weekly_changes:$scope';
+    final key =
+        leagueXp == null ? 'weekly_changes:$scope' : 'league_changes:$scope';
     final previous = store.read<Map>(key);
     final same = previous?['period'] == period;
     final self = board.entries.where((e) => e.isCurrentUser).firstOrNull;
-    final xp = self?.xp ?? board.myXp;
+    final xp = leagueXp ?? self?.xp ?? board.myXp;
     final position = board.myPosition ?? self?.position;
     final validPosition = position != null && position > 0 ? position : null;
-    final lastXp = same ? (previous?['xp'] as int?) : null;
+    final lastXp =
+        (leagueXp != null || same) ? (previous?['xp'] as int?) : null;
     final best = same ? (previous?['best'] as int?) : null;
     final improved =
         best != null && validPosition != null && validPosition < best;
@@ -52,7 +63,11 @@ class WeeklyChanges extends ChangeNotifier {
     }
     if (improved) {
       _pending.add(HighlightItem(Highlight.climb,
-          from: best, to: validPosition, sample: board.isMock));
+          from: best,
+          to: validPosition,
+          board: board,
+          leagueXp: xp,
+          sample: board.isMock));
       if (best > 3 && validPosition <= 3) {
         _pending.add(HighlightItem(Highlight.podium,
             from: best, to: validPosition, sample: board.isMock));
@@ -122,8 +137,13 @@ class _WeeklyCelebrationState extends State<WeeklyCelebration> {
         return;
       }
       final items = widget.changes.take();
-      Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => HighlightPlayer(items)));
+      if (AppScope.maybeOf(context)
+              ?.studyPreferences
+              .enabled(StudyOption.rankings) ==
+          false) {
+        return;
+      }
+      Navigator.of(context).push(HighlightPlayer.route(context, items));
     });
   }
 

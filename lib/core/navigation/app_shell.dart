@@ -78,13 +78,16 @@ class _AppShellState extends State<AppShell> {
     _closeMenu();
     Navigator.of(context).push(MaterialPageRoute<void>(
       settings: RouteSettings(name: '/more/${item.id}'),
-      builder: item.builder,
+      builder: (_) => AppShellScope(
+        selectedIndex: _selectedIndex,
+        selectTab: _selectTab,
+        child: Builder(builder: item.builder),
+      ),
     ));
   }
 
   void _selectTab(int index) {
     final clamped = index.clamp(0, widget.destinations.length - 1);
-    AppHaptics.reward();
     setState(() {
       _expanded = false;
       _selectedIndex = clamped;
@@ -165,8 +168,8 @@ class _AppShellState extends State<AppShell> {
                 surfaceTintColor: Colors.transparent,
                 elevation: 0,
                 onDestinationSelected: (index) {
+                  AppHaptics.tap();
                   if (index == moreIndex) {
-                    AppHaptics.tap();
                     setState(() => _expanded = !_expanded);
                   } else {
                     _selectTab(index);
@@ -178,6 +181,7 @@ class _AppShellState extends State<AppShell> {
                       tooltip: tabs[i].label,
                       icon: _NavIconBox(
                         key: Key('nav_tab_${tabs[i].id}'),
+                        badgeKey: Key('nav_badge_${tabs[i].id}'),
                         icon: tabs[i].icon,
                         svgAsset: tabs[i].svgAsset,
                         color: _unselectedColor(i, palette),
@@ -186,6 +190,7 @@ class _AppShellState extends State<AppShell> {
                       ),
                       selectedIcon: _NavIconBox(
                         key: Key('nav_tab_${tabs[i].id}'),
+                        badgeKey: Key('nav_badge_${tabs[i].id}'),
                         icon: tabs[i].activeIcon,
                         svgAsset: tabs[i].activeSvgAsset ?? tabs[i].svgAsset,
                         color: AppColors.info,
@@ -216,6 +221,7 @@ class _AppShellState extends State<AppShell> {
 class _NavIconBox extends StatelessWidget {
   const _NavIconBox({
     super.key,
+    this.badgeKey,
     required this.icon,
     required this.color,
     required this.selected,
@@ -223,6 +229,7 @@ class _NavIconBox extends StatelessWidget {
     this.showBadge = false,
   });
 
+  final Key? badgeKey;
   final IconData icon;
   final String? svgAsset;
   final Color color;
@@ -269,6 +276,7 @@ class _NavIconBox extends StatelessWidget {
               right: -3,
               bottom: -2,
               child: Container(
+                key: badgeKey,
                 width: 9,
                 height: 9,
                 decoration: BoxDecoration(

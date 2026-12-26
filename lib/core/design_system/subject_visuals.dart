@@ -9,6 +9,7 @@ String subjectSvgFor(String iconKey) {
     'shapes' => AppIconAssets.subjectLogic,
     'book' => AppIconAssets.subjectAzerbaijani,
     'language' => AppIconAssets.subjectEnglish,
+    'graduation' || 'general' => AppIconAssets.subjectGeneral,
     _ => AppIconAssets.subjectGeneral,
   };
 }
@@ -20,6 +21,7 @@ IconData subjectIconFor(String iconKey) {
     'shapes' => PhosphorIconsDuotone.shapes,
     'book' => PhosphorIconsDuotone.bookBookmark,
     'language' => PhosphorIconsDuotone.translate,
+    'graduation' || 'general' => PhosphorIconsDuotone.graduationCap,
     _ => PhosphorIconsDuotone.graduationCap,
   };
 }
@@ -102,8 +104,8 @@ abstract final class CatalogVisuals {
     final hay = '${code}_$name'.toLowerCase();
     if (_hasAny(hay, const ['magistr', 'master', 'mba'])) {
       return const TrackVisualSpec(
-        accentKey: 'informatics',
-        iconKey: 'cpu',
+        accentKey: 'general',
+        iconKey: 'graduation',
         subtitle: 'Məntiq, İnformatika və Xarici dil üzrə sürətli hazırlıq',
       );
     }

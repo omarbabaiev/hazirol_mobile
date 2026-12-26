@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-const questionSlideTransitionDuration = Duration(milliseconds: 320);
+const questionSlideTransitionDuration = Duration(milliseconds: 270);
 
-/// The onboarding question motion: new content enters from the right while
-/// outgoing content slides to the left.
+/// The quiz & onboarding question motion: new content enters from the right
+/// while outgoing content slides to the left.
 Widget questionSlideTransition(
   Widget child,
   Animation<double> animation,
@@ -13,7 +13,7 @@ Widget questionSlideTransition(
     child: child,
     builder: (context, content) {
       final leaving = animation.status == AnimationStatus.reverse;
-      final progress = Curves.easeInOut.transform(
+      final progress = Curves.easeOutCubic.transform(
         leaving ? 1 - animation.value : animation.value,
       );
       return FractionalTranslation(

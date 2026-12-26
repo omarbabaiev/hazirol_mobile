@@ -30,8 +30,13 @@ class MascotSpeechHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final clock = SpeechStep.of(context);
+    final scaledDown = MediaQuery.textScalerOf(context).scale(16) > 21;
     final mascot = HazirolMascot(
-        size: 76, mood: mood, accent: accent, showShadowPad: false);
+        size: scaledDown ? 44 : 76,
+        mood: mood,
+        accent: accent,
+        decorative: scaledDown,
+        showShadowPad: false);
     final count = message.characters.length;
     final total = count + (subtitle?.characters.length ?? 0);
     Widget frame(double t, bool leaving) {
@@ -59,41 +64,30 @@ class MascotSpeechHeader extends StatelessWidget {
                 child: Transform.scale(
                     scale: .68 + .32 * open,
                     alignment: Alignment.centerLeft,
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      SizedBox(
-                          width: 10,
-                          height: 18,
-                          child: CustomPaint(
-                              painter: _SpeechTailPainter(
-                                  direction: _TailDirection.left,
-                                  fillColor: palette.surface,
-                                  borderColor: palette.borderStrong))),
-                      Flexible(
-                          child: _BubbleCard(
-                              child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
+                    child: IziSpeechBubble(
+                        child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                          _typed(
+                              message,
+                              shown,
+                              Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(fontWeight: FontWeight.w500)),
+                          if (subtitle != null) ...[
+                            const SizedBox(height: 4),
                             _typed(
-                                message,
-                                shown,
+                                subtitle!,
+                                shown - count,
                                 Theme.of(context)
                                     .textTheme
-                                    .titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.w700)),
-                            if (subtitle != null) ...[
-                              const SizedBox(height: 4),
-                              _typed(
-                                  subtitle!,
-                                  shown - count,
-                                  Theme.of(context)
-                                      .textTheme
-                                      .bodyMedium
-                                      ?.copyWith(
-                                          color: palette.muted, fontSize: 13))
-                            ],
-                          ])))
-                    ]))))
+                                    .bodyMedium
+                                    ?.copyWith(
+                                        color: palette.muted, fontSize: 13))
+                          ],
+                        ])))))
       ]);
     }
 
@@ -130,6 +124,69 @@ Widget _typed(String text, int visible, TextStyle? style, {TextAlign? align}) {
       semanticsLabel: text);
 }
 
+Widget _typedSpans(
+  List<InlineSpan> spans,
+  int visible,
+  TextStyle? style, {
+  TextAlign? align,
+}) {
+  final fullText = _plainSpanText(spans);
+  if (visible >= fullText.characters.length) {
+    return Text.rich(
+      TextSpan(style: style, children: spans),
+      textAlign: align,
+    );
+  }
+  var remaining = visible.clamp(0, fullText.characters.length);
+  InlineSpan reveal(InlineSpan span) {
+    if (span is! TextSpan) return span;
+    final text = span.text ?? '';
+    final chars = text.characters;
+    final take = remaining.clamp(0, chars.length);
+    remaining -= take;
+    final shownPart = chars.take(take).toString();
+    final hiddenPart = text.substring(shownPart.length);
+    final childSpans = span.children?.map(reveal).toList();
+    return TextSpan(
+      style: span.style,
+      recognizer: span.recognizer,
+      mouseCursor: span.mouseCursor,
+      semanticsLabel: span.semanticsLabel,
+      children: [
+        if (shownPart.isNotEmpty) TextSpan(text: shownPart),
+        if (hiddenPart.isNotEmpty)
+          TextSpan(
+            text: hiddenPart,
+            style: const TextStyle(color: Colors.transparent),
+          ),
+        ...?childSpans,
+      ],
+    );
+  }
+
+  return Text.rich(
+    TextSpan(
+      style: style,
+      children: spans.map(reveal).toList(),
+    ),
+    textAlign: align,
+    semanticsLabel: fullText,
+  );
+}
+
+String _plainSpanText(List<InlineSpan> spans) {
+  final buffer = StringBuffer();
+  void visit(InlineSpan span) {
+    if (span is TextSpan) {
+      if (span.text != null) buffer.write(span.text);
+      span.children?.forEach(visit);
+    }
+  }
+
+  spans.forEach(visit);
+  return buffer.toString();
+}
+
 /// Centered speech bubble above a large mascot with a downward-pointing tail
 /// (matches Duolingo interstitial greeting/teaser/lesson-intro screens).
 class MascotCenterStage extends StatelessWidget {
@@ -152,10 +209,13 @@ class MascotCenterStage extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final baseStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w500,
           height: 1.35,
           color: palette.ink,
         );
+    final richSpans = spans;
+    final fullText = message ?? _plainSpanText(richSpans!);
+    final disableAnimations = MediaQuery.disableAnimationsOf(context);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -180,27 +240,30 @@ class MascotCenterStage extends StatelessWidget {
                     horizontal: AppSpacing.xl,
                     vertical: AppSpacing.lg,
                   ),
-                  child: spans != null
-                      ? RichText(
-                          textAlign: TextAlign.center,
-                          text: TextSpan(style: baseStyle, children: spans),
-                        )
-                      : TweenAnimationBuilder<double>(
-                          key: ValueKey(message),
-                          tween: Tween(
-                              begin: MediaQuery.disableAnimationsOf(context)
-                                  ? 1
-                                  : 0,
-                              end: 1),
-                          duration: const Duration(milliseconds: 1100),
-                          builder: (_, t, child) => _typed(
-                              message!,
-                              (message!.characters.length *
-                                      const Interval(.22, 1).transform(t))
-                                  .floor(),
+                  child: TweenAnimationBuilder<double>(
+                    key: ValueKey(fullText),
+                    tween: Tween(
+                        begin: disableAnimations ? 1 : 0, end: 1),
+                    duration: const Duration(milliseconds: 1100),
+                    builder: (_, t, child) {
+                      final visible = (fullText.characters.length *
+                              const Interval(.22, 1).transform(t))
+                          .floor();
+                      return richSpans != null
+                          ? _typedSpans(
+                              richSpans,
+                              visible,
                               baseStyle,
-                              align: TextAlign.center),
-                        ),
+                              align: TextAlign.center,
+                            )
+                          : _typed(
+                              message!,
+                              visible,
+                              baseStyle,
+                              align: TextAlign.center,
+                            );
+                    },
+                  ),
                 ),
               ),
               SizedBox(
@@ -247,14 +310,16 @@ class MascotPeekEncouragement extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final reduce = MediaQuery.disableAnimationsOf(context);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: 0, end: 1),
-            duration: const Duration(milliseconds: 300),
+            tween: Tween<double>(begin: reduce ? 1 : 0, end: 1),
+            duration:
+                reduce ? Duration.zero : const Duration(milliseconds: 300),
             curve: Curves.easeOutCubic,
             builder: (context, t, child) {
               return Opacity(
@@ -270,7 +335,7 @@ class MascotPeekEncouragement extends StatelessWidget {
               child: Text(
                 message,
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w500,
                       height: 1.4,
                     ),
               ),
@@ -290,8 +355,8 @@ class MascotPeekEncouragement extends StatelessWidget {
         ),
         const SizedBox(width: 4),
         TweenAnimationBuilder<double>(
-          tween: Tween<double>(begin: 28, end: 0),
-          duration: const Duration(milliseconds: 420),
+          tween: Tween<double>(begin: reduce ? 0 : 28, end: 0),
+          duration: reduce ? Duration.zero : const Duration(milliseconds: 420),
           curve: Curves.easeOutBack,
           builder: (context, dx, child) {
             return Transform.translate(offset: Offset(dx, 0), child: child);
@@ -306,6 +371,27 @@ class MascotPeekEncouragement extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+class IziSpeechBubble extends StatelessWidget {
+  const IziSpeechBubble({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      SizedBox(
+          width: 10,
+          height: 18,
+          child: CustomPaint(
+              painter: _SpeechTailPainter(
+                  direction: _TailDirection.left,
+                  fillColor: palette.surface,
+                  borderColor: palette.borderStrong))),
+      Flexible(child: _BubbleCard(child: child)),
+    ]);
   }
 }
 

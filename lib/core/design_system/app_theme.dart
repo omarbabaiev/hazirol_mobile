@@ -1,6 +1,7 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
 
 abstract final class AppSpacing {
   static const double xs = 4;
@@ -21,19 +22,17 @@ abstract final class AppRadius {
 }
 
 abstract final class AppTheme {
-  static ThemeData light({bool useGoogleFonts = true}) =>
-      _buildTheme(AppPalette.light, useGoogleFonts: useGoogleFonts);
+  static String get _fontFamily => defaultTargetPlatform == TargetPlatform.iOS
+      ? 'IziRoundedIOS'
+      : 'IziRounded';
 
-  static ThemeData dark({bool useGoogleFonts = true}) =>
-      _buildTheme(AppPalette.dark, useGoogleFonts: useGoogleFonts);
+  static ThemeData dark() => _buildTheme(AppPalette.dark);
 
-  static ThemeData _buildTheme(
-    AppPalette palette, {
-    required bool useGoogleFonts,
-  }) {
+  static ThemeData _buildTheme(AppPalette palette) {
     final isDark = palette.brightness == Brightness.dark;
     final base = ThemeData(
       useMaterial3: true,
+      fontFamily: _fontFamily,
       brightness: palette.brightness,
       scaffoldBackgroundColor: palette.canvas,
       colorScheme: ColorScheme(
@@ -49,59 +48,51 @@ abstract final class AppTheme {
       ),
     );
 
-    final baseTextTheme = useGoogleFonts
-        ? GoogleFonts.fredokaTextTheme(base.textTheme)
-        : base.textTheme;
-
-    final displayWordmarkStyle = useGoogleFonts
-        ? GoogleFonts.fredoka(
-            fontSize: 42,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.6,
-          )
-        : const TextStyle(
-            fontSize: 42,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.6,
-          );
+    final baseTextTheme = base.textTheme;
+    final displayWordmarkStyle = TextStyle(
+      fontFamily: _fontFamily,
+      fontSize: 42,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.6,
+    );
 
     final textTheme = baseTextTheme
         .copyWith(
           displayLarge: displayWordmarkStyle,
           headlineMedium: baseTextTheme.headlineMedium?.copyWith(
             fontSize: 26,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w500,
             letterSpacing: -0.4,
             height: 1.2,
           ),
           headlineSmall: baseTextTheme.headlineSmall?.copyWith(
             fontSize: 22,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w500,
             letterSpacing: -0.3,
             height: 1.25,
           ),
           titleLarge: baseTextTheme.titleLarge?.copyWith(
             fontSize: 19,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w500,
             letterSpacing: -0.2,
           ),
           titleMedium: baseTextTheme.titleMedium?.copyWith(
             fontSize: 16,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w500,
           ),
           bodyLarge: baseTextTheme.bodyLarge?.copyWith(
             fontSize: 16,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w400,
             height: 1.45,
           ),
           bodyMedium: baseTextTheme.bodyMedium?.copyWith(
             fontSize: 14,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w400,
             height: 1.45,
           ),
           labelLarge: baseTextTheme.labelLarge?.copyWith(
             fontSize: 15,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w500,
             letterSpacing: 0.1,
           ),
         )
@@ -112,6 +103,17 @@ abstract final class AppTheme {
 
     return base.copyWith(
       textTheme: textTheme,
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: isDark ? palette.primary : AppColors.secondaryDark,
+        ),
+      ),
+      actionIconTheme: ActionIconThemeData(
+        backButtonIconBuilder: (_) =>
+            const Icon(PhosphorIconsBold.arrowLeft, size: 28),
+        closeButtonIconBuilder: (_) =>
+            const Icon(PhosphorIconsBold.x, size: 28),
+      ),
       appBarTheme: AppBarTheme(
         backgroundColor: palette.canvas,
         foregroundColor: palette.ink,
@@ -120,19 +122,16 @@ abstract final class AppTheme {
         centerTitle: false,
       ),
       bottomSheetTheme: BottomSheetThemeData(
+        dragHandleColor: palette.borderStrong,
+        dragHandleSize: const Size(48, 6),
+        modalBarrierColor: const Color(0xB507151E),
+        clipBehavior: Clip.antiAlias,
         backgroundColor: palette.surface,
         surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadius.xl),
+            top: Radius.circular(30),
           ),
-        ),
-      ),
-      dialogTheme: DialogThemeData(
-        backgroundColor: palette.surface,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
         ),
       ),
       dividerColor: isDark ? palette.border : palette.border,

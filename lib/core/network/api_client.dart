@@ -1,10 +1,26 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:hazirol_mobile/core/network/api_constants.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
+
+/// Generates a random RFC-4122 v4 UUID suitable for `Idempotency-Key` headers.
+String newIdempotencyKey() {
+  final rng = math.Random.secure();
+  final bytes = List<int>.generate(16, (_) => rng.nextInt(256));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  String hex(int b) => b.toRadixString(16).padLeft(2, '0');
+  return '${bytes.sublist(0, 4).map(hex).join()}-'
+      '${bytes.sublist(4, 6).map(hex).join()}-'
+      '${bytes.sublist(6, 8).map(hex).join()}-'
+      '${bytes.sublist(8, 10).map(hex).join()}-'
+      '${bytes.sublist(10, 16).map(hex).join()}';
+}
 
 typedef TokenProvider = String? Function();
 typedef TrackIdProvider = String? Function();
@@ -79,21 +95,24 @@ class ApiClient {
   Future<Map<String, dynamic>?> put(
     String path, {
     Map<String, dynamic>? body,
+    Map<String, String>? headers,
     bool auth = false,
   }) {
-    return _request('PUT', path, body: body, auth: auth);
+    return _request('PUT', path, body: body, headers: headers, auth: auth);
   }
 
   Future<Map<String, dynamic>?> patch(
     String path, {
     Map<String, dynamic>? body,
+    Map<String, String>? headers,
     bool auth = false,
   }) {
-    return _request('PATCH', path, body: body, auth: auth);
+    return _request('PATCH', path, body: body, headers: headers, auth: auth);
   }
 
   Future<Map<String, dynamic>?> delete(
     String path, {
+    Map<String, dynamic>? body,
     Map<String, String>? query,
     Map<String, String>? headers,
     bool auth = false,
@@ -102,11 +121,48 @@ class ApiClient {
     return _request(
       'DELETE',
       path,
+      body: body,
       query: query,
       headers: headers,
       auth: auth,
       timeout: timeout,
     );
+  }
+
+  /// Uploads a binary file as `multipart/form-data` and decodes the JSON object.
+  Future<Map<String, dynamic>?> postMultipart(
+    String path, {
+    required String fieldName,
+    required Uint8List bytes,
+    required String filename,
+    required MediaType contentType,
+    Map<String, String>? headers,
+    bool auth = true,
+    Duration? timeout,
+  }) async {
+    final uri = _uri(path);
+    final effectiveTimeout = timeout ?? ApiConstants.uploadTimeout;
+    final response = await _sendWithAuthRetry(
+      'POST',
+      uri,
+      headers: headers,
+      auth: auth,
+      send: (requestHeaders) async {
+        final req = http.MultipartRequest('POST', uri)
+          ..headers.addAll(requestHeaders)
+          ..files.add(
+            http.MultipartFile.fromBytes(
+              fieldName,
+              bytes,
+              filename: filename,
+              contentType: contentType,
+            ),
+          );
+        final streamed = await _http.send(req).timeout(effectiveTimeout);
+        return http.Response.fromStream(streamed).timeout(effectiveTimeout);
+      },
+    );
+    return _decodeJsonMap(response);
   }
 
   /// When response is a JSON array at the root.
@@ -163,6 +219,10 @@ class ApiClient {
       timeout: timeout,
     );
 
+    return _decodeJsonMap(response);
+  }
+
+  Map<String, dynamic>? _decodeJsonMap(http.Response response) {
     if (response.statusCode == 204 || response.bodyBytes.isEmpty) {
       return null;
     }
@@ -179,13 +239,57 @@ class ApiClient {
     Map<String, dynamic>? body,
     Map<String, String>? headers,
     bool auth = false,
-    bool isRetry = false,
     Duration? timeout,
-  }) async {
+  }) {
     final effectiveTimeout = timeout ?? ApiConstants.receiveTimeout;
+    final encoded = body == null ? null : jsonEncode(body);
+    return _sendWithAuthRetry(
+      method,
+      uri,
+      headers: {
+        if (body != null) 'Content-Type': 'application/json',
+        ...?headers,
+      },
+      auth: auth,
+      send: (requestHeaders) async {
+        switch (method) {
+          case 'GET':
+            return _http
+                .get(uri, headers: requestHeaders)
+                .timeout(effectiveTimeout);
+          case 'POST':
+            return _http
+                .post(uri, headers: requestHeaders, body: encoded)
+                .timeout(effectiveTimeout);
+          case 'PUT':
+            return _http
+                .put(uri, headers: requestHeaders, body: encoded)
+                .timeout(effectiveTimeout);
+          case 'PATCH':
+            return _http
+                .patch(uri, headers: requestHeaders, body: encoded)
+                .timeout(effectiveTimeout);
+          case 'DELETE':
+            return _http
+                .delete(uri, headers: requestHeaders, body: encoded)
+                .timeout(effectiveTimeout);
+          default:
+            throw ApiException(message: 'Unsupported HTTP method: $method');
+        }
+      },
+    );
+  }
+
+  Future<http.Response> _sendWithAuthRetry(
+    String method,
+    Uri uri, {
+    required Future<http.Response> Function(Map<String, String> headers) send,
+    Map<String, String>? headers,
+    bool auth = false,
+    bool isRetry = false,
+  }) async {
     final requestHeaders = <String, String>{
       'Accept': 'application/json',
-      if (body != null) 'Content-Type': 'application/json',
       ...?headers,
     };
 
@@ -198,36 +302,10 @@ class ApiClient {
       _applyContextHeaders(requestHeaders);
     }
 
-    final encoded = body == null ? null : jsonEncode(body);
-    _logRequest(method, uri, requestHeaders, encoded);
+    _logRequest(method, uri, requestHeaders, null);
 
     try {
-      late http.Response response;
-
-      switch (method) {
-        case 'GET':
-          response = await _http
-              .get(uri, headers: requestHeaders)
-              .timeout(effectiveTimeout);
-        case 'POST':
-          response = await _http
-              .post(uri, headers: requestHeaders, body: encoded)
-              .timeout(effectiveTimeout);
-        case 'PUT':
-          response = await _http
-              .put(uri, headers: requestHeaders, body: encoded)
-              .timeout(effectiveTimeout);
-        case 'PATCH':
-          response = await _http
-              .patch(uri, headers: requestHeaders, body: encoded)
-              .timeout(effectiveTimeout);
-        case 'DELETE':
-          response = await _http
-              .delete(uri, headers: requestHeaders)
-              .timeout(effectiveTimeout);
-        default:
-          throw ApiException(message: 'Unsupported HTTP method: $method');
-      }
+      final response = await send(requestHeaders);
 
       _logResponse(method, uri, response);
       _updateClockSkew(response);
@@ -250,27 +328,25 @@ class ApiClient {
           if (latestToken != null &&
               latestToken.isNotEmpty &&
               latestToken != sentToken) {
-            return _raw(
+            return _sendWithAuthRetry(
               method,
               uri,
-              body: body,
+              send: send,
               headers: headers,
               auth: auth,
               isRetry: true,
-              timeout: timeout,
             );
           }
 
           final refreshed = await _refreshTokens();
           if (refreshed) {
-            return _raw(
+            return _sendWithAuthRetry(
               method,
               uri,
-              body: body,
+              send: send,
               headers: headers,
               auth: auth,
               isRetry: true,
-              timeout: timeout,
             );
           }
         }
@@ -367,13 +443,13 @@ class ApiClient {
       if (decoded is Map<String, dynamic>) {
         final error = ApiError.fromJson(decoded);
         final status = error.status != 0 ? error.status : response.statusCode;
-        final code = decoded['code']?.toString();
         return ApiException(
           message: _isInternalMessage(status, error.message)
               ? _fallbackMessageForStatus(status)
               : error.message,
           status: status,
-          code: code == null || code.isEmpty ? null : code,
+          code: error.code,
+          paywall: error.paywall,
         );
       }
     } catch (_) {}

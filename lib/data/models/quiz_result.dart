@@ -65,9 +65,11 @@ class QuizAttemptResult {
   int get correctCount =>
       serverCorrectCount ?? answers.where((a) => a.isCorrect).length;
 
-  int get wrongCount => serverWrongCount ?? (answers.length - correctCount);
+  int get wrongCount =>
+      serverWrongCount ?? answers.where((a) => a.isWrong).length;
 
-  int get blankCount => serverBlankCount ?? 0;
+  int get blankCount =>
+      serverBlankCount ?? answers.where((a) => a.isBlank).length;
 
   Set<String> get mistakeIds => {
         for (final answer in answers)

@@ -1,3 +1,5 @@
+import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
@@ -18,16 +20,17 @@ Future<void> showTrackPickerSheet(
   if (_isTrackPickerOpen) return;
   _isTrackPickerOpen = true;
   try {
-    final palette = context.palette;
     final deps = AppScope.of(context);
-    final auth = deps.authRepository;
+
     final catalog = deps.catalogRepository;
 
     var tracksFuture = catalog.getTracks();
     final chosen = await showModalBottomSheet<ExamTrack>(
       context: context,
+      isScrollControlled: true,
       useSafeArea: true,
       builder: (context) {
+        final palette = context.palette;
         return StatefulBuilder(
           builder: (context, setSheetState) {
             return FutureBuilder<List<ExamTrack>>(
@@ -36,12 +39,12 @@ Future<void> showTrackPickerSheet(
               future: tracksFuture,
               builder: (context, snapshot) {
                 final tracks = snapshot.data ?? const <ExamTrack>[];
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(
+                return SingleChildScrollView(
+                  padding: EdgeInsets.fromLTRB(
                     AppSpacing.xl,
                     AppSpacing.md,
                     AppSpacing.xl,
-                    AppSpacing.xl,
+                    AppSpacing.xl + MediaQuery.viewInsetsOf(context).bottom,
                   ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -59,15 +62,18 @@ Future<void> showTrackPickerSheet(
                       ),
                       const SizedBox(height: AppSpacing.lg),
                       Text(
-                        'İmtahan istiqamətini seç',
+                        tracks.length == 1
+                            ? 'Aktiv istiqamət'
+                            : 'İmtahan istiqamətini seç',
                         style: Theme.of(context).textTheme.headlineSmall,
                       ),
                       const SizedBox(height: AppSpacing.md),
                       if (tracks.isEmpty &&
                           snapshot.connectionState == ConnectionState.waiting)
                         const Padding(
-                          padding: EdgeInsets.symmetric(vertical: AppSpacing.xl),
-                          child: Center(child: CircularProgressIndicator()),
+                          padding:
+                              EdgeInsets.symmetric(vertical: AppSpacing.md),
+                          child: IziListSkeleton(rows: 3, compact: true),
                         )
                       else if (tracks.isEmpty)
                         Padding(
@@ -103,7 +109,8 @@ Future<void> showTrackPickerSheet(
                           _TrackChoiceTile(
                             track: track,
                             selected: track.id == activeTrackId,
-                            onTap: () => Navigator.of(context).pop(track),
+                            onTap: () => Navigator.of(context)
+                                .pop(tracks.length == 1 ? null : track),
                           ),
                           const SizedBox(height: AppSpacing.sm),
                         ],
@@ -117,24 +124,8 @@ Future<void> showTrackPickerSheet(
       },
     );
 
-    if (chosen != null) {
-      try {
-        await auth.updateActiveTrack(chosen.id);
-      } on ApiException catch (e) {
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(e.message)));
-      } catch (_) {
-        if (!context.mounted) return;
-        ScaffoldMessenger.of(context)
-          ..hideCurrentSnackBar()
-          ..showSnackBar(
-            const SnackBar(
-              content: Text('İstiqamət dəyişdirilmədi. Yenidən cəhd et.'),
-            ),
-          );
-      }
+    if (context.mounted && chosen != null && chosen.id != activeTrackId) {
+      await switchCourse(context, chosen);
     }
   } finally {
     _isTrackPickerOpen = false;
@@ -157,8 +148,11 @@ class _TrackChoiceTile extends StatelessWidget {
     final palette = context.palette;
     final accent = palette.accentFor(track.accentKey);
 
-    return InkWell(
-      onTap: onTap,
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: InkWell(
+        onTap: onTap,
       borderRadius: BorderRadius.circular(AppRadius.md),
       child: Container(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -185,6 +179,38 @@ class _TrackChoiceTile extends StatelessWidget {
           ],
         ),
       ),
+      ),
     );
+  }
+}
+
+String courseHistoryKey(String userId) => 'course_history_$userId';
+
+Future<void> switchCourse(BuildContext context, ExamTrack track) async {
+  final deps = AppScope.of(context);
+  final user = deps.authRepository.currentUser;
+  if (user == null || user.activeTrackId == track.id) return;
+  try {
+    await deps.authRepository.updateActiveTrack(track.id);
+  } on ApiException catch (e) {
+    if (context.mounted) showIziNotice(context, e.message);
+    return;
+  } catch (_) {
+    if (context.mounted) {
+      showIziNotice(context, 'Kurs dəyişdirilmədi. Yenidən cəhd et.');
+    }
+    return;
+  }
+
+  final key = courseHistoryKey(user.id);
+  try {
+    final ids = {
+      track.id,
+      user.activeTrackId,
+      ...?deps.profileStore.read<List>(key)
+    };
+    await deps.profileStore.write(key, ids.toList());
+  } catch (_) {
+    // The server already saved the selection. Recent courses are optional.
   }
 }

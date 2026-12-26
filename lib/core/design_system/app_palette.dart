@@ -2,6 +2,15 @@ import 'package:flutter/material.dart';
 
 /// Core brand and surface color tokens for Hazırol.
 abstract final class AppColors {
+  /// Choose a text color with at least 4.5:1 contrast on an opaque accent.
+  static Color onAccent(Color background) {
+    final luminance = background.computeLuminance();
+    if ((luminance + .05) / (darkBackground.computeLuminance() + .05) >= 4.5) {
+      return darkBackground;
+    }
+    return 1.05 / (luminance + .05) >= 4.5 ? Colors.white : Colors.black;
+  }
+
   // Brand
   static const iziOrange = Color(0xFFFF8D22);
   static const primary = Color(0xFFFFBE32);
@@ -19,21 +28,18 @@ abstract final class AppColors {
   static const darkText = Color(0xFFF5F7FA);
   static const darkSecondaryText = Color(0xFF91A1AB);
 
-  // Light theme
-  static const lightBackground = Color(0xFFFFFFFF);
-  static const lightSurface = Color(0xFFF7F8FA);
-  static const lightCard = Color(0xFFF0F2F5);
-  static const lightBorder = Color(0xFFE5E7EB);
+  // Dark ink used on bright yellow/orange accents
   static const lightText = Color(0xFF263238);
-  static const lightSecondaryText = Color(0xFF78858E);
 
   // Semantic
   static const success = Color(0xFF58CC02);
   static const successShadow = Color(0xFF46A302);
-  static const error = Color(0xFFFF4B4B);
+  static const error = Color(0xFFFF5C5C);
   static const errorShadow = Color(0xFFCC3333);
   static const info = Color(0xFF1CB0F6);
   static const streak = Color(0xFFFF9600);
+  static const streakAccent = Color(0xFFFF76A3);
+  static const streakShadow = Color(0xFFBE164F);
   static const premium = Color(0xFFCE82FF);
   static const xp = Color(0xFFFFD700);
 }
@@ -46,15 +52,23 @@ class SubjectAccent {
     required this.shadow,
     required this.tintLight,
     required this.tintDark,
+    this.lightInk,
+    this.darkInk,
   });
 
   final Color primary;
   final Color shadow;
   final Color tintLight;
   final Color tintDark;
+  final Color? lightInk;
+  final Color? darkInk;
 
   Color tint(Brightness brightness) =>
       brightness == Brightness.dark ? tintDark : tintLight;
+
+  Color inkFor(Brightness brightness) => brightness == Brightness.dark
+      ? (darkInk ?? primary)
+      : (lightInk ?? shadow);
 
   static SubjectAccent lerp(SubjectAccent a, SubjectAccent b, double t) {
     return SubjectAccent(
@@ -62,6 +76,8 @@ class SubjectAccent {
       shadow: Color.lerp(a.shadow, b.shadow, t) ?? a.shadow,
       tintLight: Color.lerp(a.tintLight, b.tintLight, t) ?? a.tintLight,
       tintDark: Color.lerp(a.tintDark, b.tintDark, t) ?? a.tintDark,
+      lightInk: Color.lerp(a.lightInk, b.lightInk, t),
+      darkInk: Color.lerp(a.darkInk, b.darkInk, t),
     );
   }
 }
@@ -119,29 +135,6 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color ink;
   final Color muted;
 
-  static const light = AppPalette(
-    brightness: Brightness.light,
-    primary: AppColors.primary,
-    primaryShadow: AppColors.primaryShadow,
-    primaryTint: AppColors.primaryLight,
-    success: AppColors.success,
-    successShadow: AppColors.successShadow,
-    successTint: Color(0xFFE5F9D6),
-    error: AppColors.error,
-    errorShadow: AppColors.errorShadow,
-    errorTint: Color(0xFFFFE5E5),
-    warning: AppColors.streak,
-    warningShadow: AppColors.primaryShadow,
-    warningTint: Color(0xFFFFF0D6),
-    canvas: AppColors.lightBackground,
-    surface: AppColors.lightSurface,
-    surfaceElevated: AppColors.lightCard,
-    border: AppColors.lightBorder,
-    borderStrong: Color(0xFFD1D5DB),
-    ink: AppColors.lightText,
-    muted: AppColors.lightSecondaryText,
-  );
-
   static const dark = AppPalette(
     brightness: Brightness.dark,
     primary: AppColors.primary,
@@ -171,24 +164,36 @@ class AppPalette extends ThemeExtension<AppPalette> {
       shadow: Color(0xFF5B21B6),
       tintLight: Color(0xFFF3E8FF),
       tintDark: Color(0xFF2B1B4D),
+      darkInk: Color(0xFFC4B5FD),
     ),
     'logic': SubjectAccent(
       primary: Color(0xFF0EA5E9),
       shadow: Color(0xFF0369A1),
       tintLight: Color(0xFFE0F2FE),
       tintDark: Color(0xFF112C44),
+      darkInk: Color(0xFF38BDF8),
     ),
     'azerbaijani': SubjectAccent(
       primary: Color(0xFFF97316),
       shadow: Color(0xFFC2410C),
       tintLight: Color(0xFFFFEDD5),
       tintDark: Color(0xFF3A2212),
+      darkInk: Color(0xFFFB923C),
     ),
     'english': SubjectAccent(
       primary: Color(0xFFEC4899),
       shadow: Color(0xFFBE185D),
       tintLight: Color(0xFFFCE7F3),
       tintDark: Color(0xFF3D172E),
+      darkInk: Color(0xFFF472B6),
+    ),
+    'general': SubjectAccent(
+      primary: AppColors.primary,
+      shadow: AppColors.primaryShadow,
+      tintLight: Color(0xFFFFF6DC),
+      tintDark: Color(0xFF332A14),
+      lightInk: Color(0xFF9C4900),
+      darkInk: AppColors.primary,
     ),
   };
 
@@ -197,8 +202,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
         SubjectAccent(
           primary: primary,
           shadow: primaryShadow,
-          tintLight: light.primaryTint,
+          tintLight: dark.primaryTint,
           tintDark: dark.primaryTint,
+          lightInk: const Color(0xFF9C4900),
+          darkInk: primary,
         );
   }
 

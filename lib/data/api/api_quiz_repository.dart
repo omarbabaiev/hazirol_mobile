@@ -6,6 +6,59 @@ import 'package:hazirol_mobile/data/models/question.dart';
 import 'package:hazirol_mobile/data/models/quiz_result.dart';
 import 'package:hazirol_mobile/data/repositories/quiz_repository.dart';
 
+class ServerAnswerResult {
+  const ServerAnswerResult({
+    required this.questionId,
+    required this.outcome,
+    this.selectedLabel,
+    this.answerText,
+    this.correctLabel,
+    this.explanation,
+    this.locked = false,
+    this.wasChecked = false,
+  });
+
+  final String questionId;
+  final String outcome;
+  final String? selectedLabel;
+  final String? answerText;
+  final String? correctLabel;
+  final String? explanation;
+  final bool locked;
+  final bool wasChecked;
+
+  bool get isCorrect => outcome.toUpperCase() == 'CORRECT';
+  bool get isWrong => outcome.toUpperCase() == 'WRONG';
+}
+
+class CustomPracticeStatus {
+  const CustomPracticeStatus({
+    required this.available,
+    required this.questionCount,
+    required this.topicCount,
+    required this.diamondCost,
+    required this.balance,
+    this.activeAttemptId,
+  });
+
+  final bool available;
+  final int questionCount;
+  final int topicCount;
+  final int diamondCost;
+  final int balance;
+  final String? activeAttemptId;
+
+  factory CustomPracticeStatus.fromJson(Map<String, dynamic> json) =>
+      CustomPracticeStatus(
+        available: jBool(json['available']),
+        questionCount: jInt(json['questionCount']),
+        topicCount: jInt(json['topicCount']),
+        diamondCost: jInt(json['diamondCost']),
+        balance: jInt(json['balance']),
+        activeAttemptId: jStr(json['activeAttemptId']),
+      );
+}
+
 class ApiQuizRepository implements QuizRepository {
   ApiQuizRepository({required ApiClient client}) : _client = client;
 
@@ -18,13 +71,29 @@ class ApiQuizRepository implements QuizRepository {
   }
 
   @override
-  Future<QuizSession> startSession(String quizId) async {
+  Future<QuizSession> startSession(
+    String quizId, {
+    String? mode,
+    String? paymentMethod,
+    String? idempotencyKey,
+  }) async {
     Map<String, dynamic>? json;
+    final key = idempotencyKey ?? newIdempotencyKey();
     try {
       json = await _client.post(
         ApiConstants.attempts,
         auth: true,
-        body: {'quizId': quizId},
+        headers: {
+          if (paymentMethod != null || idempotencyKey != null)
+            'Idempotency-Key': key,
+        },
+        body: {
+          'quizId': quizId,
+          if (mode != null) 'mode': mode,
+          if (paymentMethod != null) 'paymentMethod': paymentMethod,
+          if (paymentMethod != null || idempotencyKey != null)
+            'idempotencyKey': key,
+        },
       );
     } on ApiException catch (e) {
       if (e.status != 409) rethrow;
@@ -56,11 +125,68 @@ class ApiQuizRepository implements QuizRepository {
     if (json == null) {
       throw const ApiException(message: 'Test cəhdi başladılmadı.');
     }
+    return _mapAttemptSession(json, fallbackQuizId: quizId);
+  }
 
+  Future<QuizSession> startMistakeReplay({
+    String? subjectId,
+    List<String>? questionIds,
+  }) async {
+    final json = await _client.post(
+      ApiConstants.examMistakesReplay,
+      auth: true,
+      body: {
+        if (subjectId != null && subjectId.isNotEmpty) 'subjectId': subjectId,
+        if (questionIds != null && questionIds.isNotEmpty)
+          'questionIds': questionIds,
+      },
+    );
+    if (json == null) {
+      throw const ApiException(message: 'Təkrar sınağı başladılmadı.');
+    }
+    return _mapAttemptSession(json, fallbackQuizId: '');
+  }
+
+  Future<QuizSession> startWeakTopicsReview({String? subjectId}) async {
+    final json = await _client.post(
+      ApiConstants.weakTopicsReview,
+      auth: true,
+      body: {
+        if (subjectId != null && subjectId.isNotEmpty) 'subjectId': subjectId,
+      },
+    );
+    if (json == null) {
+      throw const ApiException(message: 'Zəif mövzu təkrarı başladılmadı.');
+    }
+    return _mapAttemptSession(json, fallbackQuizId: '');
+  }
+
+  Future<CustomPracticeStatus> getCustomPracticeStatus() async {
+    final json = await _client.get(
+      ApiConstants.attemptsCustomPractice,
+      auth: true,
+    );
+    if (json == null) {
+      return const CustomPracticeStatus(
+        available: false,
+        questionCount: 0,
+        topicCount: 0,
+        diamondCost: 0,
+        balance: 0,
+      );
+    }
+    return CustomPracticeStatus.fromJson(json);
+  }
+
+  QuizSession _mapAttemptSession(
+    Map<String, dynamic> json, {
+    required String fallbackQuizId,
+  }) {
     final attemptId = jStr(json['attemptId']) ?? '';
     if (attemptId.isEmpty) {
       throw const ApiException(message: 'Test cəhdi başladılmadı.');
     }
+    final quizId = jStr(json['quizId']) ?? fallbackQuizId;
     final rawExpiresAt = jDate(json['expiresAt']);
     final expiresAt = rawExpiresAt?.add(_client.clockSkew);
     final currentPos = jIntOrNull(json['currentPosition']);
@@ -122,6 +248,48 @@ class ApiQuizRepository implements QuizRepository {
       auth: true,
       body: {'label': optionId},
     );
+  }
+
+  Future<ServerAnswerResult> submitAndCheckAnswer({
+    required String attemptId,
+    required String questionId,
+    required String? optionId,
+    String? answerText,
+    bool check = true,
+  }) async {
+    final json = await _client.put(
+      ApiConstants.attemptAnswer(attemptId, questionId),
+      auth: true,
+      body: {
+        'label': optionId,
+        if (answerText != null) 'answerText': answerText,
+        'check': check,
+      },
+    );
+    final rawOutcome = jStr(json?['outcome']);
+    return ServerAnswerResult(
+      questionId: jStr(json?['questionId']) ?? questionId,
+      outcome: rawOutcome ?? 'BLANK',
+      selectedLabel: jStr(json?['selectedLabel']) ?? optionId,
+      answerText: jStr(json?['answerText']) ?? answerText,
+      correctLabel: jStr(json?['correctLabel']),
+      explanation: jStr(json?['explanation']),
+      locked: jBool(json?['locked']),
+      wasChecked: rawOutcome != null,
+    );
+  }
+
+  Future<bool> setFlag({
+    required String attemptId,
+    required String questionId,
+    required bool flagged,
+  }) async {
+    final json = await _client.put(
+      ApiConstants.attemptFlag(attemptId, questionId),
+      auth: true,
+      body: {'flagged': flagged},
+    );
+    return jBool(json?['flagged'], flagged);
   }
 
   @override

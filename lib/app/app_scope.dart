@@ -1,4 +1,13 @@
+import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
+import 'package:hazirol_mobile/data/api/api_extras_repository.dart';
+import 'package:hazirol_mobile/data/api/api_social_repository.dart';
+import 'package:hazirol_mobile/data/models/study_preferences.dart';
+import 'package:hazirol_mobile/data/mock/mock_auth_repository.dart';
+import 'package:hazirol_mobile/features/achievements/achievement_store.dart';
+import 'package:hazirol_mobile/features/energy/energy_controller.dart';
+import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
 import 'package:flutter/widgets.dart';
+import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
 import 'package:hazirol_mobile/core/design_system/theme_controller.dart';
 import 'package:hazirol_mobile/data/mock/mock_leaderboard_repository.dart';
 import 'package:hazirol_mobile/data/repositories/auth_repository.dart';
@@ -19,16 +28,39 @@ class AppDependencies {
     required this.quizRepository,
     required this.progressRepository,
     required this.themeController,
+    this.rewardDemoBuilder,
+    this.socialRepository,
+    this.extrasRepository,
+    EnergyController? energyController,
     KeyValueStore? highlightStore,
     LeaderboardRepository? leaderboardRepository,
-  })  : profileStore = highlightStore ?? MemoryKeyValueStore(),
+  })  : _energyController = energyController,
+        profileStore = highlightStore ?? MemoryKeyValueStore(),
         weeklyChanges = WeeklyChanges(highlightStore ?? MemoryKeyValueStore()),
         leaderboardRepository = leaderboardRepository ??
             MockLeaderboardRepository(
               auth: authRepository,
               rewards: rewards,
+              weeklyXp: () => progressRepository is LocalProgressRepository
+                  ? progressRepository.weeklyXp
+                  : 0,
             );
 
+  void _clearInactiveFollows() {
+    final active = authRepository.currentUser?.id;
+    _follows.removeWhere((id, statuses) {
+      if (id == active) return false;
+      for (final status in statuses.values) {
+        status.dispose();
+      }
+      return true;
+    });
+    if (_follows.isEmpty) {
+      authRepository.changes.removeListener(_clearInactiveFollows);
+    }
+  }
+
+  final WidgetBuilder? rewardDemoBuilder;
   final RewardRepository rewards;
   final AuthRepository authRepository;
   final CatalogRepository catalogRepository;
@@ -36,8 +68,50 @@ class AppDependencies {
   final ProgressRepository progressRepository;
   final ThemeController themeController;
   final LeaderboardRepository leaderboardRepository;
+  final ApiSocialRepository? socialRepository;
+  final ApiExtrasRepository? extrasRepository;
+  final EnergyController? _energyController;
   final WeeklyChanges weeklyChanges;
   final KeyValueStore profileStore;
+  final _follows = <String, Map<String, ValueNotifier<bool>>>{};
+  ValueNotifier<bool> followStatus(String userId, String personId) {
+    if (_follows.isEmpty && authRepository is MockAuthRepository) {
+      authRepository.changes.addListener(_clearInactiveFollows);
+    }
+    final key = 'profile.following.$userId';
+    final statuses = _follows.putIfAbsent(userId, () => {});
+    return statuses.putIfAbsent(personId, () {
+      final signal = ValueNotifier(
+          profileStore.read<List>(key)?.contains(personId) ?? false);
+      signal.addListener(() {
+        final ids = Set<String>.from(profileStore.read<List>(key) ?? const []);
+        if (signal.value) {
+          ids.add(personId);
+        } else {
+          ids.remove(personId);
+        }
+        profileStore.write(key, ids.toList());
+      });
+      return signal;
+    });
+  }
+
+  late final studyPreferences = StudyPreferences(
+    profileStore,
+    authRepository,
+    fetchRemote: authRepository is ApiAuthRepository &&
+            (authRepository as ApiAuthRepository).syncPostLoginWithServer
+        ? (authRepository as ApiAuthRepository).fetchPreferences
+        : null,
+    saveRemote: authRepository is ApiAuthRepository &&
+            (authRepository as ApiAuthRepository).syncPostLoginWithServer
+        ? (authRepository as ApiAuthRepository).updatePreferences
+        : null,
+  );
+  late final avatars = AvatarStore(profileStore, auth: authRepository);
+  late final achievements = AchievementStore(profileStore);
+  late final energy =
+      _energyController ?? EnergyController(profileStore, auth: authRepository);
 }
 
 /// Lightweight dependency container for the v2 app tree.

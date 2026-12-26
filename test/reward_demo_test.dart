@@ -24,10 +24,10 @@ void main() {
       ..open(0, Chest.gold, Duration.zero)
       ..open(0, Chest.gold, const Duration(minutes: 1))
       ..open(1, Chest.epic, const Duration(minutes: 5));
-    expect(run.coins, 150);
+    expect(run.diamonds, 150);
     expect(
         run.remaining(const Duration(minutes: 5)), const Duration(minutes: 25));
-    expect(DemoSession().coins, 0);
+    expect(DemoSession().diamonds, 0);
     expect(DemoSession().bonusEnd, Duration.zero);
   });
   test('Level cutoffs, ordinary level, and only earned stages', () {
@@ -45,7 +45,7 @@ void main() {
     }
     final run = DemoSession(startXp: 400);
     expect(run.perfectTest().map((s) => s.chest), isNot(contains(Chest.gold)));
-    expect(run.coins, 5);
+    expect(run.diamonds, 5);
     expect(DemoSession(startXp: 500).perfectTest().map((s) => s.scene),
         isNot(contains(Scene.level)));
   });
@@ -56,7 +56,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(MaterialApp(
-        theme: AppTheme.light(useGoogleFonts: false),
+        theme: AppTheme.dark(),
         builder: (context, child) => MediaQuery(
             data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
             child: child!),
@@ -73,8 +73,8 @@ void main() {
 
   const hold = Key('hold-chest');
   Future<void> open(WidgetTester tester) async {
-    final gesture =
-        await tester.startGesture(tester.getCenter(find.byKey(hold)));
+    final gesture = await tester
+        .startGesture(tester.getCenter(find.text('Almaq üçün basıb saxla')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 950));
     await gesture.up();
@@ -85,22 +85,22 @@ void main() {
       (tester) async {
     await start(tester);
     await play(tester, 'Tam ardıcıllığı izlə');
-    for (final s in Scene.values.take(7)) {
-      expect(find.text(s.title), findsOneWidget);
-      await play(tester, 'Davam et');
+    for (final _ in Scene.values.take(7)) {
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      await play(tester, 'Növbəti');
     }
     for (final kind in Chest.values.skip(1)) {
       expect(find.text('${kind.label} sandıq'), findsOneWidget);
       await tester.tap(find.byKey(hold));
       await tester.pump(const Duration(seconds: 1));
-      expect(find.text('Davam et'), findsNothing);
+      expect(find.text('Növbəti'), findsNothing);
       await open(tester);
-      await play(tester, 'Davam et');
+      await play(tester, 'Növbəti');
     }
-    expect(find.text('+375 sikkə'), findsOneWidget);
-    await play(tester, 'Davam et');
+    expect(find.text('+375 almaz'), findsOneWidget);
+    await play(tester, 'Növbəti');
     expect(find.text('×2 XP'), findsOneWidget);
-    await play(tester, 'Davam et');
+    await play(tester, 'Keç');
     expect(find.text('Mükafat demosu'), findsOneWidget);
   });
   testWidgets('Wooden chest with reduced motion still requires a hold',
@@ -112,9 +112,9 @@ void main() {
     await play(tester, 'Taxta sandıq');
     expect(find.byKey(hold), findsOneWidget);
     await open(tester);
-    expect(find.text('+10 sikkə'), findsOneWidget);
-    await play(tester, 'Davam et');
-    await play(tester, 'Davam et');
+    expect(find.text('+10 almaz'), findsOneWidget);
+    await play(tester, 'Növbəti');
+    await play(tester, 'Keç');
     expect(find.text('Mükafat demosu'), findsOneWidget);
   });
   testWidgets('Combo animation leaves the next question actionable',

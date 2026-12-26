@@ -19,18 +19,13 @@
                         <subviews>
                             <imageView opaque="NO" clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleAspectFit" image="izi_face" translatesAutoresizingMaskIntoConstraints="NO" id="YRO-k0-Ey4">
                             </imageView>
-                            <imageView contentMode="scaleAspectFit" image="izi_word" translatesAutoresizingMaskIntoConstraints="NO" id="wrD-2A-5or"/>
                         </subviews>
                         <color key="backgroundColor" red="1" green="0.552941" blue="0.133333" alpha="1" colorSpace="custom" customColorSpace="sRGB"/>
                         <constraints>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="1a2-6s-vTC"/>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="centerY" id="4X2-HB-R7a"/>
-                            <constraint firstItem="YRO-k0-Ey4" firstAttribute="width" secondItem="Ze5-6b-2t3" secondAttribute="width" multiplier="0.42" id="abc-Xy-123"/>
+                            <constraint firstItem="YRO-k0-Ey4" firstAttribute="width" constant="164" id="abc-Xy-123"/>
                             <constraint firstItem="YRO-k0-Ey4" firstAttribute="height" secondItem="YRO-k0-Ey4" secondAttribute="width" id="abc-Xy-124"/>
-                            <constraint firstItem="wrD-2A-5or" firstAttribute="width" secondItem="Ze5-6b-2t3" secondAttribute="width" multiplier="0.52" id="abc-Xy-125"/>
-                            <constraint firstItem="wrD-2A-5or" firstAttribute="height" secondItem="wrD-2A-5or" secondAttribute="width" multiplier="0.25" id="abc-Xy-126"/>
-                            <constraint firstItem="wrD-2A-5or" firstAttribute="centerX" secondItem="Ze5-6b-2t3" secondAttribute="centerX" id="abc-Xy-127"/>
-                            <constraint firstItem="wrD-2A-5or" firstAttribute="centerY" secondItem="Ze5-6b-2t3" secondAttribute="bottom" multiplier="0.90" id="abc-Xy-128"/>
                         </constraints>
                     </view>
                 </viewController>
@@ -41,6 +36,5 @@
     </scenes>
     <resources>
         <image name="izi_face" width="240" height="240"/>
-        <image name="izi_word" width="240" height="60"/>
     </resources>
 </document>

@@ -25,6 +25,8 @@ void main() {
     await tester.pump();
     Sfx.answer(true, 3);
     Sfx.answer(true, 5);
+    Sfx.answer(true, 15);
+    Sfx.answer(true, 20);
     Sfx.answer(false, 0);
     Sfx.enabled.value = false;
     Sfx.quizNext.play();
@@ -33,7 +35,36 @@ void main() {
       Sfx.quizCorrect.path,
       Sfx.combo3.path,
       Sfx.combo5.path,
+      Sfx.streakFire.path,
+      Sfx.streakFire.path,
       Sfx.quizWrong.path
+    ]);
+  });
+
+  testWidgets('Sfx.preload sends preload calls only when sounds are enabled',
+      (tester) async {
+    const channel = MethodChannel('hazirol/sounds');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <(String, String?)>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add((call.method, call.arguments as String?));
+      return null;
+    });
+    addTearDown(() {
+      Sfx.enabled.value = false;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    Sfx.enabled.value = false;
+    Sfx.preload(const [Sfx.quizCorrect, Sfx.quizHint]);
+    await tester.pump();
+    expect(calls, isEmpty);
+
+    Sfx.enabled.value = true;
+    Sfx.preload(const [Sfx.quizCorrect, Sfx.quizHint]);
+    await tester.pump();
+    expect(calls, [
+      ('preload', Sfx.quizCorrect.path),
+      ('preload', Sfx.quizHint.path),
     ]);
   });
 }

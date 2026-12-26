@@ -1,0 +1,179 @@
+import 'dart:math';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:hazirol_mobile/data/mock/mock_auth_repository.dart';
+import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
+import 'package:hazirol_mobile/features/profile/avatar/avatar_editor.dart';
+import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
+import 'package:hazirol_mobile/features/profile/avatar/avatar_view.dart';
+
+void main() {
+  test('Avatar preferences persist separately for each account', () async {
+    final store = MemoryKeyValueStore();
+    final avatars = AvatarStore(store);
+    expect(Feature.outfit.count, 20);
+    final style = const AvatarStyle()
+        .withChoice(Feature.hair, 4)
+        .withChoice(Feature.eyes, 1)
+        .withChoice(Feature.outfit, 1);
+    await avatars.save('two', style);
+    expect(AvatarStore(store).read('two'), style);
+    expect(avatars.read('one'), const AvatarStyle());
+    expect(AvatarStyle.read({'hair': -1, 'eyes': 99, 'outfit': 'bad'}),
+        const AvatarStyle());
+    expect(AvatarStyle.tryParse(null), isNull);
+    expect(AvatarStyle.tryParse('bad'), isNull);
+    final parsed = AvatarStyle.tryParse({
+      'version': 1,
+      ...style.toJson(),
+    });
+    expect(parsed, style);
+    expect(style.toBackendJson()['version'], AvatarStyle.schemaVersion);
+  });
+
+  test('AvatarStore syncs through AuthRepository without wiping local fallback',
+      () async {
+    final store = MemoryKeyValueStore();
+    final auth = MockAuthRepository(store: store);
+    await auth.signInWithGoogle();
+    final userId = auth.currentUser!.id;
+    final legacyStyle =
+        const AvatarStyle().withChoice(Feature.hair, 5).withChoice(Feature.outfit, 2);
+    await store.write(AvatarStyle.key(userId), legacyStyle.toJson());
+
+    final avatars = AvatarStore(store, auth: auth);
+    addTearDown(avatars.dispose);
+    expect(avatars.hasSaved(userId), isTrue);
+    expect(avatars.read(userId), legacyStyle);
+
+    final nextStyle = legacyStyle.withChoice(Feature.glasses, 3);
+    await avatars.save(userId, nextStyle);
+    expect(auth.currentUser?.avatar, nextStyle);
+    expect(avatars.read(userId), nextStyle);
+  });
+
+  testWidgets('renderAvatarPng outputs valid PNG bytes', (tester) async {
+    final bytes = await tester.runAsync(() async {
+      final style = const AvatarStyle()
+          .withChoice(Feature.skin, 4)
+          .withChoice(Feature.outfit, 6);
+      return renderAvatarPng(style, size: 128);
+    });
+    expect(bytes, isNotNull);
+    expect(bytes!.length, greaterThan(100));
+    expect(bytes.sublist(0, 8), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+  });
+
+  test('Look presets keep skin, glasses and national outfit', () {
+    final base = const AvatarStyle()
+        .withChoice(Feature.outfit, 8)
+        .withChoice(Feature.glasses, 2)
+        .withChoice(Feature.skin, 3);
+    final girl = base.withLook(1);
+    expect(girl[Feature.hair], 9);
+    expect(girl[Feature.skin], 3);
+    expect(girl[Feature.glasses], 2);
+    expect(girl.outfit, 8);
+    expect(girl.withLook(0), base);
+    expect(girl.shuffle(Random(4))[Feature.look], 1);
+    expect(girl.shuffle(Random(4))[Feature.skin], 3);
+    expect(AvatarStyle.read(girl.toJson()), girl);
+  });
+
+  for (final size in [const Size(320, 568), const Size(640, 320)]) {
+    testWidgets('Edit, preview locked outfit, undo, save and discard at $size',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = size;
+      addTearDown(tester.view.reset);
+      var style = const AvatarStyle();
+      await tester.pumpWidget(MaterialApp(
+        theme: size.width > size.height
+            ? AppTheme.dark()
+            : AppTheme.dark(),
+        home: Builder(
+            builder: (context) => Scaffold(
+                body: TextButton(
+                    onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute<bool>(
+                            builder: (_) => AvatarEditor(
+                                initial: style,
+                                xp: 30,
+                                save: (v) async {
+                                  style = v;
+                                }))),
+                    child: const Text('Aç')))),
+      ));
+      Future<void> tap(Finder f) async {
+        if (f.hitTestable().evaluate().isEmpty) {
+          await tester.ensureVisible(f.first);
+        }
+        await tester.pumpAndSettle();
+        await tester.tap(f.first);
+        await tester.pumpAndSettle();
+      }
+
+      Finder option(String k) => find.byKey(ValueKey(k));
+      AvatarStyle preview() =>
+          tester.widget<AvatarView>(find.byType(AvatarView).first).style;
+      await tap(find.text('Aç'));
+      await tap(find.text('Qız'));
+      await tap(option('skin-2'));
+      expect(find.text('MİLLİ'), findsNothing);
+      await tap(find.text('KOSTYUMLAR'));
+      expect(option('outfit-12'), findsOneWidget);
+      for (final id in [lezgi, talish, arkhaliq]) {
+        await tap(option('outfit-$id'));
+        expect(preview().outfit, id);
+      }
+      await tap(option('outfit-6'));
+      await tester.dragUntilVisible(
+          option('fabric-1'), find.byType(ListView), const Offset(0, -100));
+      await tester.pumpAndSettle();
+      await tap(option('fabric-1'));
+      expect(preview().outfit, 6);
+      expect(preview()[Feature.fabric], 1);
+      await tap(find.text('AVATAR'));
+      await tap(find.text('Oğlan'));
+      expect(preview()[Feature.look], 0);
+      expect(preview().outfit, 6);
+      await tap(find.byTooltip('Saç'));
+      await tester.drag(find.text('Saç düzümü'), const Offset(0, -145));
+      await tester.pumpAndSettle();
+      await tap(option('hair-3'));
+      await tap(find.text('KOSTYUMLAR'));
+      for (var id = 6; id < Feature.outfit.count; id++) {
+        expect(option('outfit-$id'), findsOneWidget);
+        final saved = const AvatarStyle().withChoice(Feature.outfit, id);
+        expect(AvatarStyle.read(saved.toBackendJson()), saved);
+      }
+      await tap(option('outfit-12'));
+      expect(preview().outfit, qaqa);
+      await tap(option('outfit-4'));
+      expect(find.text('250 XP-də açılır'), findsOneWidget);
+      expect(
+          tester
+              .widget<TactileButton>(
+                  find.widgetWithText(TactileButton, 'Saxla'))
+              .onPressed,
+          isNull);
+      await tap(find.byTooltip('Geri al'));
+      expect(preview()[Feature.hair], 3);
+      await tap(option('outfit-1'));
+      await tap(find.text('Saxla'));
+      expect(style[Feature.skin], 2);
+      expect(style.outfit, 1);
+      await tap(find.text('Aç'));
+      expect(preview(), style);
+      await tap(find.byTooltip('Təsadüfi görünüş'));
+      expect(preview().outfit, 0);
+      await tap(find.byTooltip('Bağla'));
+      await tap(find.text('Çıx'));
+      expect(style.outfit, 1);
+      expect(find.text('Aç'), findsOneWidget);
+    });
+  }
+}

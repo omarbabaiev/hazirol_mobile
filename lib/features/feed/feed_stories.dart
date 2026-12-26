@@ -45,7 +45,7 @@ class _StoriesState extends State<_Stories> with AutomaticKeepAliveClientMixin {
                   style: Theme.of(context)
                       .textTheme
                       .labelMedium
-                      ?.copyWith(fontWeight: FontWeight.w700)),
+                      ?.copyWith(fontWeight: FontWeight.w500)),
             ]),
           ));
     }
@@ -109,20 +109,30 @@ class _StoryViewerState extends State<_StoryViewer>
         });
 
   @override
-  void initState() {
-    super.initState();
-    progress.forward();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (started) return;
+    started = true;
+    paused = MediaQuery.accessibleNavigationOf(context) ||
+        MediaQuery.disableAnimationsOf(context);
+    if (!paused) progress.forward();
   }
 
+  bool started = false, paused = false;
   void move(int delta) {
     final next = index + delta;
     if (next >= _Post.values.length) {
       Navigator.of(context).pop();
     } else if (next < 0) {
-      progress.forward(from: 0);
+      progress.reset();
+      if (!paused) progress.forward();
     } else {
-      pages.animateToPage(next,
-          duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+      if (MediaQuery.disableAnimationsOf(context)) {
+        pages.jumpToPage(next);
+      } else {
+        pages.animateToPage(next,
+            duration: const Duration(milliseconds: 220), curve: Curves.easeOut);
+      }
     }
   }
 
@@ -164,14 +174,39 @@ class _StoryViewerState extends State<_StoryViewer>
                 ]),
               )),
           ListTile(
-              leading: FeedAvatar(post.author),
+              leading: const IziCloseButton(key: Key('story_close_button')),
               title: Text(post.author.name, style: text.titleMedium),
               subtitle: Text('${post.time} əvvəl'),
-              trailing: CloseButton(onPressed: () => Navigator.pop(context))),
+              trailing: FeedAvatar(post.author)),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            IconButton(
+                tooltip: 'Əvvəlki',
+                onPressed: index == 0 ? null : () => move(-1),
+                icon: const Icon(Icons.skip_previous_rounded)),
+            IconButton(
+                tooltip: paused ? 'Davam et' : 'Fasilə',
+                onPressed: () {
+                  setState(() => paused = !paused);
+                  if (paused) {
+                    progress.stop();
+                  } else {
+                    progress.forward();
+                  }
+                },
+                icon: Icon(paused
+                    ? Icons.play_circle_fill_rounded
+                    : Icons.pause_circle_filled_rounded)),
+            IconButton(
+                tooltip: 'Növbəti',
+                onPressed: () => move(1),
+                icon: const Icon(Icons.skip_next_rounded))
+          ]),
           Expanded(
               child: GestureDetector(
             onLongPressStart: (_) => progress.stop(),
-            onLongPressEnd: (_) => progress.forward(),
+            onLongPressEnd: (_) {
+              if (!paused) progress.forward();
+            },
             onTapUp: (details) => move(details.localPosition.dx <
                     MediaQuery.sizeOf(context).width * .35
                 ? -1
@@ -182,7 +217,8 @@ class _StoryViewerState extends State<_StoryViewer>
               onPageChanged: (i) {
                 setState(() => index = i);
                 widget.onViewed(_Post.values[i]);
-                progress.forward(from: 0);
+                progress.reset();
+                if (!paused) progress.forward();
               },
               itemBuilder: (_, i) {
                 final story = _Post.values[i];
@@ -198,29 +234,27 @@ class _StoryViewerState extends State<_StoryViewer>
                             story.author.color.withValues(alpha: .26),
                             story.author.color.withValues(alpha: .08)
                           ])),
-                  child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: SizedBox(
-                          width: 280,
+                  child: Center(
+                      child: SingleChildScrollView(
                           child:
                               Column(mainAxisSize: MainAxisSize.min, children: [
-                            if (story.asset != null)
-                              AppSvgIcon(story.asset!, size: 156)
-                            else
-                              Image.asset('assets/images/mascot_fox_study.png',
-                                  height: 156),
-                            const SizedBox(height: 26),
-                            Text(
-                                story == _Post.question
-                                    ? '2x + 6 = 16 olarsa, x neçədir?'
-                                    : story.message,
-                                textAlign: TextAlign.center,
-                                style: text.headlineMedium),
-                            if (story == _Post.question)
-                              const Padding(
-                                  padding: EdgeInsets.only(top: 16),
-                                  child: Text('Cavabını lentdə yoxla')),
-                          ]))),
+                    if (story.asset != null)
+                      AppSvgIcon(story.asset!, size: 156)
+                    else
+                      Image.asset('assets/images/mascot_fox_study.png',
+                          height: 156),
+                    const SizedBox(height: 26),
+                    Text(
+                        story == _Post.question
+                            ? '2x + 6 = 16 olarsa, x neçədir?'
+                            : story.message,
+                        textAlign: TextAlign.center,
+                        style: text.headlineMedium),
+                    if (story == _Post.question)
+                      const Padding(
+                          padding: EdgeInsets.only(top: 16),
+                          child: Text('Cavabını lentdə yoxla')),
+                  ]))),
                 );
               },
             ),

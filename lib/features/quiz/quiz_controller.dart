@@ -1,9 +1,12 @@
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 import 'dart:async';
+import 'dart:collection';
+import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
+import 'package:hazirol_mobile/data/api/api_quiz_repository.dart';
 import 'package:hazirol_mobile/data/models/question.dart';
 import 'package:hazirol_mobile/data/models/quiz_result.dart';
 import 'package:hazirol_mobile/data/repositories/progress_repository.dart';
@@ -15,11 +18,20 @@ class QuizController extends ChangeNotifier {
     required this.topicId,
     required this.subjectId,
     required this.quizTitle,
+    Stopwatch? stopwatch,
+    this.practiceIds = const {},
+    this.isSpacedReview = false,
+    this.sessionLoader,
     required QuizRepository quizRepository,
     required ProgressRepository progressRepository,
-  })  : _quizRepository = quizRepository,
+  })  : _stopwatch = stopwatch ?? Stopwatch(),
+        _quizRepository = quizRepository,
         _progressRepository = progressRepository;
 
+  final Set<String> practiceIds;
+  final bool isSpacedReview;
+  final Future<QuizSession> Function()? sessionLoader;
+  final String _localId = DateTime.now().microsecondsSinceEpoch.toString();
   final String quizId;
   final String topicId;
   final String subjectId;
@@ -27,8 +39,23 @@ class QuizController extends ChangeNotifier {
   final QuizRepository _quizRepository;
   final ProgressRepository _progressRepository;
 
-  final Stopwatch _stopwatch = Stopwatch();
+  final Stopwatch _stopwatch;
+  bool _foreground = true;
   final List<AnsweredQuestion> _answers = [];
+  final Queue<Question> _retryQueue = Queue<Question>();
+  bool _inRetryPhase = false;
+  Question? _retryQuestion;
+  int _retryTotal = 0;
+  int _retryTurn = 0;
+  int get retryTurn => _retryTurn;
+  int _retryRun = 0;
+  int _progressBurstCount = 0;
+
+  bool get isInRetryPhase => _inRetryPhase;
+  int get progressBurstCount => _progressBurstCount;
+  int get retryRemaining =>
+      _retryQueue.length + (_inRetryPhase && !_isChecked ? 1 : 0);
+
   final Map<String, String> _selectedByQuestion = {};
 
   bool _isLoading = true;
@@ -36,6 +63,7 @@ class QuizController extends ChangeNotifier {
   bool _isChecked = false;
   bool _isCompleted = false;
   bool _isServerGraded = false;
+  bool _finishFailed = false;
   bool _disposed = false;
   String? _attemptId;
   DateTime? _expiresAt;
@@ -45,6 +73,7 @@ class QuizController extends ChangeNotifier {
   int _currentIndex = 0;
   String? _selectedOptionId;
   List<Question> _questions = const [];
+  final Map<String, ServerAnswerResult> _serverChecks = {};
   QuizAttemptResult? _result;
 
   bool get isLoading => _isLoading;
@@ -52,6 +81,12 @@ class QuizController extends ChangeNotifier {
   bool get isChecked => _isChecked;
   bool get isCompleted => _isCompleted;
   bool get isServerGraded => _isServerGraded;
+  bool get isUntimedServerLesson =>
+      _isServerGraded &&
+      _expiresAt == null &&
+      _quizRepository is ApiQuizRepository;
+  bool get finishFailed => _finishFailed;
+  String? get attemptId => _attemptId;
   bool get isTimeExpired =>
       _isServerGraded && _expiresAt != null && (_remainingSeconds ?? 1) <= 0;
   int? get remainingSeconds => _remainingSeconds;
@@ -66,43 +101,95 @@ class QuizController extends ChangeNotifier {
   int get currentIndex => _currentIndex;
   String? get selectedOptionId => _selectedOptionId;
   List<Question> get questions => _questions;
-  int get currentRun => _answers.reversed.takeWhile((a) => a.isCorrect).length;
+  int get currentRun => _inRetryPhase
+      ? _retryRun
+      : _answers.reversed.takeWhile((a) => a.isCorrect).length;
   List<AnsweredQuestion> get answers => List.unmodifiable(_answers);
   QuizAttemptResult? get result => _result;
 
   bool get hasProgress => _answers.isNotEmpty || _selectedByQuestion.isNotEmpty;
 
-  Question? get currentQuestion =>
-      _currentIndex < _questions.length ? _questions[_currentIndex] : null;
+  Question? get currentQuestion => _inRetryPhase
+      ? _retryQuestion
+      : _currentIndex < _questions.length
+          ? _questions[_currentIndex]
+          : null;
+
+  bool get retryingBlank =>
+      _inRetryPhase &&
+      _answers.any((a) => a.isBlank && a.question.id == _retryQuestion?.id);
+
+  bool get hasPendingRetries =>
+      _currentIndex == _questions.length - 1 && _retryQueue.isNotEmpty;
 
   bool get isLastQuestion =>
-      _questions.isNotEmpty && _currentIndex == _questions.length - 1;
+      _questions.isNotEmpty &&
+      _currentIndex == _questions.length - 1 &&
+      _retryQueue.isEmpty;
 
-  bool get isCurrentCorrect =>
-      _isChecked &&
-      currentQuestion != null &&
-      _selectedOptionId == currentQuestion!.correctOptionId;
+  bool get isCurrentCorrect {
+    if (!_isChecked || currentQuestion == null) return false;
+    final check = _serverChecks[currentQuestion!.id];
+    if (_isServerGraded && !_inRetryPhase && check != null) {
+      return check.isCorrect;
+    }
+    return _selectedOptionId == currentQuestion!.correctOptionId;
+  }
 
   double get progress {
     if (_questions.isEmpty) return 0;
+    if (_inRetryPhase) {
+      return 1 - retryRemaining / (_questions.length + _retryTotal);
+    }
     final completedSteps = _currentIndex +
-        (_isChecked || _isServerGraded && _selectedOptionId != null ? 1 : 0);
-    return (completedSteps / _questions.length).clamp(0.0, 1.0);
+        (_isChecked ||
+                (_isServerGraded &&
+                    !isUntimedServerLesson &&
+                    _selectedOptionId != null)
+            ? 1
+            : 0);
+    return (completedSteps / (_questions.length + _retryQueue.length))
+        .clamp(0.0, 1.0);
   }
 
   Future<void> load() async {
     _deadlineTimer?.cancel();
+    _retryQueue.clear();
+    _inRetryPhase = false;
+    _retryQuestion = null;
+    _retryRun = 0;
+    _retryTotal = 0;
+    _retryTurn = 0;
+    _progressBurstCount = 0;
+    _serverChecks.clear();
+    _finishFailed = false;
     _loadError = null;
     _isLoading = true;
     _errorMessage = null;
     _safeNotify();
 
     try {
-      final session = await _quizRepository.startSession(quizId);
+      final session = sessionLoader != null
+          ? await sessionLoader!()
+          : await _quizRepository.startSession(quizId);
       _attemptId = session.attemptId;
       _isServerGraded = session.isServerGraded;
       _expiresAt = session.expiresAt;
-      _questions = session.questions;
+      _questions = [...session.questions];
+      if (!session.isServerGraded) {
+        if (practiceIds.isNotEmpty) {
+          _questions = _questions
+              .where((q) => practiceIds.contains(q.id))
+              .toList()
+            ..shuffle();
+        } else if ((_progressRepository
+                    .getQuizProgress(quizId)
+                    ?.attemptsCount ??
+                0) >
+            0) {
+          _questions = [..._questions]..shuffle();
+        }
+      }
       _currentIndex = _questions.isEmpty
           ? 0
           : session.initialQuestionIndex.clamp(0, _questions.length - 1);
@@ -128,8 +215,9 @@ class QuizController extends ChangeNotifier {
 
       if (_questions.isNotEmpty) {
         _stopwatch
-          ..reset()
-          ..start();
+          ..stop()
+          ..reset();
+        if (!_disposed && (_isServerGraded || _foreground)) _stopwatch.start();
         _startDeadlineTimer();
       }
     } on ApiException catch (e) {
@@ -142,6 +230,19 @@ class QuizController extends ChangeNotifier {
     } finally {
       _isLoading = false;
       _safeNotify();
+    }
+  }
+
+  void setForeground(bool active) {
+    _foreground = active;
+    if (_disposed || _isServerGraded) return;
+    if (!active) {
+      _stopwatch.stop();
+    } else if (!_isLoading &&
+        !_isSubmitting &&
+        !_isCompleted &&
+        _questions.isNotEmpty) {
+      _stopwatch.start();
     }
   }
 
@@ -192,7 +293,7 @@ class QuizController extends ChangeNotifier {
       _errorMessage = e.message;
       _safeNotify();
     } catch (_) {
-      _errorMessage = 'Vaxt bitdi, nəticə alınmadı. Yenidən yoxlayın.';
+      _errorMessage = 'Vaxt bitdi, nəticə alınmadı. Yenidən yoxla.';
       _safeNotify();
     }
   }
@@ -204,36 +305,210 @@ class QuizController extends ChangeNotifier {
     _safeNotify();
   }
 
+  bool get canSkip =>
+      !_isServerGraded &&
+      !_inRetryPhase &&
+      !_isLoading &&
+      !_isChecked &&
+      !_isSubmitting &&
+      !_isCompleted &&
+      currentQuestion != null;
+
+  bool get skipped =>
+      _isChecked &&
+      !_inRetryPhase &&
+      _answers.isNotEmpty &&
+      _answers.last.isBlank;
+
+  void skipQuestion() {
+    if (!canSkip) return;
+    final question = currentQuestion!;
+    _selectedOptionId = null;
+    _answers.add(AnsweredQuestion(
+        question: question, selectedOptionId: '', outcome: 'BLANK'));
+    _retryQueue.addLast(question);
+    _isChecked = true;
+    _safeNotify();
+  }
+
   void checkAnswer() {
     final question = currentQuestion;
     final selected = _selectedOptionId;
     if (_isChecked || question == null || selected == null) return;
 
-    _selectedByQuestion[question.id] = selected;
-    _answers.removeWhere((a) => a.question.id == question.id);
-    _answers.add(
-      AnsweredQuestion(
-        question: question,
-        selectedOptionId: selected,
-      ),
-    );
+    if (_isServerGraded) return;
+    final answer =
+        AnsweredQuestion(question: question, selectedOptionId: selected);
+    if (_inRetryPhase) {
+      _retryRun = answer.isCorrect ? _retryRun + 1 : 0;
+    } else if (!_selectedByQuestion.containsKey(question.id)) {
+      _selectedByQuestion[question.id] = selected;
+      _answers.add(answer);
+    }
+    if (!answer.isCorrect && !_retryQueue.any((q) => q.id == question.id)) {
+      _retryQueue.addLast(question);
+    }
     _isChecked = true;
     final run = currentRun;
-    AppHaptics.answer(_answers.last.isCorrect, run);
-    Sfx.answer(_answers.last.isCorrect, run);
+    if (answer.isCorrect) _progressBurstCount++;
+    AppHaptics.answer(answer.isCorrect, run);
+    Sfx.answer(answer.isCorrect, run);
     _safeNotify();
   }
 
+  /// Submits and immediately checks the answer for untimed server-graded
+  /// lessons, enabling Duolingo-style feedback, combo bursts, and retry queue.
+  Future<ServerAnswerResult?> submitAndCheck() async {
+    final question = currentQuestion;
+    final selected = _selectedOptionId;
+    final attemptId = _attemptId;
+    if (_isChecked ||
+        _isSubmitting ||
+        _isCompleted ||
+        question == null ||
+        selected == null) {
+      return null;
+    }
+
+    // Wrong-answer retries in server lessons are graded locally against the
+    // server-revealed correctOptionId because the attempt question is locked.
+    if (_inRetryPhase && question.hasImmediateAnswer) {
+      final answer =
+          AnsweredQuestion(question: question, selectedOptionId: selected);
+      _retryRun = answer.isCorrect ? _retryRun + 1 : 0;
+      if (!answer.isCorrect && !_retryQueue.any((q) => q.id == question.id)) {
+        _retryQueue.addLast(question);
+      }
+      _isChecked = true;
+      final run = currentRun;
+      if (answer.isCorrect) _progressBurstCount++;
+      AppHaptics.answer(answer.isCorrect, run);
+      Sfx.answer(answer.isCorrect, run);
+      _safeNotify();
+      return ServerAnswerResult(
+        questionId: question.id,
+        outcome: answer.isCorrect ? 'CORRECT' : 'WRONG',
+        selectedLabel: selected,
+        correctLabel: question.correctOptionId,
+        explanation: question.explanation,
+        locked: true,
+      );
+    }
+
+    final repo = _quizRepository;
+    if (attemptId == null || repo is! ApiQuizRepository) return null;
+
+    _isSubmitting = true;
+    _errorMessage = null;
+    _safeNotify();
+
+    ServerAnswerResult check;
+    try {
+      check = await repo.submitAndCheckAnswer(
+        attemptId: attemptId,
+        questionId: question.id,
+        optionId: selected,
+        check: true,
+      );
+    } on ApiException catch (e) {
+      _isSubmitting = false;
+      if (e.status == 409 || e.status == 410) {
+        _finishFailed = true;
+        _errorMessage = e.message;
+        _safeNotify();
+        try {
+          await finishServerAttempt();
+        } catch (_) {}
+        return null;
+      }
+      _safeNotify();
+      rethrow;
+    } catch (_) {
+      _isSubmitting = false;
+      _safeNotify();
+      rethrow;
+    }
+
+    final revealed = Question(
+      id: question.id,
+      prompt: question.prompt,
+      options: question.options,
+      correctOptionId: check.correctLabel ?? question.correctOptionId,
+      explanation: check.explanation ?? question.explanation,
+      hint: question.hint,
+      imageUrl: question.imageUrl,
+      explanationVisible: check.explanation != null,
+    );
+    if (!check.wasChecked) {
+      _selectedByQuestion[question.id] = selected;
+      _answers.removeWhere((a) => a.question.id == question.id);
+      _answers.add(
+        AnsweredQuestion(question: revealed, selectedOptionId: selected),
+      );
+      _isSubmitting = false;
+      if (!isLastQuestion) {
+        AppHaptics.light();
+        _currentIndex += 1;
+        _selectedOptionId = currentQuestion != null
+            ? _selectedByQuestion[currentQuestion!.id]
+            : null;
+        _safeNotify();
+        return check;
+      }
+      _safeNotify();
+      await finishServerAttempt();
+      return check;
+    }
+    if (_currentIndex < _questions.length &&
+        _questions[_currentIndex].id == question.id) {
+      _questions[_currentIndex] = revealed;
+    }
+    _serverChecks[question.id] = check;
+    _selectedByQuestion[question.id] = selected;
+    final answer = AnsweredQuestion(
+      question: revealed,
+      selectedOptionId: selected,
+      outcome: check.outcome,
+    );
+    _answers.removeWhere((a) => a.question.id == question.id);
+    _answers.add(answer);
+    if (!check.isCorrect && !_retryQueue.any((q) => q.id == revealed.id)) {
+      _retryQueue.addLast(revealed);
+    }
+
+    _isSubmitting = false;
+    _isChecked = true;
+    final run = currentRun;
+    if (check.isCorrect) _progressBurstCount++;
+    AppHaptics.answer(check.isCorrect, run);
+    Sfx.answer(check.isCorrect, run);
+    _safeNotify();
+    return check;
+  }
+
   Future<QuizAttemptResult?> nextQuestion() async {
-    if (!_isChecked || _isSubmitting) return null;
+    if (!_isChecked || _isSubmitting || _isCompleted) return null;
 
     if (!isLastQuestion) {
       Sfx.quizNext.play();
-      _currentIndex += 1;
+      if (_currentIndex < _questions.length - 1) {
+        _currentIndex++;
+      } else {
+        if (!_inRetryPhase) {
+          _retryTotal = _retryQueue.length;
+          _inRetryPhase = true;
+        }
+        _retryTurn++;
+        _retryQuestion = _retryQueue.removeFirst();
+      }
       _selectedOptionId = null;
       _isChecked = false;
       _safeNotify();
       return null;
+    }
+
+    if (_isServerGraded) {
+      return finishServerAttempt();
     }
 
     _isSubmitting = true;
@@ -242,6 +517,7 @@ class QuizController extends ChangeNotifier {
     try {
       _stopwatch.stop();
       final attempt = QuizAttemptResult(
+        attemptId: _localId,
         quizId: quizId,
         topicId: topicId,
         subjectId: subjectId,
@@ -250,7 +526,16 @@ class QuizController extends ChangeNotifier {
         elapsed: _stopwatch.elapsed,
       );
 
-      await _progressRepository.saveQuizResult(attempt);
+      if (isSpacedReview && _progressRepository is LocalProgressRepository) {
+        await _progressRepository.recordReviewResults(
+          subjectId: subjectId,
+          topicId: topicId,
+          quizId: quizId,
+          answers: attempt.answers,
+        );
+      } else if (practiceIds.isEmpty) {
+        await _progressRepository.saveQuizResult(attempt);
+      }
       _result = attempt;
       _isCompleted = true;
       return attempt;
@@ -297,6 +582,7 @@ class QuizController extends ChangeNotifier {
     );
 
     if (!isLastQuestion) {
+      AppHaptics.light();
       _currentIndex += 1;
       _selectedOptionId = currentQuestion != null
           ? _selectedByQuestion[currentQuestion!.id]
@@ -333,10 +619,12 @@ class QuizController extends ChangeNotifier {
       await _progressRepository.saveQuizResult(result);
       _result = result;
       _isCompleted = true;
+      _finishFailed = false;
       _isSubmitting = false;
       _safeNotify();
       return result;
     } catch (_) {
+      _finishFailed = true;
       _isSubmitting = false;
       _safeNotify();
       rethrow;
@@ -357,6 +645,7 @@ class QuizController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _stopwatch.stop();
     _deadlineTimer?.cancel();
     super.dispose();
   }

@@ -1,12 +1,19 @@
+import 'package:hazirol_mobile/data/mock/mock_auth_repository.dart';
+import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/core/network/push_notifications.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_back_button.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_exit_dialog.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_time_picker.dart';
+import 'evening_reminder_art.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/reward_motion.dart';
 import 'package:hazirol_mobile/core/design_system/subject_visuals.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/animated_stagger_item.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
@@ -18,10 +25,15 @@ import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_option_card.dart';
 import 'package:hazirol_mobile/features/quiz/widgets/review_question_card.dart';
 import 'package:hazirol_mobile/data/models/question.dart';
+import 'package:hazirol_mobile/data/models/quiz_result.dart';
+import 'package:hazirol_mobile/data/models/subject.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
 import 'package:hazirol_mobile/features/auth/auth_choice_screen.dart';
 import 'package:hazirol_mobile/features/onboarding/onboarding_controller.dart';
+import 'package:hazirol_mobile/features/quiz/result_reveal.dart';
+import 'package:hazirol_mobile/features/quiz/widgets/answer_streak_overlay.dart';
 import 'package:hazirol_mobile/features/quiz/widgets/feedback_banner_sheet.dart';
+import 'package:hazirol_mobile/features/quiz/widgets/question_feedback_actions.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
 class OnboardingFlowScreen extends StatefulWidget {
@@ -44,6 +56,19 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
     );
     _lastStage = _controller.stage;
     _controller.addListener(_handleStageTransition);
+  }
+
+  bool _loadedDraft = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loadedDraft) return;
+    final deps = AppScope.maybeOf(context);
+    if (deps != null && deps.authRepository is MockAuthRepository) {
+      _loadedDraft = true;
+      _controller.attachDraft(deps.profileStore);
+      _lastStage = _controller.stage;
+    }
   }
 
   void _handleStageTransition() {
@@ -78,8 +103,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
   }
 
   Future<void> _handleBack() async {
-    if ((_controller.stage == OnboardingStage.diagnosticQuiz ||
-            _controller.stage == OnboardingStage.hookResult) &&
+    if (_controller.stage == OnboardingStage.diagnosticQuiz &&
         (_controller.answers.isNotEmpty ||
             _controller.selectedOptionId != null)) {
       final leave = await showIziExitDialog(
@@ -95,8 +119,38 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
     }
   }
 
-  void _openAuthChoice(bool enableReminders) {
+  bool _asking = false;
+  Future<void> _openAuthChoice(bool enableReminders) async {
+    if (_asking) return;
+    _asking = true;
+    final push = PushNotificationCoordinator.active;
+    if (enableReminders && push != null) {
+      enableReminders = await push.allowStudy();
+      if (!mounted) return;
+      if (!enableReminders) {
+        showIziNotice(context,
+            'Bildiriş icazəsi verilmədi. Daha sonra ayarlardan qoşa bilərsən.');
+      }
+    }
+    _asking = false;
     _controller.setReminders(enableReminders);
+    if (enableReminders) {
+      final store = AppScope.maybeOf(context)?.profileStore;
+      if (push != null) {
+        await push.setReminderTime(
+          _controller.reminderHour,
+          _controller.reminderMinute,
+          store: store,
+        );
+      } else if (store != null) {
+        await PushNotificationCoordinator.writeReminderTime(
+          store,
+          _controller.reminderHour,
+          _controller.reminderMinute,
+        );
+      }
+      if (!mounted) return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => AuthChoiceScreen(
@@ -148,16 +202,13 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
                         ),
                         child: Row(
                           children: [
-                            IconButton(
-                              tooltip: isQuizStage ? 'İlk məşqdən çıx' : 'Geri',
-                              onPressed: _handleBack,
-                              icon: PhosphorIcon(
-                                isQuizStage
-                                    ? PhosphorIconsBold.x
-                                    : PhosphorIconsBold.caretLeft,
-                                color: palette.ink,
-                              ),
-                            ),
+                            if (isQuizStage)
+                              IziCloseButton(
+                                tooltip: 'İlk məşqdən çıx',
+                                onPressed: _handleBack,
+                              )
+                            else
+                              IziBackButton(onPressed: _handleBack),
                             const SizedBox(width: AppSpacing.sm),
                             Expanded(
                               child: ChunkyProgressBar(
@@ -165,6 +216,23 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
                                 color: AppColors.iziOrange,
                               ),
                             ),
+                            if (isQuizStage && _controller.totalCount > 0) ...[
+                              const SizedBox(width: AppSpacing.sm),
+                              Text(
+                                '${_controller.questionIndex + 1}/${_controller.totalCount}',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelLarge
+                                    ?.copyWith(
+                                      color: palette.questionInk,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 15,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
@@ -203,6 +271,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
                                 onContinue: _controller.continueFromResult,
                               ),
                             OnboardingStage.reminderPrompt => _ReminderStep(
+                                controller: _controller,
                                 accent: accent,
                                 onChoice: _openAuthChoice,
                               ),
@@ -212,18 +281,24 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
                     ),
                   ],
                 ),
-                ConfettiWidget(
-                  confettiController: _confettiController,
-                  blastDirectionality: BlastDirectionality.explosive,
-                  numberOfParticles: 24,
-                  gravity: 0.25,
-                  colors: [
-                    accent.primary,
-                    palette.success,
-                    palette.warning,
-                    palette.primary,
-                  ],
-                ),
+                if (isQuizStage && _controller.isCurrentCorrect)
+                  Positioned.fill(
+                    child: AnswerStreakOverlay(
+                        run: _controller.currentStreakCombo),
+                  ),
+                if (_controller.stage == OnboardingStage.hookResult)
+                  ConfettiWidget(
+                    confettiController: _confettiController,
+                    blastDirectionality: BlastDirectionality.explosive,
+                    numberOfParticles: 24,
+                    gravity: 0.25,
+                    colors: [
+                      accent.primary,
+                      palette.success,
+                      palette.warning,
+                      palette.primary,
+                    ],
+                  ),
               ],
             );
           },
@@ -342,9 +417,11 @@ class _TrackStep extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const MascotSpeechHeader(
+                MascotSpeechHeader(
                   mood: MascotMood.examReady,
-                  message: 'Nə öyrənmək istəyirsən?',
+                  message: MediaQuery.textScalerOf(context).scale(16) > 21
+                      ? 'Hədəfin nədir?'
+                      : 'Nə öyrənmək istəyirsən?',
                   subtitle: 'Hazırda magistraturaya hazırlaşa bilərik.',
                 ),
                 const SizedBox(height: AppSpacing.xl),
@@ -415,6 +492,7 @@ class _TrackStep extends StatelessWidget {
         _BottomCtaBar(
           child: TactileButton(
             label: 'DAVAM ET',
+            fontWeight: FontWeight.w700,
             onPressed: controller.selectedTrack != null
                 ? controller.continueFromTrack
                 : null,
@@ -436,8 +514,6 @@ class _LevelStep extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final trackName = controller.selectedTrack?.name ?? '';
-
     return Column(
       children: [
         Expanded(
@@ -455,8 +531,6 @@ class _LevelStep extends StatelessWidget {
                   accent: accent,
                   mood: MascotMood.thinking,
                   message: 'Hazırlığın hansı mərhələsindəsən?',
-                  subtitle:
-                      '$trackName üçün gündəlik sual sayı təklif edəcəyəm.',
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 AnimatedStaggerItem(
@@ -509,6 +583,7 @@ class _LevelStep extends StatelessWidget {
         _BottomCtaBar(
           child: TactileButton(
             label: 'DAVAM ET',
+            fontWeight: FontWeight.w700,
             backgroundColor: accent.primary,
             shadowColor: accent.shadow,
             onPressed: controller.selectedLevel != null
@@ -549,8 +624,6 @@ class _DailyGoalStep extends StatelessWidget {
                   accent: accent,
                   mood: MascotMood.focus,
                   message: 'Gündə neçə sual sənə uyğundur?',
-                  subtitle:
-                      'Bu, gündəlik məşq hədəfindir. İndi üç sualla başlayırıq.',
                 ),
                 const SizedBox(height: AppSpacing.xl),
                 AnimatedStaggerItem(
@@ -603,6 +676,7 @@ class _DailyGoalStep extends StatelessWidget {
         _BottomCtaBar(
           child: TactileButton(
             label: 'İLK 3 SUALA BAŞLA',
+            fontWeight: FontWeight.w700,
             backgroundColor: accent.primary,
             shadowColor: accent.shadow,
             onPressed: controller.startDiagnostic,
@@ -643,208 +717,178 @@ class _DiagnosticQuizStep extends StatelessWidget {
         ? Duration.zero
         : questionSlideTransitionDuration;
 
-    return Column(
-      children: [
-        Expanded(
-          child: AnimatedSwitcher(
-            duration: duration == Duration.zero
-                ? Duration.zero
-                : questionSlideTransitionDuration,
-            transitionBuilder: questionSlideTransition,
-            layoutBuilder: (current, previous) => ClipRect(
-                child: Stack(
-              fit: StackFit.expand,
-              children: [
-                for (final old in previous) IgnorePointer(child: old),
-                if (current != null) current,
-              ],
-            )),
-            child: SingleChildScrollView(
-              key: ValueKey<String>(question.id),
-              primary: false,
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                AppSpacing.sm,
-                AppSpacing.xl,
-                AppSpacing.xl,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      Container(
-                        constraints: const BoxConstraints(minHeight: 34),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: palette.questionBackground,
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                        ),
-                        child: Align(
-                          widthFactor: 1,
-                          child: Text(
-                            'Yoxlama sualı ${controller.questionIndex + 1}/${controller.totalCount}',
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelLarge
-                                ?.copyWith(
-                                  color: palette.questionInk,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12,
-                                ),
-                          ),
-                        ),
-                      ),
-                      if (controller.currentStreakCombo >= 2)
-                        TweenAnimationBuilder<double>(
-                          tween: Tween<double>(begin: 0.6, end: 1.0),
-                          duration: const Duration(milliseconds: 380),
-                          curve: Curves.elasticOut,
-                          builder: (context, scale, child) =>
-                              Transform.scale(scale: scale, child: child),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.md,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: palette.warningTint,
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.pill),
-                              border: Border.all(
-                                color: palette.warning.withValues(alpha: 0.45),
-                                width: 1.5,
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                RewardAnimation(
-                                  RewardMotion.flame,
-                                  key: ValueKey(controller.currentStreakCombo),
-                                  size: 21,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '${controller.currentStreakCombo} ardıcıl!',
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .labelLarge
-                                      ?.copyWith(
-                                        color: palette.warning,
-                                        fontSize: 12,
-                                      ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    decoration: BoxDecoration(
-                      color: palette.surface,
-                      borderRadius: BorderRadius.circular(AppRadius.lg),
-                      border: Border.all(color: palette.border, width: 1.5),
-                    ),
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(question.prompt,
-                              style: Theme.of(context).textTheme.titleLarge),
-                          if (question.hint != null)
-                            ExpansionTile(
-                              key: ValueKey(controller.isChecked),
-                              enabled: !controller.isChecked,
-                              tilePadding: EdgeInsets.zero,
-                              shape: const Border(),
-                              onExpansionChanged: (open) {
-                                if (open) {
-                                  AppHaptics.light();
-                                  Sfx.quizHint.play();
-                                }
-                              },
-                              title: const Text('İzidən ipucu'),
-                              children: [
-                                MascotSpeechHeader(
-                                  accent: accent,
-                                  message: question.hint!,
-                                  mood: MascotMood.hint,
-                                ),
-                              ],
-                            ),
-                        ]),
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  for (var i = 0; i < question.options.length; i++) ...[
-                    if (i > 0) const SizedBox(height: AppSpacing.sm + 2),
-                    TactileOptionCard(
-                      labelId: question.options[i].id,
-                      text: question.options[i].text,
-                      accentColor: AppColors.iziOrange,
-                      state: _stateFor(question, question.options[i].id),
-                      onTap: controller.isChecked
-                          ? null
-                          : () =>
-                              controller.selectOption(question.options[i].id),
-                    ),
-                  ],
-                ],
-              ),
-            ),
+    final actionButton = controller.isChecked
+        ? TactileButton(
+            label: controller.isLastQuestion ? 'NƏTİCƏMƏ BAX' : 'NÖVBƏTİ',
+            variant: controller.isCurrentCorrect
+                ? TactileButtonVariant.success
+                : TactileButtonVariant.error,
+            fontSize: FeedbackBannerSheet.buttonFontSize,
+            fontWeight: FeedbackBannerSheet.buttonFontWeight,
+            letterSpacing: FeedbackBannerSheet.buttonLetterSpacing,
+            onPressed: controller.nextFromQuestion,
+          )
+        : TactileButton(
+            label: 'YOXLA',
+            backgroundColor: accent.primary,
+            shadowColor: accent.shadow,
+            fontSize: FeedbackBannerSheet.buttonFontSize,
+            fontWeight: FeedbackBannerSheet.buttonFontWeight,
+            letterSpacing: FeedbackBannerSheet.buttonLetterSpacing,
+            onPressed: controller.selectedOptionId != null
+                ? controller.checkAnswer
+                : null,
+          );
+
+    return QuizDockLayout(
+      isChecked: controller.isChecked,
+      actionButton: actionButton,
+      body: AnimatedSwitcher(
+        duration: duration == Duration.zero
+            ? Duration.zero
+            : questionSlideTransitionDuration,
+        transitionBuilder: questionSlideTransition,
+        layoutBuilder: (current, previous) => ClipRect(
+            child: Stack(
+          fit: StackFit.expand,
+          children: [
+            for (final old in previous) IgnorePointer(child: old),
+            if (current != null) current,
+          ],
+        )),
+        child: SingleChildScrollView(
+          key: ValueKey<String>(question.id),
+          primary: false,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.sm,
+            AppSpacing.xl,
+            AppSpacing.xl,
           ),
-        ),
-        AnimatedSwitcher(
-          duration: duration,
-          layoutBuilder: (current, previous) => Stack(
-            alignment: Alignment.bottomCenter,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final old in previous) IgnorePointer(child: old),
-              if (current != null) current,
-            ],
-          ),
-          child: controller.isChecked
-              ? FeedbackBannerSheet(
-                  key: const ValueKey('onboarding_feedback'),
-                  isCorrect: controller.isCurrentCorrect,
-                  correctOptionId: question.correctOptionId,
-                  explanation: question.explanation,
-                  isLastQuestion: controller.isLastQuestion,
-                  isSubmitting: false,
-                  continueLabel: controller.isLastQuestion
-                      ? 'Nəticəmə bax'
-                      : 'Növbəti sual',
-                  onContinue: controller.nextFromQuestion,
-                )
-              : _BottomCtaBar(
-                  key: const ValueKey('onboarding_check'),
-                  child: TactileButton(
-                    label: 'Yoxla',
-                    backgroundColor: accent.primary,
-                    shadowColor: accent.shadow,
-                    onPressed: controller.selectedOptionId != null
-                        ? controller.checkAnswer
-                        : null,
+              if (controller.currentStreakCombo >= 2) ...[
+                TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0.6, end: 1.0),
+                  duration: const Duration(milliseconds: 380),
+                  curve: Curves.elasticOut,
+                  builder: (context, scale, child) =>
+                      Transform.scale(scale: scale, child: child),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.md,
+                      vertical: 5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: palette.warningTint,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                      border: Border.all(
+                        color: palette.warning.withValues(alpha: 0.45),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppSvgIcon(
+                          AppIconAssets.streakFlame,
+                          key: ValueKey(controller.currentStreakCombo),
+                          size: 21,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${controller.currentStreakCombo} ardıcıl!',
+                          style:
+                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                                    color: palette.brightness == Brightness.dark
+                                        ? palette.warning
+                                        : const Color(0xFF9C4900),
+                                    fontSize: 12,
+                                  ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
+                const SizedBox(height: AppSpacing.md),
+              ],
+              Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(question.prompt,
+                        style: Theme.of(context).textTheme.titleLarge),
+                    if (question.hint != null)
+                      ExpansionTile(
+                        key: ValueKey(controller.isChecked),
+                        enabled: !controller.isChecked,
+                        tilePadding: EdgeInsets.zero,
+                        shape: const Border(),
+                        onExpansionChanged: (open) {
+                          if (open) {
+                            AppHaptics.light();
+                            Sfx.quizHint.play();
+                          }
+                        },
+                        title: const Text('İzidən ipucu'),
+                        children: [
+                          MascotSpeechHeader(
+                            accent: accent,
+                            message: question.hint!,
+                            mood: MascotMood.hint,
+                          ),
+                        ],
+                      ),
+                  ]),
+              const SizedBox(height: AppSpacing.sm),
+              for (var i = 0; i < question.options.length; i++) ...[
+                if (i > 0) const SizedBox(height: AppSpacing.sm + 2),
+                TactileOptionCard(
+                  labelId: question.options[i].id,
+                  text: question.options[i].text,
+                  accentColor: AppColors.iziOrange,
+                  selected:
+                      controller.selectedOptionId == question.options[i].id,
+                  state: _stateFor(question, question.options[i].id),
+                  onTap: controller.isChecked
+                      ? null
+                      : () => controller.selectOption(question.options[i].id),
+                ),
+              ],
+            ],
+          ),
         ),
-      ],
+      ),
+      feedback: controller.isChecked
+          ? FeedbackBannerSheet(
+              key: const ValueKey('onboarding_feedback'),
+              isCorrect: controller.isCurrentCorrect,
+              correctOptionId: question.correctOptionId,
+              explanation: question.explanation,
+              isLastQuestion: controller.isLastQuestion,
+              isSubmitting: false,
+              hideButton: true,
+              continueLabel:
+                  controller.isLastQuestion ? 'NƏTİCƏMƏ BAX' : 'NÖVBƏTİ',
+              onShare: () => shareQuestion(
+                context,
+                question,
+                quizTitle: 'İlkin yoxlama',
+              ),
+              onReport: () => showQuestionReportSheet(
+                context,
+                quizId: 'onboarding_diagnostic',
+                question: question,
+                quizTitle: 'İlkin yoxlama',
+              ),
+              onContinue: controller.nextFromQuestion,
+            )
+          : null,
     );
   }
 }
 
-class _HookResultStep extends StatelessWidget {
+class _HookResultStep extends StatefulWidget {
   const _HookResultStep({
     required this.controller,
     required this.accent,
@@ -854,6 +898,32 @@ class _HookResultStep extends StatelessWidget {
   final OnboardingController controller;
   final SubjectAccent accent;
   final VoidCallback onContinue;
+
+  @override
+  State<_HookResultStep> createState() => _HookResultStepState();
+}
+
+class _HookResultStepState extends State<_HookResultStep> {
+  late Future<int> _xpFuture;
+  bool _reviewExpanded = false;
+
+  OnboardingController get controller => widget.controller;
+  SubjectAccent get accent => widget.accent;
+  VoidCallback get onContinue => widget.onContinue;
+
+  @override
+  void initState() {
+    super.initState();
+    _xpFuture = Future.value(controller.earnedXp);
+  }
+
+  @override
+  void didUpdateWidget(_HookResultStep oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller.earnedXp != controller.earnedXp) {
+      _xpFuture = Future.value(controller.earnedXp);
+    }
+  }
 
   int get _missed => controller.totalCount - controller.correctCount;
 
@@ -867,8 +937,11 @@ class _HookResultStep extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final theme = Theme.of(context).textTheme;
     final track = controller.selectedTrack;
     final answers = controller.answers;
+    final ink = accent.inkFor(palette.brightness);
+    final reduced = MediaQuery.disableAnimationsOf(context);
 
     if (answers.isEmpty) {
       return Center(
@@ -884,6 +957,9 @@ class _HookResultStep extends StatelessWidget {
               const SizedBox(height: AppSpacing.xl),
               TactileButton(
                   label: 'İstiqaməti dəyiş',
+                  fontSize: FeedbackBannerSheet.buttonFontSize,
+                  fontWeight: FeedbackBannerSheet.buttonFontWeight,
+                  letterSpacing: FeedbackBannerSheet.buttonLetterSpacing,
                   onPressed: controller.returnToTracks),
             ],
           ),
@@ -891,142 +967,253 @@ class _HookResultStep extends StatelessWidget {
       );
     }
 
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpacing.xl,
-          AppSpacing.md,
-          AppSpacing.xl,
-          AppSpacing.xxl,
-        ),
-        child: Column(
-          children: [
-            HazirolMascot(
-              size: 100,
-              mood: _missed == 0 ? MascotMood.highFive : MascotMood.review,
-              accent: accent,
+    final summaryContent = Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xl),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          StarRatingRow(
+            earned: controller.earnedStars,
+            size: 30,
+            spacing: 10,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            _headline,
+            textAlign: TextAlign.center,
+            style: theme.headlineMedium?.copyWith(
+              color: ink,
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: AppSpacing.sm),
-            StarRatingRow(
-              earned: controller.earnedStars,
-              size: 32,
-              spacing: 10,
-            ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            _message,
+            textAlign: TextAlign.center,
+            style: theme.bodyMedium?.copyWith(color: palette.muted),
+          ),
+          if (track != null) ...[
             const SizedBox(height: AppSpacing.md),
-            Text(
-              _headline,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-            const SizedBox(height: AppSpacing.xs),
-            Text(
-              _message,
-              textAlign: TextAlign.center,
-              style: Theme.of(context)
-                  .textTheme
-                  .bodyMedium
-                  ?.copyWith(color: palette.muted),
-            ),
-            const SizedBox(height: AppSpacing.lg),
             Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(AppSpacing.lg),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.md,
+                vertical: 6,
+              ),
               decoration: BoxDecoration(
                 color: palette.surface,
-                borderRadius: BorderRadius.circular(AppRadius.xl),
-                border: Border.all(color: palette.border, width: 1.5),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(
+                  color: palette.border,
+                  width: 1.5,
+                ),
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: _ResultPillBox(
-                      label: 'Nəticə',
-                      value: '${controller.scorePercent}%',
-                      color: accent.primary,
-                      tint: accent.tint(palette.brightness),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: TweenAnimationBuilder<int>(
-                      tween: IntTween(begin: 0, end: controller.earnedXp),
-                      duration: const Duration(milliseconds: 600),
-                      builder: (context, xp, _) => _ResultPillBox(
-                        showXp: true,
-                        label: 'Qazanılan',
-                        value: '+$xp XP',
-                        color: palette.warning,
-                        tint: palette.warningTint,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  Expanded(
-                    child: _ResultPillBox(
-                      label: 'Gündəlik hədəf',
-                      value: '${controller.selectedDailyGoal}/gün',
-                      color: palette.success,
-                      tint: palette.successTint,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (_missed > 0)
-              ExpansionTile(
-                title: const Text('İzi ilə təkrar'),
-                tilePadding: EdgeInsets.zero,
-                shape: const Border(),
-                children: [
-                  for (final (index, answer) in answers.indexed)
-                    if (!answer.isCorrect)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        child: ReviewQuestionCard(
-                            number: index + 1,
-                            answered: answer,
-                            accent: accent),
-                      ),
-                ],
-              ),
-            if (track != null) ...[
-              const SizedBox(height: AppSpacing.md),
-              Text(
+              child: Text(
                 '${track.name} • ${controller.correctCount}/${controller.totalCount} düzgün cavab',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: palette.muted,
-                      fontWeight: FontWeight.w600,
-                    ),
+                textAlign: TextAlign.center,
+                style: theme.bodyMedium?.copyWith(
+                  color: palette.ink,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
               ),
-            ],
-            const SizedBox(height: AppSpacing.xl),
-            TactileButton(
-              label: 'DAVAM ET',
-              backgroundColor: accent.primary,
-              shadowColor: accent.shadow,
-              onPressed: onContinue,
             ),
           ],
-        ),
+          if (_missed > 0) ...[
+            const SizedBox(height: AppSpacing.xl),
+            Container(
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                border: Border.all(
+                  color: palette.border,
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: palette.border,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(
+                      AppRadius.lg,
+                    ),
+                    onTap: () {
+                      AppHaptics.light();
+                      setState(() => _reviewExpanded = !_reviewExpanded);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.lg,
+                        vertical: AppSpacing.md + 2,
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: palette.errorTint,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Icon(
+                              Icons.menu_book_rounded,
+                              size: 18,
+                              color: palette.error,
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(
+                            child: Text(
+                              'İzi ilə təkrar',
+                              style: theme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.errorTint,
+                              borderRadius: BorderRadius.circular(
+                                AppRadius.pill,
+                              ),
+                            ),
+                            child: Text(
+                              '$_missed səhv',
+                              style: theme.labelLarge?.copyWith(
+                                color: palette.error,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: AppSpacing.xs),
+                          AnimatedRotation(
+                            turns: _reviewExpanded ? 0.5 : 0,
+                            duration: reduced
+                                ? Duration.zero
+                                : const Duration(
+                                    milliseconds: 220,
+                                  ),
+                            child: Icon(
+                              Icons.keyboard_arrow_down_rounded,
+                              color: palette.muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  AnimatedSize(
+                    duration: reduced
+                        ? Duration.zero
+                        : const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    child: _reviewExpanded
+                        ? Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.md,
+                              0,
+                              AppSpacing.md,
+                              AppSpacing.md,
+                            ),
+                            child: Column(
+                              children: [
+                                for (final (index, answer) in answers.indexed)
+                                  if (!answer.isCorrect)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: AppSpacing.sm,
+                                      ),
+                                      child: ReviewQuestionCard(
+                                        number: index + 1,
+                                        answered: answer,
+                                        accent: accent,
+                                      ),
+                                    ),
+                              ],
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
+    );
+
+    final subject = Subject(
+      id: track?.id ?? 'track_mag',
+      code: track?.code ?? 'MAGISTRATURA',
+      name: track?.name ?? 'İlkin yoxlama',
+      description: track?.subtitle ?? '',
+      accentKey: track?.accentKey ?? 'general',
+      iconKey: track?.iconKey ?? 'graduation',
+      ordinal: track?.ordinal ?? 1,
+      topicCount: 0,
+    );
+    final result = QuizAttemptResult(
+      quizId: 'onboarding_diagnostic',
+      topicId: 'onboarding',
+      subjectId: subject.id,
+      quizTitle: 'İlkin yoxlama',
+      answers: answers,
+      elapsed: controller.diagnosticElapsed,
+    );
+
+    return ResultReveal(
+      result: result,
+      subject: subject,
+      xp: _xpFuture,
+      gain: null,
+      safeTop: false,
+      summaryContent: summaryContent,
+      summaryActionLabel: 'DAVAM ET',
+      summaryActionColor: accent.primary,
+      summaryActionShadow: accent.shadow,
+      onSummaryAction: onContinue,
     );
   }
 }
 
 class _ReminderStep extends StatelessWidget {
   const _ReminderStep({
+    required this.controller,
     required this.accent,
     required this.onChoice,
   });
 
+  final OnboardingController controller;
   final SubjectAccent accent;
   final ValueChanged<bool> onChoice;
 
+  Future<void> _pickTime(BuildContext context) async {
+    final picked = await showIziTimePicker(
+      context,
+      initialTime: TimeOfDay(
+        hour: controller.reminderHour,
+        minute: controller.reminderMinute,
+      ),
+      accent: accent,
+    );
+    if (picked != null) {
+      controller.setReminderTime(picked.hour, picked.minute);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-
+    final isEvening = controller.reminderHour >= 17;
+    final timeLabel = controller.reminderTimeLabel;
     return SafeArea(
         top: false,
         child: SingleChildScrollView(
@@ -1038,72 +1225,33 @@ class _ReminderStep extends StatelessWidget {
           ),
           child: Column(
             children: [
-              MascotSpeechHeader(
+              Text(
+                  isEvening
+                      ? 'Axşam məşqini xatırladım?'
+                      : 'Gündəlik məşqi xatırladım?',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w700, color: context.palette.ink)),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                  'Hər gün bildiriş ala bilərsən. Sənə uyğun saatı seç.',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyLarge
+                      ?.copyWith(color: context.palette.muted)),
+              const SizedBox(height: AppSpacing.md),
+              EveningReminderArt(timeLabel: timeLabel),
+              const SizedBox(height: AppSpacing.md),
+              IziReminderTimeChip(
+                timeLabel: timeLabel,
                 accent: accent,
-                mood: MascotMood.goodNight,
-                message: 'Axşam məşqini xatırladım?',
-                subtitle:
-                    'Hələlik yalnız seçimini saxlayırıq. Bildiriş göndərilmir.',
+                onTap: () => _pickTime(context),
               ),
-              const SizedBox(height: AppSpacing.xxl),
-              AnimatedStaggerItem(
-                index: 0,
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(AppSpacing.lg),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(AppRadius.xl),
-                    border: Border.all(color: palette.borderStrong, width: 1.8),
-                    boxShadow: [
-                      BoxShadow(
-                        color: palette.border,
-                        offset: const Offset(0, 4),
-                        blurRadius: 0,
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          color: palette.warningTint,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        child: const RewardAnimation(RewardMotion.repair),
-                      ),
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Hazır Ol • Nümunə',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .labelLarge
-                                  ?.copyWith(
-                                    color: accent.primary,
-                                    fontSize: 12,
-                                  ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Bir az vaxtın var? Gəl, bir sualdan başlayaq.',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.xxl),
+              const SizedBox(height: AppSpacing.lg),
               TactileButton(
                 label: 'BƏLİ, İSTƏYİRƏM',
+                fontWeight: FontWeight.w700,
                 icon: PhosphorIconsFill.checkCircle,
                 backgroundColor: accent.primary,
                 shadowColor: accent.shadow,
@@ -1112,6 +1260,7 @@ class _ReminderStep extends StatelessWidget {
               const SizedBox(height: AppSpacing.sm),
               TactileButton(
                 label: 'İNDİ YOX',
+                fontWeight: FontWeight.w700,
                 variant: TactileButtonVariant.ghost,
                 onPressed: () => onChoice(false),
               ),
@@ -1121,64 +1270,8 @@ class _ReminderStep extends StatelessWidget {
   }
 }
 
-class _ResultPillBox extends StatelessWidget {
-  const _ResultPillBox({
-    this.showXp = false,
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.tint,
-  });
-
-  final bool showXp;
-  final String label;
-  final String value;
-  final Color color;
-  final Color tint;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        vertical: AppSpacing.md,
-        horizontal: AppSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: tint,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Column(
-        children: [
-          if (showXp) const RewardAnimation(RewardMotion.xp, size: 32),
-          Text(
-            value,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w800,
-                ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: palette.muted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _BottomCtaBar extends StatelessWidget {
   const _BottomCtaBar({
-    super.key,
     required this.child,
   });
 
@@ -1335,7 +1428,8 @@ class _TactileSelectCardState extends State<_TactileSelectCard> {
                                 .textTheme
                                 .labelLarge
                                 ?.copyWith(
-                                  color: Colors.white,
+                                  color:
+                                      AppColors.onAccent(widget.accent.primary),
                                   fontSize: 10,
                                 ),
                           ),

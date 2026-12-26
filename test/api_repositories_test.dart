@@ -1,20 +1,36 @@
+import 'package:hazirol_mobile/data/models/daily_records.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:firebase_core/firebase_core.dart';
+// ignore: depend_on_referenced_packages
+import 'package:firebase_core_platform_interface/firebase_core_platform_interface.dart'
+    show MethodChannelFirebase;
+// ignore: depend_on_referenced_packages
+import 'package:firebase_core_platform_interface/test.dart';
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel, MissingPluginException;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/app/hazirol_app.dart';
+import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/design_system/theme_controller.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/network_image_view.dart';
 import 'package:hazirol_mobile/core/network/api_constants.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
 import 'package:hazirol_mobile/data/api/api_catalog_repository.dart';
+import 'package:hazirol_mobile/data/api/api_energy_controller.dart';
+import 'package:hazirol_mobile/data/api/api_extras_repository.dart';
 import 'package:hazirol_mobile/data/api/api_leaderboard_repository.dart';
 import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
 import 'package:hazirol_mobile/data/api/api_quiz_repository.dart';
 import 'package:hazirol_mobile/data/api/api_reward_repository.dart';
+import 'package:hazirol_mobile/data/api/api_social_repository.dart';
 import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
 import 'package:hazirol_mobile/data/mock/local_reward_repository.dart';
 import 'package:hazirol_mobile/data/mock/mock_catalog_repository.dart';
@@ -23,6 +39,11 @@ import 'package:hazirol_mobile/data/mock/mock_quiz_repository.dart';
 import 'package:hazirol_mobile/data/models/topic.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/data/repositories/leaderboard_repository.dart';
+import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
+import 'package:hazirol_mobile/features/profile/avatar/avatar_editor.dart';
+import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
+import 'package:hazirol_mobile/features/profile/avatar/avatar_view.dart';
+import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
 import 'package:hazirol_mobile/features/quiz/quiz_controller.dart';
 import 'package:hazirol_mobile/features/subjects/subjects_controller.dart';
 import 'package:http/http.dart' as http;
@@ -56,6 +77,69 @@ String _makeJwt({
 }
 
 void main() {
+  testWidgets('iOS registers FCM after APNs becomes available', (tester) async {
+    setupFirebaseCoreMocks();
+    await Firebase.initializeApp();
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    const channel = MethodChannel('plugins.flutter.io/firebase_messaging');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      debugDefaultTargetPlatformOverride = null;
+      MethodChannelFirebase.appInstances.clear();
+      MethodChannelFirebase.isCoreInitialized = false;
+      TestFirebaseCoreHostApi.setUp(null);
+    });
+
+    var apnsReady = false;
+    final messagingCalls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      messagingCalls.add(call.method);
+      return switch (call.method) {
+        'Messaging#getAPNSToken' => {'token': apnsReady ? 'apns' : null},
+        'Messaging#getToken' => {'token': 'fcm'},
+        _ => throw MissingPluginException(call.method),
+      };
+    });
+
+    final store = MemoryKeyValueStore();
+    final accessToken = _makeJwt();
+    await store.write('api_access_token', accessToken);
+    final registrations = <http.Request>[];
+    final auth = ApiAuthRepository(
+      store: store,
+      httpClient: MockClient((request) async {
+        if (request.url.path == ApiConstants.pushTokens) {
+          registrations.add(request);
+          return http.Response('', 200);
+        }
+        return http.Response('{}', 404);
+      }),
+    );
+
+    final sync = auth.syncPushToken();
+    await tester.pump();
+    expect(messagingCalls, ['Messaging#getAPNSToken']);
+    expect(registrations, isEmpty);
+
+    apnsReady = true;
+    await tester.pump(const Duration(seconds: 1));
+    await sync;
+    expect(registrations, hasLength(1));
+    expect(
+      registrations.single.headers['Authorization'],
+      'Bearer $accessToken',
+    );
+    expect(jsonDecode(registrations.single.body), {
+      'token': 'fcm',
+      'platform': 'IOS',
+      'locale': 'az',
+    });
+    expect(auth.cachedFcmToken, 'fcm');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   group('Swagger contract verification (api-docs.json)', () {
     final spec = jsonDecode(File('api-docs.json').readAsStringSync())
         as Map<String, dynamic>;
@@ -85,18 +169,27 @@ void main() {
       'changePassword': ApiConstants.changePassword,
       'setPassword': ApiConstants.setPassword,
       'googleMobile': ApiConstants.googleMobile,
+      'appleMobile': ApiConstants.appleMobile,
+      'me': ApiConstants.me,
+      'meOnboarding': ApiConstants.meOnboarding,
+      'meOnboardingDiagnostic': ApiConstants.meOnboardingDiagnostic,
+      'mePreferences': ApiConstants.mePreferences,
       'updateUser': ApiConstants.updateUser,
       'myTracks': ApiConstants.myTracks,
       'myTrack': ApiConstants.myTrack(x),
       'myTrackActive': ApiConstants.myTrackActive(x),
       'devices': ApiConstants.devices,
+      'myDevice': ApiConstants.myDevice(x),
       'catalogTracks': ApiConstants.catalogTracks,
       'subjects': ApiConstants.subjects,
+      'freeSamples': ApiConstants.freeSamples,
       'subjectTopics': ApiConstants.subjectTopics(x),
       'subjectMocks': ApiConstants.subjectMocks(x),
+      'topicMocks': ApiConstants.topicMocks(x),
       'topicQuizzes': ApiConstants.topicQuizzes(x),
       'generalMocks': ApiConstants.generalMocks,
       'attempts': ApiConstants.attempts,
+      'attemptsCustomPractice': ApiConstants.attemptsCustomPractice,
       'attemptsHistory': ApiConstants.attemptsHistory,
       'attemptsInProgress': ApiConstants.attemptsInProgress,
       'attempt': ApiConstants.attempt(x),
@@ -105,20 +198,92 @@ void main() {
       'attemptProgress': ApiConstants.attemptProgress(x),
       'attemptAnswer': ApiConstants.attemptAnswer(x, x),
       'attemptFlag': ApiConstants.attemptFlag(x, x),
+      'examMistakes': ApiConstants.examMistakes,
+      'examMistakesSummary': ApiConstants.examMistakesSummary,
+      'examMistakesReplay': ApiConstants.examMistakesReplay,
+      'examMistake': ApiConstants.examMistake(x),
+      'weakTopicsReview': ApiConstants.weakTopicsReview,
+      'questionReport': ApiConstants.questionReport(x),
+      'contentSaved': ApiConstants.contentSaved,
+      'contentSavedIds': ApiConstants.contentSavedIds,
+      'contentSavedItem': ApiConstants.contentSavedItem(x, x),
+      'topicNote': ApiConstants.topicNote(x),
+      'energy': ApiConstants.energy,
+      'energyClaimDailyFree': ApiConstants.energyClaimDailyFree,
+      'energyConsume': ApiConstants.energyConsume,
+      'energyRefill': ApiConstants.energyRefill,
+      'energyClaimAdReward': ApiConstants.energyClaimAdReward,
+      'wallet': ApiConstants.wallet,
+      'walletTransactions': ApiConstants.walletTransactions,
+      'rewardsState': ApiConstants.rewardsState,
+      'rewardsAdsClaim': ApiConstants.rewardsAdsClaim,
+      'rewardsChestDailyClaim': ApiConstants.rewardsChestDailyClaim,
+      'rewardsChestGoalClaim': ApiConstants.rewardsChestGoalClaim,
+      'rewardsChestTopicClaim': ApiConstants.rewardsChestTopicClaim,
+      'rewardsStreakRepair': ApiConstants.rewardsStreakRepair,
+      'shopItems': ApiConstants.shopItems,
+      'shopPurchase': ApiConstants.shopPurchase,
+      'shopHintsConsume': ApiConstants.shopHintsConsume,
       'progressOverview': ApiConstants.progressOverview,
       'progressStatistics': ApiConstants.progressStatistics,
+      'progressRecords': ApiConstants.progressRecords,
       'progressGoal': ApiConstants.progressGoal,
+      'progressAnalytics': ApiConstants.progressAnalytics,
+      'progressDailyPlan': ApiConstants.progressDailyPlan,
+      'progressExamPrep': ApiConstants.progressExamPrep,
+      'progressPrediction': ApiConstants.progressPrediction,
       'progressSubjectTopics': ApiConstants.progressSubjectTopics(x),
       'gamificationProfile': ApiConstants.gamificationProfile,
+      'gamificationAchievements': ApiConstants.gamificationAchievements,
+      'gamificationMedals': ApiConstants.gamificationMedals,
+      'gamificationXpHistory': ApiConstants.gamificationXpHistory,
       'checkIn': ApiConstants.checkIn,
+      'leaderboardDaily': ApiConstants.leaderboardDaily,
       'leaderboardWeekly': ApiConstants.leaderboardWeekly,
       'leaderboardMonthly': ApiConstants.leaderboardMonthly,
+      'leaderboardYearly': ApiConstants.leaderboardYearly,
       'leaderboardAllTime': ApiConstants.leaderboardAllTime,
-      'billingCoins': ApiConstants.billingCoins,
-      'billingCoinsTransactions': ApiConstants.billingCoinsTransactions,
+      'publicProfile': ApiConstants.publicProfile(x),
+      'entitlementsAccess': ApiConstants.entitlementsAccess,
+      'billingDiamonds': ApiConstants.billingDiamonds,
+      'billingDiamondsTransactions': ApiConstants.billingDiamondsTransactions,
+      'billingStore': ApiConstants.billingStore,
+      'billingSubscription': ApiConstants.billingSubscription,
+      'billingSubscriptionCancel': ApiConstants.billingSubscriptionCancel,
+      'billingSubscriptionSubject': ApiConstants.billingSubscriptionSubject,
+      'billingPurchases': ApiConstants.billingPurchases,
+      'billingPayments': ApiConstants.billingPayments,
+      'billingReferral': ApiConstants.billingReferral,
+      'billingReferralApply': ApiConstants.billingReferralApply,
+      'billingExamPackTopic': ApiConstants.billingExamPackTopic(x),
+      'billingPromoMine': ApiConstants.billingPromoMine,
+      'billingPromoQuote': ApiConstants.billingPromoQuote,
+      'billingPromoRedeem': ApiConstants.billingPromoRedeem,
+      'socialFeed': ApiConstants.socialFeed,
+      'socialStories': ApiConstants.socialStories,
+      'socialStorySeen': ApiConstants.socialStorySeen(x),
+      'socialActivity': ApiConstants.socialActivity,
+      'socialActivityRead': ApiConstants.socialActivityRead,
+      'socialPostAnswer': ApiConstants.socialPostAnswer(x),
+      'socialPostKudos': ApiConstants.socialPostKudos(x),
+      'socialSuggestions': ApiConstants.socialSuggestions,
+      'socialUsersSearch': ApiConstants.socialUsersSearch,
+      'socialUserFollow': ApiConstants.socialUserFollow(x),
+      'socialUserFollowers': ApiConstants.socialUserFollowers(x),
+      'socialUserFollowing': ApiConstants.socialUserFollowing(x),
       'mobileHome': ApiConstants.mobileHome,
+      'mobileBanners': ApiConstants.mobileBanners,
+      'mobileWidgetSnapshot': ApiConstants.mobileWidgetSnapshot,
+      'notifications': ApiConstants.notifications,
       'notificationPreferences': ApiConstants.notificationPreferences,
       'pushTokens': ApiConstants.pushTokens,
+      'publicFaqs': ApiConstants.publicFaqs,
+      'legal': ApiConstants.legal(x),
+      'supportMessages': ApiConstants.supportMessages,
+      'publicContactUs': ApiConstants.publicContactUs,
+      'fileImageUpload': ApiConstants.fileImageUpload,
+      'fileDownload': ApiConstants.fileDownload(x),
+      'fileUrl': ApiConstants.fileUrl(x),
     };
 
     for (final entry in constants.entries) {
@@ -131,7 +296,7 @@ void main() {
 
     test('API repositories only call documented method+path pairs', () {
       final callPattern = RegExp(
-        r'_client\s*\.\s*(get|getList|post|postRawString|put|patch|delete)\s*\(\s*ApiConstants\.(\w+)',
+        r'_client\s*\.\s*(get|getList|post|postMultipart|postRawString|put|patch|delete)\s*\(\s*ApiConstants\.(\w+)',
         multiLine: true,
       );
       final files = Directory('lib/data/api')
@@ -144,7 +309,7 @@ void main() {
         for (final m in callPattern.allMatches(source)) {
           final method = switch (m.group(1)!) {
             'getList' => 'GET',
-            'postRawString' => 'POST',
+            'postRawString' || 'postMultipart' => 'POST',
             final other => other.toUpperCase(),
           };
           final constant = m.group(2)!;
@@ -310,7 +475,7 @@ void main() {
           });
         }
 
-        if (path == ApiConstants.billingCoins && method == 'GET') {
+        if (path == ApiConstants.billingDiamonds && method == 'GET') {
           return jsonRes({'balance': 18});
         }
 
@@ -399,6 +564,25 @@ void main() {
           });
         }
 
+        if (path == ApiConstants.rewardsState && method == 'GET') {
+          return jsonRes({
+            'balance': 18,
+            'dayOrdinal': 20446,
+            'streak': 4,
+            'longestStreak': 5,
+            'dailyChest': {'claimed': false, 'available': true, 'diamonds': 10},
+            'goalChest': {'claimed': false, 'available': false, 'diamonds': 15},
+            'topicChests': const [],
+            'practiceDays': [20446],
+            'frozenDays': const [],
+            'repairs': const [],
+          });
+        }
+
+        if (path == ApiConstants.shopItems && method == 'GET') {
+          return jsonRes({'balance': 18, 'items': const []});
+        }
+
         if (path == ApiConstants.subjectTopics(subjectId) && method == 'GET') {
           return jsonRes([
             {
@@ -481,17 +665,37 @@ void main() {
 
         if (path == ApiConstants.attemptAnswer(attemptId, q1Id) &&
             method == 'PUT') {
-          answered[q1Id] =
-              (jsonDecode(request.body) as Map<String, dynamic>)['label']
-                  as String?;
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final label = body['label'] as String?;
+          answered[q1Id] = label;
+          if (body['check'] == true) {
+            return jsonRes({
+              'questionId': q1Id,
+              'selectedLabel': label,
+              'correctLabel': 'B',
+              'outcome': label == 'B' ? 'CORRECT' : 'WRONG',
+              'explanation': 'Hər addım 2 dəfə artır.',
+              'locked': true,
+            });
+          }
           return http.Response('', 200);
         }
 
         if (path == ApiConstants.attemptAnswer(attemptId, q2Id) &&
             method == 'PUT') {
-          answered[q2Id] =
-              (jsonDecode(request.body) as Map<String, dynamic>)['label']
-                  as String?;
+          final body = jsonDecode(request.body) as Map<String, dynamic>;
+          final label = body['label'] as String?;
+          answered[q2Id] = label;
+          if (body['check'] == true) {
+            return jsonRes({
+              'questionId': q2Id,
+              'selectedLabel': label,
+              'correctLabel': 'B',
+              'outcome': label == 'B' ? 'CORRECT' : 'WRONG',
+              'explanation': null,
+              'locked': true,
+            });
+          }
           return http.Response('', 200);
         }
 
@@ -752,7 +956,6 @@ void main() {
 
       await tester.pumpWidget(
         HazirolApp(
-          useGoogleFonts: false,
           dependencies: AppDependencies(
             rewards: rewards,
             authRepository: auth,
@@ -766,35 +969,61 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Salam, Aysel!'), findsOneWidget);
+      expect(find.byKey(const Key('home_module_banner')), findsOneWidget);
+      expect(find.text('BÖLMƏ 1 · MAGİSTRATURA'), findsOneWidget);
       expect(find.text('Məntiq'), findsOneWidget);
-
-      await tester.tap(find.text('Məntiq'));
-      await tester.pumpAndSettle();
 
       expect(find.text('Ədədi ardıcıllıqlar'), findsOneWidget);
       await tester.tap(find.text('Ədədi ardıcıllıqlar'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Variant 1'), findsOneWidget);
-      await tester.tap(find.text('Testə başla'));
+      expect(find.textContaining('Variant 1'), findsOneWidget);
+      await tester.tap(find.text('BAŞLA: +20 XP'));
       await tester.pumpAndSettle();
 
-      // Question 1: select B and advance (server-graded mode skips fake per-question banner)
+      // Question 1: untimed server lesson checks immediately via check:true
       expect(find.text('1/2'), findsOneWidget);
       await tester.tap(find.text('B'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Davam et'));
+      await tester.tap(find.text('YOXLA'));
+      await tester.pumpAndSettle();
+      expect(find.text('Hər addım 2 dəfə artır.'), findsOneWidget);
+      await tester.tap(find.text('DAVAM ET'));
       await tester.pumpAndSettle();
 
-      // Question 2: select A and finish
+      // Question 2: select wrong A, verify feedback banner, then complete retry
       expect(find.text('2/2'), findsOneWidget);
       await tester.tap(find.text('A'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Nəticəyə bax'));
+      await tester.tap(find.text('YOXLA'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('DAVAM ET'));
       await tester.pumpAndSettle();
 
-      // Server result screen
+      // Retry phase replays missed Q2 locally without re-submitting locked PUT
+      expect(find.text('Səhv təkrarı'), findsOneWidget);
+      await tester.tap(find.text('B'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('YOXLA'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('NƏTİCƏYƏ BAX'));
+      await tester.pumpAndSettle();
+
+      // Close the automatic first-test celebration before inspecting the result.
+      for (var i = 0;
+          i < 20 && find.text('NÖVBƏTİ').evaluate().isNotEmpty;
+          i++) {
+        await tester.tap(find.text('NÖVBƏTİ'));
+        await tester.pumpAndSettle();
+      }
+      for (var i = 0;
+          i < 20 && find.text('Növbəti').evaluate().isNotEmpty;
+          i++) {
+        await tester.tap(find.text('Növbəti'));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Keç'));
+      await tester.pumpAndSettle();
       expect(find.text('50%'), findsOneWidget);
       await tester.ensureVisible(find.text('İzi ilə təkrar'));
       await tester.tap(find.text('İzi ilə təkrar'));
@@ -810,13 +1039,9 @@ void main() {
       await tester.ensureVisible(find.text('Mövzulara qayıt'));
       await tester.tap(find.text('Mövzulara qayıt'));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Geri'));
-      await tester.pumpAndSettle();
 
-      // Switch to Liderlər tab (with 1 completed test, locked gate is shown; verify real data in Profile tab)
-      await tester.tap(find.byTooltip('Daha çox'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Profil'));
+      // Switch to Liderlər tab (with 1 completed test, locked gate is shown; verify real data in Profile)
+      await tester.tap(find.byKey(const Key('home_avatar_profile_button')));
       await tester.pumpAndSettle();
       expect(find.text('Aysel Məmmədova'), findsOneWidget);
       expect(find.text('Magistratura'), findsOneWidget);
@@ -923,7 +1148,7 @@ void main() {
             status: 401,
           );
         }
-        if (req.url.path == ApiConstants.billingCoins) {
+        if (req.url.path == ApiConstants.billingDiamonds) {
           return jsonRes({'status': 401, 'message': 'Expired'}, status: 401);
         }
         return jsonRes({});
@@ -939,7 +1164,7 @@ void main() {
       );
 
       await expectLater(
-        () => authA.client.get(ApiConstants.billingCoins, auth: true),
+        () => authA.client.get(ApiConstants.billingDiamonds, auth: true),
         throwsA(isA<ApiException>()),
       );
       await Future<void>.delayed(Duration.zero);
@@ -966,7 +1191,7 @@ void main() {
             'refreshToken': 'r-2',
           });
         }
-        if (req.url.path == ApiConstants.billingCoins) {
+        if (req.url.path == ApiConstants.billingDiamonds) {
           attempts++;
           if (attempts == 1) {
             return jsonRes({'status': 401, 'message': 'Expired'}, status: 401);
@@ -992,7 +1217,7 @@ void main() {
         password: 'Password123',
       );
       await expectLater(
-        () => authB.client.get(ApiConstants.billingCoins, auth: true),
+        () => authB.client.get(ApiConstants.billingDiamonds, auth: true),
         throwsA(isA<ApiException>()),
       );
       await Future<void>.delayed(Duration.zero);
@@ -1004,7 +1229,7 @@ void main() {
     });
 
     test(
-        'ApiRewardRepository resets cache across account switch and keeps coins server-authoritative',
+        'ApiRewardRepository resets cache across account switch and keeps diamonds server-authoritative',
         () async {
       var activeUser = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
       final store = MemoryKeyValueStore();
@@ -1029,7 +1254,39 @@ void main() {
             },
           });
         }
-        if (path == ApiConstants.billingCoins) {
+        if (path == ApiConstants.rewardsState) {
+          return jsonRes({
+            'balance': activeUser.startsWith('a') ? 45 : 3,
+            'dayOrdinal': 20446,
+            'streak': activeUser.startsWith('a') ? 7 : 0,
+            'longestStreak': activeUser.startsWith('a') ? 10 : 0,
+            'dailyChest': {
+              'claimed': false,
+              'available': true,
+              'diamonds': 10,
+            },
+            'goalChest': {
+              'claimed': false,
+              'available': false,
+              'diamonds': 15,
+            },
+            'topicChests': const [],
+            'practiceDays': activeUser.startsWith('a') ? [20446] : const [],
+            'frozenDays': const [],
+            'repairs': const [],
+          });
+        }
+        if (path == ApiConstants.rewardsChestDailyClaim) {
+          expect(req.headers['Idempotency-Key'], isNotEmpty);
+          return jsonRes({'diamonds': 10, 'balance': 55});
+        }
+        if (path == ApiConstants.shopItems) {
+          return jsonRes({
+            'balance': activeUser.startsWith('a') ? 45 : 3,
+            'items': const [],
+          });
+        }
+        if (path == ApiConstants.billingDiamonds) {
           return jsonRes({
             'balance': activeUser.startsWith('a') ? 45 : 3,
           });
@@ -1056,13 +1313,13 @@ void main() {
       expect(rewards.state.balance, 45);
       expect(rewards.state.streak, 7);
 
-      // Opening chest must not fabricate phantom local coins above server balance
+      // Daily chest uses server endpoint with Idempotency-Key and updates balance
       final gained = await rewards.claim(null);
-      expect(gained, 0);
-      expect(rewards.state.balance, 45);
+      expect(gained, 10);
+      expect(rewards.state.balance, 55);
       expect(rewards.state.dailyClaimed, isTrue);
 
-      // Switch to User B: User A's 45 coins and 7 streak must be cleared immediately
+      // Switch to User B: User A's 55 diamonds and 7 streak must be cleared immediately
       await auth.logout();
       activeUser = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
       await auth.loginWithEmail(email: 'b@hazirol.az', password: 'Password123');
@@ -1120,7 +1377,8 @@ void main() {
           if (failHistory) {
             return jsonRes({'status': 500, 'message': 'DB down'}, status: 500);
           }
-          final page = int.tryParse(req.url.queryParameters['page'] ?? '0') ?? 0;
+          final page =
+              int.tryParse(req.url.queryParameters['page'] ?? '0') ?? 0;
           if (page == 0) {
             return jsonRes([
               for (var i = 0; i < 100; i++)
@@ -1128,7 +1386,10 @@ void main() {
                   'quizId': 'quiz-$i',
                   'subjectId': subjectId,
                   'topicId': 'topic-1',
-                  'scorePct': 80,
+                  'scorePct': i == 1 ? 80 : 100,
+                  'correctCount': i == 1 ? 8 : 10,
+                  'wrongCount': i == 1 ? 2 : 0,
+                  if (i < 4) 'finishedAt': '2026-12-14T20:0${4 - i}:00Z',
                 },
             ]);
           }
@@ -1138,12 +1399,20 @@ void main() {
               'subjectId': subjectId,
               'topicId': 'topic-1',
               'scorePct': 90,
+              'correctCount': 9,
+              'wrongCount': 1,
+              'finishedAt': '2026-12-14T19:59:00Z',
             },
           ]);
         }
         if (path == ApiConstants.subjects) {
           return jsonRes([
-            {'id': subjectId, 'code': 'MATH', 'name': 'Riyaziyyat', 'ordinal': 1},
+            {
+              'id': subjectId,
+              'code': 'MATH',
+              'name': 'Riyaziyyat',
+              'ordinal': 1
+            },
           ]);
         }
         if (path == ApiConstants.subjectTopics(subjectId)) {
@@ -1175,6 +1444,15 @@ void main() {
       expect(progress.getDailySolvedCount(), 14);
       expect(progress.getCompletedQuizzesCount(), 101);
       expect(progress.getQuizProgress('quiz-100')?.bestScorePercent, 90);
+
+      final daily = progress.dailyRecords;
+      final day = DateTime.utc(2026, 12, 15).millisecondsSinceEpoch ~/
+          Duration.millisecondsPerDay;
+      expect(daily.best(DailyMetric.correct), (value: 38, day: day));
+      expect(daily.best(DailyMetric.flawless).value, 2);
+      expect(daily.best(DailyMetric.variety).value, 4);
+      expect(daily.totalCorrect, 47);
+      expect(daily.activeDays, 2);
 
       // Verify failing history does NOT spin SubjectsController into an infinite loop
       failHistory = true;
@@ -1221,7 +1499,12 @@ void main() {
         }
         if (path == ApiConstants.catalogTracks) {
           return jsonRes([
-            {'id': trackId, 'code': 'BAKALAVR', 'name': 'Abituriyent', 'ordinal': 1},
+            {
+              'id': trackId,
+              'code': 'BAKALAVR',
+              'name': 'Abituriyent',
+              'ordinal': 1
+            },
           ]);
         }
         if (path == ApiConstants.subjectTopics(subjectId)) {
@@ -1260,7 +1543,12 @@ void main() {
         }
         if (path == ApiConstants.attemptsHistory) {
           return jsonRes([
-            {'quizId': quizId, 'subjectId': subjectId, 'topicId': topicId, 'scorePct': 55},
+            {
+              'quizId': quizId,
+              'subjectId': subjectId,
+              'topicId': topicId,
+              'scorePct': 55
+            },
           ]);
         }
         return jsonRes({});
@@ -1563,10 +1851,13 @@ void main() {
       expect(hitPaths, [ApiConstants.login]);
 
       // Post-login operations must work locally without triggering HTTP calls.
+      await auth.updateProfile(
+          name: 'Lalə', surname: 'Quliyeva', username: 'lale_q');
       await auth.updateActiveTrack('track_dq');
       await auth.updateDailyGoal(20);
       await auth.updateRemindersEnabled(true);
       await auth.awardLocalXp(40);
+      await auth.updateAvatar(const AvatarStyle().withChoice(Feature.hair, 3));
 
       final progress = LocalProgressRepository(store: store, auth: auth);
       final catalog = MockCatalogRepository(progressRepository: progress);
@@ -1586,8 +1877,8 @@ void main() {
       final session = await quiz.startSession('inf_t1_q1');
       expect(session.isServerGraded, isFalse);
       expect(session.questions, isNotEmpty);
-      final coins = await rewards.claim(null);
-      expect(coins, LocalRewardRepository.dailyCoins);
+      final diamonds = await rewards.claim(null);
+      expect(diamonds, LocalRewardRepository.dailyDiamonds);
       final board = await leaderboard.getBoard(LeaderboardPeriod.weekly);
       expect(board.isMock, isTrue);
 
@@ -1595,7 +1886,623 @@ void main() {
       expect(auth.currentUser?.dailyGoalQuestions, 20);
       expect(auth.currentUser?.remindersEnabled, isTrue);
       expect(auth.currentUser?.xpPoints, 40);
+      expect(auth.currentUser?.avatar?[Feature.hair], 3);
+      expect(auth.currentUser?.username, 'lale_q');
+      expect(auth.currentUser?.fullName, 'Lalə Quliyeva');
       expect(hitPaths, [ApiConstants.login]);
+    });
+  });
+
+  group('Hybrid Avatar Backend Sync', () {
+    http.Response jsonRes(Object body, {int status = 200}) =>
+        http.Response.bytes(
+          utf8.encode(jsonEncode(body)),
+          status,
+          headers: const {'content-type': 'application/json; charset=utf-8'},
+        );
+
+    test(
+        'updateAvatar uploads PNG, updates user with avatar JSON + fileId, retries 401 multipart, and syncs on login',
+        () async {
+      const trackId = '22222222-2222-2222-2222-222222222222';
+      const uploadedFileId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+      const remoteInitialFileId = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+      final initialServerAvatar = const AvatarStyle()
+          .withChoice(Feature.look, 1)
+          .withChoice(Feature.hair, 9)
+          .withChoice(Feature.outfit, 6);
+      var uploadAttempts = 0;
+      Map<String, dynamic>? lastUpdateUserBody;
+      Map<String, dynamic>? storedServerAvatar =
+          initialServerAvatar.toBackendJson();
+      var storedServerFileId = remoteInitialFileId;
+
+      final mockClient = MockClient((req) async {
+        final path = req.url.path;
+        if (path == ApiConstants.login) {
+          return jsonRes({
+            'accessToken': _makeJwt(sub: 'user-avatar-1'),
+            'refreshToken': 'rt-avatar-1',
+            'status': 'ACTIVE',
+            'isVerified': true,
+          });
+        }
+        if (path == ApiConstants.refresh) {
+          return jsonRes({
+            'accessToken':
+                _makeJwt(sub: 'user-avatar-1', username: 'refreshed'),
+            'refreshToken': 'rt-avatar-2',
+          });
+        }
+        if (path == ApiConstants.myTracks) {
+          return jsonRes([
+            {'trackId': trackId, 'active': true},
+          ]);
+        }
+        if (path == ApiConstants.devices ||
+            path == ApiConstants.notificationPreferences) {
+          return jsonRes({});
+        }
+        if (path == ApiConstants.gamificationProfile) {
+          return jsonRes({
+            'userId': 'user-avatar-1',
+            'totalXp': 320,
+            'currentStreak': 5,
+            'longestStreak': 8,
+            'avatar': storedServerAvatar,
+            'photoFileId': storedServerFileId,
+          });
+        }
+        if (path == ApiConstants.fileImageUpload) {
+          uploadAttempts++;
+          if (uploadAttempts == 1) {
+            return jsonRes({'status': 401, 'message': 'Expired'}, status: 401);
+          }
+          expect(req.headers['content-type'], contains('multipart/form-data'));
+          expect(req.bodyBytes, isNotEmpty);
+          return jsonRes({
+            'fileId': uploadedFileId,
+            'fileName': 'avatar_user-avatar-1.png',
+            'fileSize': 123,
+            'fileType': 'image/png',
+          }, status: 201);
+        }
+        if (path == ApiConstants.updateUser && req.method == 'PUT') {
+          lastUpdateUserBody = jsonDecode(req.body) as Map<String, dynamic>;
+          storedServerAvatar =
+              lastUpdateUserBody!['avatar'] as Map<String, dynamic>;
+          storedServerFileId =
+              lastUpdateUserBody!['profilePhotoFileId'] as String;
+          return jsonRes({
+            'id': 'user-avatar-1',
+            'profilePhotoFileId': storedServerFileId,
+            'avatar': storedServerAvatar,
+          });
+        }
+        return jsonRes({'status': 404, 'message': 'Not found'}, status: 404);
+      });
+
+      final store = MemoryKeyValueStore();
+      final auth = ApiAuthRepository(
+        store: store,
+        httpClient: mockClient,
+        avatarPngRenderer: (_) async =>
+            Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]),
+      );
+      final avatars = AvatarStore(store, auth: auth);
+      addTearDown(avatars.dispose);
+
+      expect(
+        await auth.loginWithEmail(
+          email: 'aysel@hazirol.az',
+          password: 'Password123',
+        ),
+        isNull,
+      );
+      expect(auth.currentUser?.avatar, initialServerAvatar);
+      expect(auth.currentUser?.profilePhotoFileId, remoteInitialFileId);
+      expect(avatars.read('user-avatar-1'), initialServerAvatar);
+
+      final edited = initialServerAvatar
+          .withChoice(Feature.glasses, 2)
+          .withChoice(Feature.outfit, 4);
+      await avatars.save('user-avatar-1', edited);
+
+      expect(uploadAttempts, 2);
+      expect(lastUpdateUserBody?['profilePhotoFileId'], uploadedFileId);
+      expect(lastUpdateUserBody?['avatar']?['version'], 1);
+      expect(lastUpdateUserBody?['avatar']?['glasses'], 2);
+      expect(lastUpdateUserBody?['avatar']?['outfit'], 4);
+      expect(auth.currentUser?.avatar, edited);
+      expect(auth.currentUser?.profilePhotoFileId, uploadedFileId);
+      expect(avatars.read('user-avatar-1'), edited);
+    });
+
+    test('Failed server update throws and leaves local AvatarStore unchanged',
+        () async {
+      const trackId = '22222222-2222-2222-2222-222222222222';
+      final initialStyle = const AvatarStyle().withChoice(Feature.hair, 4);
+
+      final mockClient = MockClient((req) async {
+        final path = req.url.path;
+        if (path == ApiConstants.login) {
+          return jsonRes({
+            'accessToken': _makeJwt(sub: 'user-avatar-err'),
+            'refreshToken': 'rt-err',
+            'status': 'ACTIVE',
+            'isVerified': true,
+          });
+        }
+        if (path == ApiConstants.myTracks) {
+          return jsonRes([
+            {'trackId': trackId, 'active': true},
+          ]);
+        }
+        if (path == ApiConstants.devices ||
+            path == ApiConstants.notificationPreferences) {
+          return jsonRes({});
+        }
+        if (path == ApiConstants.gamificationProfile) {
+          return jsonRes({
+            'userId': 'user-avatar-err',
+            'totalXp': 30,
+            'currentStreak': 1,
+            'avatar': initialStyle.toBackendJson(),
+          });
+        }
+        if (path == ApiConstants.fileImageUpload) {
+          return jsonRes({'fileId': 'cccccccc-cccc-cccc-cccc-cccccccccccc'});
+        }
+        if (path == ApiConstants.updateUser && req.method == 'PUT') {
+          return jsonRes({
+            'status': 403,
+            'message': 'Bu kostyum üçün 250 XP lazımdır.',
+            'code': 'AVATAR_OUTFIT_LOCKED',
+          }, status: 403);
+        }
+        return jsonRes({});
+      });
+
+      final store = MemoryKeyValueStore();
+      final auth = ApiAuthRepository(
+        store: store,
+        httpClient: mockClient,
+        avatarPngRenderer: (_) async => Uint8List.fromList([1, 2, 3, 4]),
+      );
+      final avatars = AvatarStore(store, auth: auth);
+      addTearDown(avatars.dispose);
+
+      await auth.loginWithEmail(
+        email: 'aysel@hazirol.az',
+        password: 'Password123',
+      );
+      expect(avatars.read('user-avatar-err'), initialStyle);
+
+      final lockedAttempt = initialStyle.withChoice(Feature.outfit, 4);
+      await expectLater(
+        avatars.save('user-avatar-err', lockedAttempt),
+        throwsA(isA<ApiException>()
+            .having((e) => e.status, 'status', 403)
+            .having((e) => e.code, 'code', 'AVATAR_OUTFIT_LOCKED')),
+      );
+      expect(avatars.read('user-avatar-err'), initialStyle);
+      expect(auth.currentUser?.avatar, initialStyle);
+    });
+
+    test('Leaderboard recognizes the current row when session and row IDs differ',
+        () async {
+      final mockClient = MockClient((req) async {
+        if (req.url.path == ApiConstants.login) {
+          return jsonRes({
+            'accessToken': _makeJwt(sub: 'session-user'),
+            'refreshToken': 'rt-1',
+            'status': 'ACTIVE',
+            'isVerified': true,
+          });
+        }
+        if (req.url.path == ApiConstants.leaderboardWeekly) {
+          return jsonRes({
+            'entries': [
+              {
+                'position': 1,
+                'userId': 'leaderboard-user',
+                'displayName': 'Aysel Məmmədova',
+                'xp': 89,
+                'streakDays': 2,
+              },
+              {
+                'position': 1,
+                'userId': 'other-user',
+                'displayName': 'Nigar Həsənova',
+                'xp': 89,
+              },
+            ],
+            'me': {'eligible': true, 'position': 1, 'xp': 89},
+          });
+        }
+        return jsonRes({});
+      });
+      final auth = ApiAuthRepository(
+        store: MemoryKeyValueStore(),
+        httpClient: mockClient,
+        syncPostLoginWithServer: false,
+      );
+      await auth.loginWithEmail(
+        email: 'aysel@hazirol.az',
+        password: 'Password123',
+      );
+      final leaderboard = ApiLeaderboardRepository(
+        client: auth.client,
+        auth: auth,
+      );
+
+      final board = await leaderboard.getBoard(LeaderboardPeriod.weekly);
+      final me = board.entries.where((entry) => entry.isCurrentUser).single;
+      expect(me.id, 'leaderboard-user');
+      expect(me.streakDays, 2);
+      expect(board.entries, hasLength(2));
+    });
+
+    testWidgets(
+        'ApiLeaderboardRepository parses entry avatar/photoFileId and MemberAvatar renders AvatarView',
+        (tester) async {
+      final competitorAvatar = const AvatarStyle()
+          .withChoice(Feature.look, 1)
+          .withChoice(Feature.outfit, 7);
+      final mockClient = MockClient((req) async {
+        if (req.url.path == ApiConstants.login) {
+          return jsonRes({
+            'accessToken': _makeJwt(sub: 'me-1'),
+            'refreshToken': 'rt-1',
+            'status': 'ACTIVE',
+            'isVerified': true,
+          });
+        }
+        if (req.url.path == ApiConstants.leaderboardWeekly) {
+          return jsonRes({
+            'period': 'WEEKLY',
+            'entries': [
+              {
+                'position': 1,
+                'userId': 'other-1',
+                'displayName': 'Tural Əliyev',
+                'photoFileId': 'dddddddd-dddd-dddd-dddd-dddddddddddd',
+                'avatar': competitorAvatar.toBackendJson(),
+                'xp': 500,
+                'rankLabel': 'Gold I',
+              },
+              {
+                'position': 2,
+                'userId': 'other-2',
+                'displayName': 'Nigar Həsənova',
+                'xp': 300,
+                'rankLabel': 'Silver II',
+              },
+            ],
+            'me': {
+              'eligible': true,
+              'position': 2,
+              'xp': 120,
+            },
+          });
+        }
+        return jsonRes({});
+      });
+
+      final store = MemoryKeyValueStore();
+      final auth = ApiAuthRepository(
+        store: store,
+        httpClient: mockClient,
+        syncPostLoginWithServer: false,
+      );
+      await auth.loginWithEmail(
+        email: 'aysel@hazirol.az',
+        password: 'Password123',
+      );
+      final leaderboard = ApiLeaderboardRepository(
+        client: auth.client,
+        auth: auth,
+      );
+
+      final board = await leaderboard.getBoard(LeaderboardPeriod.weekly);
+      expect(board.entries[0].avatar, competitorAvatar);
+      expect(
+        board.entries[0].photoFileId,
+        'dddddddd-dddd-dddd-dddd-dddddddddddd',
+      );
+      expect(board.entries[1].avatar, isNull);
+      expect(board.entries[1].photoFileId, isNull);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: Row(
+              children: [
+                MemberAvatar(
+                  userId: board.entries[0].id,
+                  initials: board.entries[0].initials,
+                  fallbackColor: AppColors.primary,
+                  avatar: board.entries[0].avatar,
+                  photoFileId: board.entries[0].photoFileId,
+                ),
+                MemberAvatar(
+                  userId: board.entries[1].id,
+                  initials: board.entries[1].initials,
+                  fallbackColor: AppColors.iziOrange,
+                  avatar: board.entries[1].avatar,
+                  photoFileId: board.entries[1].photoFileId,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(AvatarView), findsOneWidget);
+      expect(find.text('NH'), findsOneWidget);
+    });
+
+    testWidgets('AvatarEditor shows ApiException message on save failure',
+        (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: AvatarEditor(
+            initial: const AvatarStyle(),
+            xp: 30,
+            save: (_) async => throw const ApiException(
+              message: 'Server avatarı qəbul etmədi.',
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('skin-2')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Saxla'));
+      await tester.pumpAndSettle();
+      expect(find.text('Server avatarı qəbul etmədi.'), findsOneWidget);
+    });
+
+    test(
+        'New OpenAPI v2 endpoints: energy, shop, hints, social, records, delete account, preferences, extras',
+        () async {
+      final seenCalls = <String>[];
+      const u1 = '11111111-1111-1111-1111-111111111111';
+      const u2 = '22222222-2222-2222-2222-222222222222';
+      const postId = '33333333-3333-3333-3333-333333333333';
+      const qId = '44444444-4444-4444-4444-444444444444';
+      const aId = '55555555-5555-5555-5555-555555555555';
+      const sId = '66666666-6666-6666-6666-666666666666';
+
+      final mockClient = MockClient((req) async {
+        final key = '${req.method} ${req.url.path}';
+        seenCalls.add(key);
+        switch (key) {
+          case 'POST /api/v1/auth/login':
+            return jsonRes({
+              'accessToken': _makeJwt(sub: u1),
+              'refreshToken': 'ref-1',
+              'status': 'ACTIVE',
+              'isVerified': true,
+            });
+          case 'GET /api/v1/users/me':
+            return jsonRes({
+              'id': u1,
+              'name': 'Aysel',
+              'surname': 'Məmmədova',
+              'username': 'aysel_m',
+              'followerCount': 12,
+              'registeredAt': '2026-01-15T10:00:00Z',
+            });
+          case 'GET /api/v1/users/me/onboarding':
+            return jsonRes({
+              'completed': true,
+              'dailyGoalQuestions': 20,
+              'experienceLevel': 'INTERMEDIATE',
+              'remindersEnabled': true,
+            });
+          case 'PUT /api/v1/users/me/preferences':
+            return jsonRes(jsonDecode(req.body));
+          case 'GET /api/v1/energy':
+            return jsonRes({
+              'current': 10,
+              'max': 25,
+              'unlimited': false,
+              'freeClaimAvailable': true,
+              'freeClaimedToday': false,
+              'refillCostDiamonds': 60,
+              'adBonusStep': 5,
+              'adsRemainingToday': 3,
+              'secondsUntilFull': 54000,
+            });
+          case 'POST /api/v1/energy/claim-daily-free':
+            return jsonRes({
+              'current': 15,
+              'max': 25,
+              'unlimited': false,
+              'freeClaimAvailable': false,
+              'freeClaimedToday': true,
+              'refillCostDiamonds': 60,
+            });
+          case 'POST /api/v1/energy/consume':
+            return jsonRes({
+              'charged': true,
+              'energy': {'current': 14, 'max': 25, 'unlimited': false},
+            });
+          case 'POST /api/v1/energy/refill':
+            expect(req.headers['Idempotency-Key'], isNotEmpty);
+            return jsonRes({'current': 25, 'max': 25, 'unlimited': false});
+          case 'GET /api/v1/rewards/state':
+            return jsonRes({
+              'balance': 120,
+              'dayOrdinal': 20446,
+              'streak': 5,
+              'longestStreak': 9,
+              'hintCount': 2,
+              'freezeCount': 1,
+            });
+          case 'POST /api/v1/shop/purchase':
+            expect(req.headers['Idempotency-Key'], isNotEmpty);
+            return jsonRes({
+              'item': 'HINT',
+              'balance': 105,
+              'freezeCount': 1,
+              'hintCount': 3,
+            });
+          case 'POST /api/v1/shop/hints/consume':
+            return jsonRes({
+              'questionId': qId,
+              'eliminatedLabels': ['B', 'D'],
+              'hintCount': 2,
+            });
+          case 'GET /api/v1/progress/records':
+            return jsonRes({
+              'activeDays': 14,
+              'totalCorrect': 210,
+              'recoveries': 2,
+              'steadyWeeks': 3,
+              'strongDays': 7,
+              'daily': {
+                'correct': {'value': 30, 'dayOrdinal': 20446},
+              },
+              'weekly': {
+                'correct': {'value': 95, 'mondayOrdinal': 20442},
+              },
+            });
+          case 'POST /api/v1/content/questions/$qId/report':
+            return jsonRes({'reportId': sId, 'status': 'OPEN'});
+          case 'GET /api/v1/social/feed':
+            return jsonRes({
+              'items': [
+                {
+                  'id': postId,
+                  'type': 'WEEKLY_XP',
+                  'author': {'userId': u2, 'displayName': 'Murad', 'totalXp': 400},
+                  'title': '400 XP topladı',
+                  'kudosCount': 3,
+                  'kudosByMe': false,
+                },
+              ],
+              'nextCursor': null,
+            });
+          case 'POST /api/v1/social/posts/$postId/kudos':
+            return jsonRes({'postId': postId, 'kudosByMe': true, 'kudosCount': 4});
+          case 'POST /api/v1/social/users/$u2/follow':
+            return jsonRes({
+              'userId': u2,
+              'isFollowing': true,
+              'followerCount': 5,
+              'followingCount': 8,
+            });
+          case 'GET /api/v1/gamification/users/$u2/public':
+            return jsonRes({
+              'userId': u2,
+              'displayName': 'Murad',
+              'totalXp': 400,
+              'currentStreak': 4,
+              'stats': {'testsCompleted': 12},
+              'medals': ['firstTest'],
+            });
+          case 'GET /api/v1/gamification/medals':
+            return jsonRes({'earned': ['firstTest', 'streak7']});
+          case 'GET /api/v1/mobile/widget-snapshot':
+            return jsonRes({
+              'dayOrdinal': 20446,
+              'streak': 5,
+              'weekMask': 31,
+              'frozenMask': 0,
+              'freezeCount': 1,
+              'solvedToday': 8,
+              'goalToday': 20,
+              'nextGoal': 20,
+            });
+          case 'GET /api/v1/billing/referral':
+            return jsonRes({
+              'code': 'AYSEL2026',
+              'link': 'https://hazirol.az/?ref=AYSEL2026',
+              'rewardDiamonds': 25,
+            });
+          case 'DELETE /api/v1/users/me':
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            expect(body['confirm'], isTrue);
+            return jsonRes({
+              'deleted': true,
+              'hasActiveSubscription': false,
+            });
+          default:
+            return jsonRes({});
+        }
+      });
+
+      final store = MemoryKeyValueStore();
+      final auth = ApiAuthRepository(store: store, httpClient: mockClient);
+      await auth.loginWithEmail(email: 'aysel@hazirol.az', password: 'Password123');
+      expect(auth.currentUser?.followerCount, 12);
+      expect(auth.currentUser?.dailyGoalQuestions, 20);
+
+      final progress = ApiProgressRepository(client: auth.client, auth: auth);
+      await progress.syncRemote();
+      expect(progress.dailyRecords.activeDays, 14);
+      expect(progress.dailyRecords.best(DailyMetric.correct).value, 30);
+      await progress.reportQuestion(
+        questionId: qId,
+        attemptId: aId,
+        reason: 'WRONG_ANSWER',
+      );
+
+      final catalog = ApiCatalogRepository(
+        client: auth.client,
+        auth: auth,
+        progressRepository: progress,
+      );
+      final rewards = ApiRewardRepository(
+        client: auth.client,
+        store: store,
+        auth: auth,
+        catalog: catalog,
+      );
+      await rewards.refreshDiamonds();
+      expect(rewards.state.balance, 120);
+      expect(await rewards.purchase(ShopItem.hint), isTrue);
+      expect(rewards.state.balance, 105);
+      final hint = await rewards.consumeHintForQuestion(
+        attemptId: aId,
+        questionId: qId,
+      );
+      expect(hint?.eliminatedLabels, ['B', 'D']);
+
+      final energy = ApiEnergyController(
+        client: auth.client,
+        store: store,
+        auth: auth,
+        onWalletChanged: rewards.refreshDiamonds,
+      );
+      await energy.refreshRemote(force: true);
+      expect(energy.state.current, 10);
+      expect(await energy.claimFree(), 5);
+      expect(await energy.consumeForQuestion(attemptId: aId, questionId: qId), isTrue);
+      expect(energy.state.current, 14);
+      expect(await energy.refillFromServer(), isTrue);
+      expect(energy.state.current, 25);
+
+      final social = ApiSocialRepository(client: auth.client);
+      final feed = await social.getFeed();
+      expect(feed.items.single.author.displayName, 'Murad');
+      expect((await social.toggleKudos(postId)).kudosCount, 4);
+      expect((await social.follow(u2)).isFollowing, isTrue);
+      expect((await social.getPublicProfile(u2)).testsCompleted, 12);
+
+      final extras = ApiExtrasRepository(client: auth.client);
+      expect(await extras.fetchEarnedMedals(), {'firstTest', 'streak7'});
+      expect((await extras.fetchWidgetSnapshot())?.streak, 5);
+      expect((await extras.fetchReferral())?.code, 'AYSEL2026');
+
+      await auth.updateDailyGoal(30);
+      final del = await auth.deleteAccount();
+      expect(del.deleted, isTrue);
+      expect(auth.isAuthenticated, isFalse);
+      expect(seenCalls, contains('DELETE /api/v1/users/me'));
     });
   });
 }

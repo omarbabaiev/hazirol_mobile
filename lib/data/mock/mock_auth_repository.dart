@@ -1,7 +1,9 @@
+import 'package:hazirol_mobile/data/models/study_preferences.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
 import 'package:hazirol_mobile/data/repositories/auth_repository.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
+import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
 
 /// Local mock implementation of [AuthRepository] backed by [KeyValueStore].
 class MockAuthRepository extends ChangeNotifier implements AuthRepository {
@@ -10,8 +12,19 @@ class MockAuthRepository extends ChangeNotifier implements AuthRepository {
   }
 
   static const demoOtpCode = '123456';
+  static const _guestKey = 'local_guest_profile';
   static const _userKey = 'v2_user_profile';
   static const _accountsKey = 'v2_registered_accounts';
+  static const _socialKeys = {
+    AuthProviderType.google: 'local_google_profile',
+    AuthProviderType.apple: 'local_apple_profile',
+  };
+  static final protectedKeys = {
+    _guestKey,
+    _userKey,
+    _accountsKey,
+    ..._socialKeys.values
+  };
   static const _defaultTrackId = 'track_mag';
 
   final KeyValueStore _store;
@@ -55,6 +68,41 @@ class MockAuthRepository extends ChangeNotifier implements AuthRepository {
     if (userRaw != null) {
       _currentUser = UserProfile.fromJson(Map<String, dynamic>.from(userRaw));
     }
+  }
+
+  bool get hasGuest => _store.read<Map>(_guestKey) != null;
+
+  Future<void> resumeGuest() async {
+    final saved = _store.read<Map>(_guestKey);
+    if (saved != null) {
+      await _setCurrentUser(
+          UserProfile.fromJson(Map<String, dynamic>.from(saved)));
+    }
+  }
+
+  Future<void> continueAsGuest({
+    required String trackId,
+    required int dailyGoalQuestions,
+    required int diagnosticScorePercent,
+    required int initialXp,
+    required ExperienceLevel experienceLevel,
+    required bool remindersEnabled,
+  }) async {
+    if (hasGuest) return resumeGuest();
+    final now = DateTime.now();
+    await _setCurrentUser(UserProfile(
+        id: 'local_guest_${now.microsecondsSinceEpoch}',
+        registeredAt: now,
+        name: 'Qonaq',
+        surname: '',
+        email: '',
+        provider: AuthProviderType.guest,
+        activeTrackId: trackId,
+        dailyGoalQuestions: dailyGoalQuestions,
+        diagnosticScorePercent: diagnosticScorePercent,
+        experienceLevel: experienceLevel,
+        xpPoints: initialXp,
+        remindersEnabled: remindersEnabled));
   }
 
   @override
@@ -103,20 +151,29 @@ class MockAuthRepository extends ChangeNotifier implements AuthRepository {
       return false;
     }
 
-    final profile = UserProfile(
-      id: 'usr_${normalizedEmail.hashCode.abs()}',
-      name: pending.name,
-      surname: pending.surname,
-      email: normalizedEmail,
-      provider: AuthProviderType.email,
-      activeTrackId: pending.trackId,
-      dailyGoalQuestions: pending.dailyGoalQuestions,
-      diagnosticScorePercent: pending.diagnosticScorePercent,
-      experienceLevel: pending.experienceLevel,
-      streakDays: 1,
-      xpPoints: pending.initialXp,
-      remindersEnabled: pending.remindersEnabled,
-    );
+    final guest =
+        _currentUser?.provider == AuthProviderType.guest ? _currentUser : null;
+    final profile = guest?.copyWith(
+            name: pending.name,
+            surname: pending.surname,
+            email: normalizedEmail,
+            provider: AuthProviderType.email) ??
+        UserProfile(
+          registeredAt: DateTime.now(),
+          followerCount: 0,
+          id: 'usr_${normalizedEmail.hashCode.abs()}',
+          name: pending.name,
+          surname: pending.surname,
+          email: normalizedEmail,
+          provider: AuthProviderType.email,
+          activeTrackId: pending.trackId,
+          dailyGoalQuestions: pending.dailyGoalQuestions,
+          diagnosticScorePercent: pending.diagnosticScorePercent,
+          experienceLevel: pending.experienceLevel,
+          streakDays: 1,
+          xpPoints: pending.initialXp,
+          remindersEnabled: pending.remindersEnabled,
+        );
 
     _accounts[normalizedEmail] = _StoredAccount(
       password: pending.password,
@@ -126,6 +183,7 @@ class MockAuthRepository extends ChangeNotifier implements AuthRepository {
 
     await _persistAccounts();
     await _setCurrentUser(profile);
+    if (guest != null) await _store.remove(_guestKey);
     return true;
   }
 
@@ -158,6 +216,8 @@ class MockAuthRepository extends ChangeNotifier implements AuthRepository {
           ? 'Dostum'
           : '${rawPrefix[0].toUpperCase()}${rawPrefix.substring(1)}';
       final profile = UserProfile(
+        registeredAt: DateTime.now(),
+        followerCount: 0,
         id: 'usr_${normalizedEmail.hashCode.abs()}',
         name: cleanName,
         surname: '',
@@ -232,26 +292,28 @@ class MockAuthRepository extends ChangeNotifier implements AuthRepository {
     int? initialXp,
     bool? remindersEnabled,
   }) async {
-    final existing = _currentUser;
+    final saved = _store.read<Map>(_socialKeys[provider]!);
+    if (saved != null) {
+      final restored = UserProfile.fromJson(Map<String, dynamic>.from(saved));
+      if (restored.id == id && restored.provider == provider) {
+        await _setCurrentUser(restored);
+        return;
+      }
+    }
     final profile = UserProfile(
       id: id,
-      name: existing?.name ?? 'Ömər',
-      surname: existing?.surname ?? 'Babayev',
-      email: existing?.email.isNotEmpty == true
-          ? existing!.email
-          : defaultEmail,
+      registeredAt: DateTime.now(),
+      name: 'Ömər',
+      surname: 'Babayev',
+      email: defaultEmail,
       provider: provider,
-      activeTrackId: trackId ?? existing?.activeTrackId ?? _defaultTrackId,
-      dailyGoalQuestions:
-          dailyGoalQuestions ?? existing?.dailyGoalQuestions ?? 10,
-      diagnosticScorePercent:
-          diagnosticScorePercent ?? existing?.diagnosticScorePercent,
-      experienceLevel:
-          experienceLevel ?? existing?.experienceLevel ?? ExperienceLevel.beginner,
-      streakDays: existing?.streakDays ?? 1,
-      xpPoints: initialXp ?? existing?.xpPoints ?? 30,
-      remindersEnabled:
-          remindersEnabled ?? existing?.remindersEnabled ?? false,
+      activeTrackId: trackId ?? _defaultTrackId,
+      dailyGoalQuestions: dailyGoalQuestions ?? 10,
+      diagnosticScorePercent: diagnosticScorePercent,
+      experienceLevel: experienceLevel ?? ExperienceLevel.beginner,
+      streakDays: 1,
+      xpPoints: initialXp ?? 30,
+      remindersEnabled: remindersEnabled ?? false,
     );
     await _setCurrentUser(profile);
   }
@@ -292,13 +354,94 @@ class MockAuthRepository extends ChangeNotifier implements AuthRepository {
   }
 
   @override
+  Future<void> updateProfile(
+      {required String name,
+      required String surname,
+      required String username}) async {
+    final user = _currentUser;
+    if (user == null) return;
+    await _setCurrentUser(
+        user.copyWith(name: name, surname: surname, username: username));
+  }
+
+  @override
+  Future<void> updateAvatar(AvatarStyle style) async {
+    final user = _currentUser;
+    if (user == null || user.avatar == style) return;
+    await _setCurrentUser(user.copyWith(avatar: style));
+  }
+
+  Future<void> deleteLocalAccount(String expectedAccount) async {
+    final user = _currentUser;
+    if (user == null || user.accountKey != expectedAccount) {
+      throw StateError('Account changed');
+    }
+    final key = user.accountKey;
+    if (user.provider == AuthProviderType.guest) await _store.remove(_guestKey);
+    final legacy = _store.read<String>('v3_progress_owner') == key;
+    final prefix = legacy ? '' : '$key:';
+    final tracks = {
+      user.activeTrackId,
+      for (final item in (_store.read<List>('course_history_${user.id}') ?? const []))
+        if (item is String && item.isNotEmpty) item,
+    };
+    for (final entry in [
+      for (final suffix in [
+        'practice_v4',
+        'question_reports',
+        'v2_quiz_progress',
+        'v2_daily_solved_date',
+        'v2_daily_solved_count',
+        'v2_last_subject_id',
+        'v2_last_topic_id'
+      ])
+        '$prefix$suffix',
+      if (legacy) 'v3_progress_owner',
+      if (_socialKeys[user.provider] case final socialKey?) socialKey,
+      'v1_energy_$key',
+      'v3_rewards_$key',
+      'achievements_v1_$key',
+      AvatarStyle.key(user.id),
+      StudyPreferences.key(user.id),
+      'profile.following.${user.id}',
+      'course_history_${user.id}',
+      for (final trackId in tracks) ...[
+        'weekly_changes:$key|$trackId',
+        'league_changes:$key|$trackId',
+      ],
+    ]) {
+      await _store.remove(entry);
+    }
+    if (user.provider == AuthProviderType.email) {
+      _accounts.remove(user.email.trim().toLowerCase());
+      await _persistAccounts();
+    }
+    if (_currentUser?.accountKey == key) await _clearSession();
+  }
+
+  @override
   Future<void> logout() async {
+    // Upgrade an active session created before separate provider profiles.
+    final user = _currentUser;
+    final key = _socialKeys[user?.provider];
+    if (user != null && key != null && _store.read<Map>(key) == null) {
+      await _store.write(key, user.toJson());
+    }
+    await _clearSession();
+  }
+
+  Future<void> _clearSession() async {
     _currentUser = null;
     await _store.write(_userKey, null);
     notifyListeners();
   }
 
   Future<void> _setCurrentUser(UserProfile profile) async {
+    if (profile.provider == AuthProviderType.guest) {
+      await _store.write(_guestKey, profile.toJson());
+    }
+    final socialKey = _socialKeys[profile.provider];
+    if (socialKey != null) await _store.write(socialKey, profile.toJson());
     _currentUser = profile;
     if (profile.provider == AuthProviderType.email &&
         _accounts.containsKey(profile.email)) {

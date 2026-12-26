@@ -1,8 +1,15 @@
 class ApiError {
   final int status;
   final String message;
+  final String? code;
+  final Map<String, dynamic>? paywall;
 
-  const ApiError({required this.status, required this.message});
+  const ApiError({
+    required this.status,
+    required this.message,
+    this.code,
+    this.paywall,
+  });
 
   factory ApiError.fromJson(Map<String, dynamic> json) {
     var msg = _nonEmptyString(json['message']) ??
@@ -17,9 +24,18 @@ class ApiError {
           '';
     }
 
+    final rawPaywall = json['paywall'];
+    final paywall = rawPaywall is Map<String, dynamic>
+        ? rawPaywall
+        : rawPaywall is Map
+            ? Map<String, dynamic>.from(rawPaywall)
+            : null;
+
     return ApiError(
       status: (json['status'] as num?)?.toInt() ?? 0,
       message: msg,
+      code: _nonEmptyString(json['code']),
+      paywall: paywall,
     );
   }
 
@@ -54,14 +70,23 @@ class ApiException implements Exception {
   final String message;
   final int? status;
 
-  /// Backend security code, e.g. `SESSION_REPLACED`.
+  /// Backend security/business code, e.g. `SESSION_REPLACED`, `AD_NOT_VERIFIED`.
   final String? code;
 
-  const ApiException({required this.message, this.status, this.code});
+  /// Optional paywall decision returned alongside 402/403 responses.
+  final Map<String, dynamic>? paywall;
+
+  const ApiException({
+    required this.message,
+    this.status,
+    this.code,
+    this.paywall,
+  });
 
   const ApiException.connection({required this.message})
       : status = null,
-        code = 'CLIENT_CONNECTION_ERROR';
+        code = 'CLIENT_CONNECTION_ERROR',
+        paywall = null;
 
   bool get isConnectionError => code == 'CLIENT_CONNECTION_ERROR';
 

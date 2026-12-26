@@ -38,7 +38,9 @@ class SecureHybridKeyValueStore implements KeyValueStore {
   SecureHybridKeyValueStore({
     GetStorage? storage,
     FlutterSecureStorage? secureStorage,
+    Set<String> protectedKeys = sensitiveKeys,
   })  : _storage = storage ?? GetStorage(),
+        _protectedKeys = protectedKeys,
         _secure = secureStorage ??
             const FlutterSecureStorage(
               aOptions: AndroidOptions(resetOnError: true),
@@ -52,17 +54,19 @@ class SecureHybridKeyValueStore implements KeyValueStore {
     'api_refresh_token',
     'api_active_track_id',
     'api_user_profile',
+    'api_local_names',
     'api_device_id',
     'api_fcm_token',
     'api_pending_otp',
   };
 
   final GetStorage _storage;
+  final Set<String> _protectedKeys;
   final FlutterSecureStorage _secure;
   final Map<String, dynamic> _secureCache = <String, dynamic>{};
 
   Future<void> init() async {
-    for (final key in sensitiveKeys) {
+    for (final key in _protectedKeys) {
       try {
         final rawSecure = await _secure.read(key: key);
         if (rawSecure != null) {
@@ -87,7 +91,7 @@ class SecureHybridKeyValueStore implements KeyValueStore {
 
   @override
   T? read<T>(String key) {
-    if (sensitiveKeys.contains(key)) {
+    if (_protectedKeys.contains(key)) {
       final value = _secureCache[key];
       return value is T ? value : null;
     }
@@ -96,7 +100,7 @@ class SecureHybridKeyValueStore implements KeyValueStore {
 
   @override
   Future<void> write(String key, dynamic value) async {
-    if (!sensitiveKeys.contains(key)) {
+    if (!_protectedKeys.contains(key)) {
       await _storage.write(key, value);
       return;
     }
@@ -104,22 +108,21 @@ class SecureHybridKeyValueStore implements KeyValueStore {
       await remove(key);
       return;
     }
+    // The caller can retry if the device keychain is unavailable.
+    await _secure.write(key: key, value: _encodeSecureValue(value));
     _secureCache[key] = value;
-    try {
-      await _secure.write(key: key, value: _encodeSecureValue(value));
-    } catch (_) {}
   }
 
   @override
   Future<void> remove(String key) async {
-    if (!sensitiveKeys.contains(key)) {
+    if (!_protectedKeys.contains(key)) {
       await _storage.remove(key);
       return;
     }
+    // Let keychain deletion failures surface instead of silently losing track
+    // of a profile that would reappear on the next launch.
+    await _secure.delete(key: key);
     _secureCache.remove(key);
-    try {
-      await _secure.delete(key: key);
-    } catch (_) {}
     await _storage.remove(key);
   }
 

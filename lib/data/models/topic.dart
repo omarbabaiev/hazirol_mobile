@@ -51,6 +51,20 @@ class Topic {
   final int? bestScorePercent;
   final int earnedStars;
 
+  static bool allPassed(List<QuizSummary> quizzes) =>
+      quizzes.isNotEmpty && quizzes.every((q) => q.earnedStars > 0);
+
+  static int averageStars(List<QuizSummary> quizzes) => quizzes.isEmpty
+      ? 0
+      : (quizzes.fold<int>(0, (sum, q) => sum + q.earnedStars) / quizzes.length)
+          .round()
+          .clamp(0, 3);
+
+  int get passedCount => quizzes.where((q) => q.earnedStars > 0).length;
+  QuizSummary? get nextQuiz =>
+      quizzes.where((q) => q.isAccessible && q.earnedStars == 0).firstOrNull;
+  String get progressLabel => '$passedCount/${quizzes.length} test keçildi';
+
   int get totalQuestions =>
       quizzes.fold<int>(0, (sum, quiz) => sum + quiz.questionCount);
 

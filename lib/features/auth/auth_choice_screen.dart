@@ -1,4 +1,7 @@
+import 'package:hazirol_mobile/data/mock/mock_auth_repository.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_back_button.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
@@ -53,19 +56,11 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _isBusy = false);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(e.message)));
+      showIziNotice(context, e.message);
     } catch (_) {
       if (!mounted) return;
       setState(() => _isBusy = false);
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Giriş zamanı xəta baş verdi. Yenidən cəhd et.'),
-          ),
-        );
+      showIziNotice(context, 'Giriş zamanı xəta baş verdi. Yenidən cəhd et.');
     }
   }
 
@@ -77,11 +72,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Geri',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const PhosphorIcon(PhosphorIconsBold.caretLeft),
-        ),
+        leading: const IziBackButton(),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -97,10 +88,9 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
               MascotSpeechHeader(
                 accent: accent,
                 mood: MascotMood.wink,
-                message: 'Məşqlərə davam etmək üçün hesab yarat.',
-                subtitle: auth.demoOtpHint != null
-                    ? 'Bu sınaq versiyasında nəticələr cihazında saxlanır.'
-                    : 'Nəticələrin hesabında təhlükəsiz saxlanılır.',
+                message: auth is MockAuthRepository
+                    ? 'Necə davam etmək istəyirsən?'
+                    : 'İmtahana hazırlaşmaq üçün qeydiyyatdan keç.',
               ),
               const SizedBox(height: AppSpacing.lg),
               Wrap(
@@ -109,11 +99,11 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                 children: [
                   _EarnedBadge(
                     svgAsset: AppIconAssets.streakFlame,
-                    label: '1 günlük seriya',
+                    label: 'İlkin yoxlama',
                     tint: palette.warningTint,
                   ),
                   _EarnedBadge(
-                    svgAsset: AppIconAssets.xpGem,
+                    svgAsset: AppIconAssets.xpBolt,
                     label: '+${widget.earnedXp} XP',
                     tint: accent.tint(palette.brightness),
                   ),
@@ -125,6 +115,25 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
                 ],
               ),
               const SizedBox(height: AppSpacing.xxl),
+              if (auth is MockAuthRepository)
+                Center(
+                    child: TextButton(
+                  onPressed: _isBusy
+                      ? null
+                      : () => _handleSocial(() => auth.continueAsGuest(
+                          trackId: widget.track.id,
+                          dailyGoalQuestions: widget.dailyGoalQuestions,
+                          diagnosticScorePercent: widget.diagnosticScorePercent,
+                          initialXp: widget.earnedXp,
+                          experienceLevel: widget.experienceLevel,
+                          remindersEnabled: widget.remindersEnabled)),
+                  child: Text(
+                    auth.hasGuest
+                        ? 'Mövcud qonaq hesabına qayıt'
+                        : 'Qonaq kimi davam et · Sonra qeydiyyat',
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                )),
               SocialAuthButtons(
                 isBusy: _isBusy,
                 showApple: auth.supportsAppleSignIn,
@@ -171,6 +180,7 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
               const SizedBox(height: AppSpacing.lg),
               TactileButton(
                 label: 'E-poçt ilə qeydiyyat',
+                fontWeight: FontWeight.w700,
                 icon: PhosphorIconsDuotone.envelope,
                 backgroundColor: accent.primary,
                 shadowColor: accent.shadow,
@@ -195,18 +205,40 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
               const SizedBox(height: AppSpacing.xl),
               Center(
                 child: TextButton(
-                  onPressed: () {
+                  onPressed: _isBusy
+                      ? null
+                      : () {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => const LoginScreen(),
+                        builder: (_) => LoginScreen(
+                            trackId: widget.track.id,
+                            diagnosticScorePercent:
+                                widget.diagnosticScorePercent,
+                            dailyGoalQuestions: widget.dailyGoalQuestions,
+                            experienceLevel: widget.experienceLevel,
+                            initialXp: widget.earnedXp,
+                            remindersEnabled: widget.remindersEnabled),
                       ),
                     );
                   },
-                  child: Text(
-                    'Artıq hesabın var? Daxil ol',
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: palette.primary,
+                  child: Text.rich(
+                    TextSpan(
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: palette.ink,
+                          ),
+                      children: [
+                        const TextSpan(text: 'Artıq hesabın var? '),
+                        TextSpan(
+                          text: 'Daxil ol',
+                          style: TextStyle(
+                            color: palette.brightness == Brightness.dark
+                                ? palette.primary
+                                : const Color(0xFF9C4900),
+                          ),
                         ),
+                      ],
+                    ),
                   ),
                 ),
               ),

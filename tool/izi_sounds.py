@@ -100,7 +100,7 @@ for name, ms, gain in [
     ('xp/xp_gain',350,.61), ('xp/xp_count',70,.26),
     ('xp/star_1',350,.6), ('xp/star_2',350,.6), ('xp/star_3',550,.7),
     ('chest/chest_hold',930,.48), ('chest/chest_open',850,.88),
-    ('chest/coin_collect',250,.55), ('streak/streak_fire',750,.64),
+    ('chest/diamond_collect',250,.55), ('streak/streak_fire',750,.64),
     ('ui/ui_popup_open',250,.4), ('streak/daily_goal_complete',1300,.9),
 ]:
     buf = [0.] * (ms*48)
@@ -173,7 +173,7 @@ for name, ms, gain in [
         note(.038,86,.14,.67)
         for i,p in enumerate([60,67,76,79,84]):
             note(.135+.056*i,p,.49,.85,.33)
-    elif key=='coin_collect':
+    elif key=='diamond_collect':
         tune([86,95],.058,.19,.43)
         tone(.055,.158,2420,.24)
     elif key=='streak_fire':

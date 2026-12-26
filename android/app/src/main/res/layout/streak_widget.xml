@@ -1,0 +1,25 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/study_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/study_done" android:padding="8dp"
+    android:gravity="center" android:orientation="vertical">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_weight="0" android:orientation="vertical" android:gravity="center">
+        <LinearLayout android:layout_width="wrap_content" android:layout_height="25dp"
+            android:gravity="center_vertical" android:orientation="horizontal">
+            <ImageView android:layout_width="21dp" android:layout_height="match_parent"
+                android:src="@drawable/streak_flame" android:importantForAccessibility="no"/>
+            <TextView android:id="@+id/study_value" android:layout_width="wrap_content" android:layout_height="match_parent"
+                android:gravity="center_vertical" android:layout_marginStart="4dp" android:text="7 gün"
+                android:textColor="#CF004D" android:fontFamily="sans-serif-black" android:maxLines="1"
+                android:textSize="18sp" android:autoSizeTextType="uniform"
+                android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="22sp"/>
+        </LinearLayout>
+        <TextView android:id="@+id/study_title" android:layout_width="match_parent" android:layout_height="20dp"
+            android:gravity="center" android:textColor="#752801" android:text="Alov səndədir!"
+            android:fontFamily="sans-serif-medium" android:textSize="12sp" android:maxLines="1"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="8sp" android:autoSizeMaxTextSize="15sp"/>
+    </LinearLayout>
+    <ImageView android:id="@+id/study_art" android:layout_width="match_parent"
+        android:layout_height="0dp" android:layout_weight="4"
+        android:src="@drawable/streak_cool" android:importantForAccessibility="no"/>
+</LinearLayout>

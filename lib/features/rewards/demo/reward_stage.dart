@@ -124,36 +124,21 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
     return '${(seconds ~/ 60).toString().padLeft(2, "0")}:${(seconds % 60).toString().padLeft(2, "0")}';
   }
 
-  (String, String) _copy(double t) {
+  String _title(double t) {
     final session = widget.session;
     final count = Curves.easeOut.transform(t);
     return switch (scene) {
-      Scene.stars => ('10 / 10', 'Bütün suallara düzgün cavab verdin!'),
-      Scene.xp => (
-          '+${(session.earnedXp * count).round()} XP',
-          'Ümumi xalın ${session.startXp + (session.earnedXp * count).round()} XP oldu.'
-        ),
-      Scene.streak => ('30 gün', '30 gündür hər gün məşq edirsən!'),
-      Scene.goal => ('10 / 10 sual', 'Bugünkü hədəfinə çatdın!'),
-      Scene.medal => ('Qüsursuz nəticə', 'Bir testdə 10 düzgün cavab verdin.'),
-      Scene.level => (
-          '${session.currentLevel}-ci səviyyə',
-          'Yeni səviyyəyə çatdın!'
-        ),
-      Scene.rank => ('Gümüş II', 'Yeni rütbə qazandın!'),
-      Scene.chest => (
-          '${chest!.label} sandıq',
-          waiting
-              ? 'Açmaq üçün sandığın üzərinə basıb saxla.'
-              : '+${chest!.coins} sikkə${chest!.bonus ? "  ·  15 dəq ×2 XP" : ""}'
-        ),
-      Scene.coins => (
-          '+${(session.coins * count).round()} sikkə',
-          'Balansın  ·  ${session.initialCoins + (session.coins * count).round()} sikkə'
-        ),
-      Scene.bonus => time == '00:00'
-          ? ('Vaxt bitdi', 'Növbəti cavablar adi XP qazandırır.')
-          : ('×2 XP', 'Düzgün cavabların ikiqat xal qazandırır!'),
+      Scene.stars => '10 / 10',
+      Scene.xp => '+${(session.earnedXp * count).round()} XP',
+      Scene.streak => '30 gün',
+      Scene.goal => '10 / 10 sual',
+      Scene.medal => 'Qüsursuz nəticə',
+      Scene.level => '${session.currentLevel}-ci səviyyə',
+      Scene.rank => 'Gümüş II',
+      Scene.chest =>
+        waiting ? '${chest!.label} sandıq' : '+${chest!.diamonds} almaz',
+      Scene.diamonds => '+${(session.diamonds * count).round()} almaz',
+      Scene.bonus => time == '00:00' ? 'Vaxt bitdi' : '×2 XP',
       _ => throw StateError('Quiz effect outside sample'),
     };
   }
@@ -184,7 +169,8 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
                           dimension: side *
                               (chest != null
                                   ? .91
-                                  : (scene == Scene.xp || scene == Scene.coins)
+                                  : (scene == Scene.xp ||
+                                          scene == Scene.diamonds)
                                       ? 1.0
                                       : .72),
                           child: chest == null
@@ -206,7 +192,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
                         child: SizedBox.square(
                             dimension: side * .25,
                             child: const _Symbol(Scene.bonus, 1)))),
-              if (scene == Scene.coins)
+              if (scene == Scene.diamonds)
                 Positioned.fill(child: CustomPaint(painter: BalanceFlight(t))),
               if (waiting)
                 Positioned.fill(
@@ -229,27 +215,6 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
             ]));
   }
 
-  Widget _header() => Row(children: [
-        IconButton(
-          tooltip: 'Bağla',
-          icon: const Icon(Icons.close_rounded, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
-        Expanded(
-            child: Text(scene.title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 16))),
-        SizedBox(
-            width: 56,
-            child: Text('${widget.index + 1}/${widget.total}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                    color: Colors.white70, fontWeight: FontWeight.bold))),
-      ]);
-
   Widget _countdown() => Container(
         margin: const EdgeInsets.only(top: 20),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
@@ -259,7 +224,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
             style: const TextStyle(
                 color: Colors.white,
                 fontSize: 24,
-                fontWeight: FontWeight.w900,
+                fontWeight: FontWeight.w500,
                 fontFeatures: [FontFeature.tabularFigures()])),
       );
 
@@ -285,28 +250,14 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
           AnimatedBuilder(
               animation: burst,
               builder: (_, __) {
-                final (title, detail) =
-                    _copy(reduce && !waiting ? 1 : burst.value);
-                return Column(children: [
-                  Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Text(title,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w900,
-                              color: Colors.white,
-                              fontSize: 34,
-                              height: 1.15))),
-                  const SizedBox(height: 12),
-                  Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 28),
-                      child: Text(detail,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: Colors.white,
-                              fontSize: 18))),
-                ]);
+                return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Text(_title(reduce && !waiting ? 1 : burst.value),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w700)));
               }),
           if (scene == Scene.bonus) _countdown(),
           const SizedBox(height: 16),
@@ -314,19 +265,6 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
       ),
     );
   }
-
-  Widget _progress() => SizedBox(
-      height: 52,
-      child: Center(
-          child: AnimatedBuilder(
-        animation: hold,
-        builder: (_, __) => LinearProgressIndicator(
-            value: hold.value,
-            borderRadius: BorderRadius.circular(10),
-            minHeight: 10,
-            color: Colors.white,
-            backgroundColor: Colors.white24),
-      )));
 
   @override
   Widget build(BuildContext context) {
@@ -348,13 +286,25 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
               child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: Column(children: [
-          _header(),
           Expanded(child: LayoutBuilder(builder: _body)),
           Padding(
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
               child: waiting
-                  ? _progress()
-                  : _Action('Davam et', base, widget.next)),
+                  ? ChestHoldHint(
+                      hold: hold,
+                      onStart: _down,
+                      onRelease: _release,
+                      onActivate: _open)
+                  : AnimatedBuilder(
+                      animation: burst,
+                      builder: (_, __) => RevealAction(
+                          progress: burst.value,
+                          child: _Action(
+                              widget.index + 1 == widget.total
+                                  ? 'Keç'
+                                  : 'Növbəti',
+                              base,
+                              widget.next)))),
         ]),
       ))),
     ));

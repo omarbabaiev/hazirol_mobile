@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/core/baku_clock.dart';
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
@@ -8,16 +9,25 @@ class WeeklyStreakStrip extends StatelessWidget {
   const WeeklyStreakStrip({
     super.key,
     this.activeDays = 1,
+    this.dates,
+    this.repairs = const {},
   });
 
   final int activeDays;
+  final Set<int>? dates;
+  final Set<int> repairs;
 
   static const _dayLabels = ['B.e', 'Ç.a', 'Ç', 'C.a', 'C', 'Ş', 'B'];
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final today = DateTime.now().weekday - 1;
+    final now = BakuClock.now();
+    final today = now.weekday - 1;
+    final monday =
+        DateTime.utc(now.year, now.month, now.day).millisecondsSinceEpoch ~/
+                Duration.millisecondsPerDay -
+            today;
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -25,7 +35,9 @@ class WeeklyStreakStrip extends StatelessWidget {
         for (var i = 0; i < _dayLabels.length; i++)
           _DayDot(
             label: _dayLabels[i],
-            active: i <= today && i > today - activeDays,
+            active: dates?.contains(monday + i) ??
+                (i <= today && i > today - activeDays),
+            repaired: repairs.contains(monday + i),
             palette: palette,
           ),
       ],
@@ -37,54 +49,72 @@ class _DayDot extends StatelessWidget {
   const _DayDot({
     required this.label,
     required this.active,
+    required this.repaired,
     required this.palette,
   });
 
   final String label;
-  final bool active;
+  final bool active, repaired;
   final AppPalette palette;
 
   @override
   Widget build(BuildContext context) {
-    final dot = active
-        ? const AppSvgIcon(AppIconAssets.iziStreak, size: 34)
-        : Container(
-            width: 34,
-            height: 34,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: palette.surfaceElevated,
-              shape: BoxShape.circle,
-              border: Border.all(color: palette.borderStrong, width: 1.5),
-            ),
-            child: PhosphorIcon(PhosphorIconsFill.circle,
-                size: 6, color: palette.borderStrong),
-          );
+    final dot = repaired
+        ? const Icon(Icons.shield_rounded,
+            size: 34, color: AppColors.info, semanticLabel: 'Bərpa olundu')
+        : active
+            ? const AppSvgIcon(AppIconAssets.streakFlame, size: 34)
+            : Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: palette.surfaceElevated,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: palette.borderStrong, width: 1.5),
+                ),
+                child: PhosphorIcon(PhosphorIconsFill.circle,
+                    size: 6, color: palette.borderStrong),
+              );
 
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (active)
-          TweenAnimationBuilder<double>(
-            tween: Tween<double>(begin: 0.4, end: 1.0),
-            duration: const Duration(milliseconds: 520),
-            curve: Curves.elasticOut,
-            builder: (context, scale, child) =>
-                Transform.scale(scale: scale, child: child),
-            child: dot,
-          )
-        else
-          dot,
-        const SizedBox(height: 6),
-        Text(
-          label,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                fontSize: 12,
-                fontWeight: active ? FontWeight.w800 : FontWeight.w600,
-                color: active ? palette.warning : palette.muted,
-              ),
-        ),
-      ],
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    final status = repaired
+        ? 'bərpa olundu'
+        : active
+            ? 'tamamlandı'
+            : 'boş';
+    return Semantics(
+      label: '$label, $status',
+      excludeSemantics: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (active && !reduce)
+            TweenAnimationBuilder<double>(
+              tween: Tween<double>(begin: 0.4, end: 1.0),
+              duration: const Duration(milliseconds: 520),
+              curve: Curves.elasticOut,
+              builder: (context, scale, child) =>
+                  Transform.scale(scale: scale, child: child),
+              child: dot,
+            )
+          else
+            dot,
+          const SizedBox(height: 6),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w500 : FontWeight.w400,
+                  color: active
+                      ? (palette.brightness == Brightness.dark
+                          ? palette.warning
+                          : const Color(0xFF9C4900))
+                      : palette.muted,
+                ),
+          ),
+        ],
+      ),
     );
   }
 }

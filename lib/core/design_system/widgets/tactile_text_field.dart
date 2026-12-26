@@ -50,15 +50,20 @@ class _TactileTextFieldState extends State<TactileTextField> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          widget.label,
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                fontSize: 13,
-                color: palette.ink,
-              ),
+        ExcludeSemantics(
+          child: Text(
+            widget.label,
+            style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  fontSize: 13,
+                  color: palette.ink,
+                ),
+          ),
         ),
         const SizedBox(height: 6),
-        TextField(
+        Semantics(
+          label: widget.label,
+          textField: true,
+          child: TextField(
           controller: widget.controller,
           keyboardType: widget.keyboardType,
           textInputAction: widget.textInputAction,
@@ -116,15 +121,19 @@ class _TactileTextFieldState extends State<TactileTextField> {
             ),
           ),
         ),
+        ),
         if (hasError) ...[
           const SizedBox(height: 6),
-          Text(
-            widget.errorText!,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: palette.error,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              widget.errorText!,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: palette.error,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w400,
+                  ),
+            ),
           ),
         ],
       ],

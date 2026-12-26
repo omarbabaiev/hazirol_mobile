@@ -1,27 +1,30 @@
-import 'package:hazirol_mobile/features/rewards/demo/highlights.dart';
-import 'package:hazirol_mobile/features/rewards/demo/highlight_player.dart';
+import 'package:hazirol_mobile/features/exams/exams_screen.dart';
+import 'package:hazirol_mobile/features/shop/diamond_sheet.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/diamond_count.dart';
+import 'package:hazirol_mobile/features/streak/streak_screen.dart';
+import 'package:hazirol_mobile/features/subjects/unit_overview.dart';
+import 'package:hazirol_mobile/features/topics/path_rewards.dart';
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_back_button.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_refresh_scroll_view.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/load_state_illustration.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/reward_motion.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/streak_chest.dart';
 import 'package:hazirol_mobile/core/design_system/subject_visuals.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/star_rating_row.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/data/models/subject.dart';
 import 'package:hazirol_mobile/data/models/topic.dart';
-import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
+import 'package:hazirol_mobile/features/energy/energy_screen.dart';
 import 'package:hazirol_mobile/features/quiz/quiz_screen.dart';
 import 'package:hazirol_mobile/features/topics/topics_controller.dart';
+import 'package:hazirol_mobile/features/topics/widgets/duo_path_decor.dart';
 import 'package:hazirol_mobile/features/topics/widgets/quiz_picker_sheet.dart';
 import 'package:hazirol_mobile/features/topics/widgets/topic_path_node.dart';
-import 'package:phosphor_icons/phosphor_icons.dart';
 
 class TopicsScreen extends StatefulWidget {
   const TopicsScreen({
@@ -37,23 +40,30 @@ class TopicsScreen extends StatefulWidget {
   State<TopicsScreen> createState() => _TopicsScreenState();
 }
 
-class _TopicsScreenState extends State<TopicsScreen> {
+class _TopicsScreenState extends State<TopicsScreen>
+    with PathRewards<TopicsScreen> {
   TopicsController? _controller;
   bool _handledInitialTopic = false;
   bool _isOpeningSheet = false;
+  @override
+  PathController? get pathController => _controller;
   String? _lockedTooltipTopicId;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    ModalRoute.isCurrentOf(context);
     if (_controller == null) {
       final deps = AppScope.of(context);
       _controller = TopicsController(
         subjectId: widget.subject.id,
         catalogRepository: deps.catalogRepository,
         progressRepository: deps.progressRepository,
-      )..load().then((_) => _maybeOpenInitialTopic());
+      )
+        ..addListener(scheduleAutoRewards)
+        ..load().then((_) => _maybeOpenInitialTopic());
     }
+    scheduleAutoRewards();
   }
 
   void _maybeOpenInitialTopic() {
@@ -65,7 +75,9 @@ class _TopicsScreenState extends State<TopicsScreen> {
           (t) => t?.id == widget.initialTopicId,
           orElse: () => null,
         );
-    if (topic != null) {
+    if (topic != null &&
+        !TopicsController.blocked(
+            _controller!.topics, _controller!.topics.indexOf(topic))) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _openTopicSheet(topic);
       });
@@ -74,26 +86,44 @@ class _TopicsScreenState extends State<TopicsScreen> {
 
   @override
   void dispose() {
+    _controller?.removeListener(scheduleAutoRewards);
     _controller?.dispose();
     super.dispose();
   }
 
-  Future<void> _openTopicSheet(Topic topic) async {
+  Future<void> _openTopicSheet(Topic topic, [Rect? anchor]) async {
     if (_isOpeningSheet) return;
     _isOpeningSheet = true;
     setState(() => _lockedTooltipTopicId = null);
     final accent = context.palette.accentFor(widget.subject.accentKey);
+    var launchedFromPreview = false;
     final selectedQuiz = await showQuizPickerSheet(
+      anchor: anchor,
       context: context,
       topic: topic,
       accent: accent,
+      onLaunch: (dialogContext, quiz) async {
+        launchedFromPreview = true;
+        await Navigator.of(dialogContext).pushReplacement(
+          lessonFadeRoute(
+            (_) => QuizScreen(
+              quizId: quiz.id,
+              topicId: topic.id,
+              subject: widget.subject,
+              quizTitle: quiz.title,
+            ),
+          ),
+        );
+      },
     );
     _isOpeningSheet = false;
-    if (!mounted || selectedQuiz == null) return;
+    if (launchedFromPreview || !mounted || selectedQuiz == null) return;
+    if (!await ensureEnergyToStart(context)) return;
+    if (!mounted) return;
 
     await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => QuizScreen(
+      lessonFadeRoute(
+        (_) => QuizScreen(
           quizId: selectedQuiz.id,
           topicId: topic.id,
           subject: widget.subject,
@@ -103,80 +133,11 @@ class _TopicsScreenState extends State<TopicsScreen> {
     );
   }
 
-  void _showUnitNotesSheet(BuildContext context, SubjectAccent accent) {
-    final palette = context.palette;
-    final topics = _controller?.topics ?? const <Topic>[];
-
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      builder: (context) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xl,
-            AppSpacing.md,
-            AppSpacing.xl,
-            AppSpacing.xl,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 5,
-                  decoration: BoxDecoration(
-                    color: palette.borderStrong,
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Text(
-                'Bölmə icmalı',
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 4),
-              Text(
-                widget.subject.description,
-                style: Theme.of(context)
-                    .textTheme
-                    .bodyMedium
-                    ?.copyWith(color: palette.muted),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              for (final topic in topics)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                  child: Row(
-                    children: [
-                      AppSvgIcon(
-                        topic.isCompleted
-                            ? AppIconAssets.statusCorrect
-                            : AppIconAssets.navSubjects,
-                        size: 18,
-                      ),
-                      const SizedBox(width: AppSpacing.sm),
-                      Expanded(
-                        child: Text(
-                          '${topic.ordinal}. ${topic.title}',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                      ),
-                      StarRatingRow(
-                        earned: topic.earnedStars,
-                        size: 14,
-                        spacing: 3,
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
+  void _showUnitNotesSheet(BuildContext context) {
+    showUnitOverview(context,
+        subject: widget.subject,
+        unitNumber: widget.subject.ordinal,
+        topics: _controller!.topics);
   }
 
   @override
@@ -185,19 +146,18 @@ class _TopicsScreenState extends State<TopicsScreen> {
     final palette = context.palette;
     final deps = AppScope.of(context);
     final accent = palette.accentFor(widget.subject.accentKey);
-    final user = deps.authRepository.currentUser;
-    final trackName = user != null
-        ? (deps.catalogRepository.trackById(user.activeTrackId)?.name ??
-            'Hazır Ol')
-        : 'Hazır Ol';
-
     return Scaffold(
       body: ListenableBuilder(
-        listenable: Listenable.merge([controller, deps.rewards]),
+        listenable: Listenable.merge(
+            [controller, deps.rewards, deps.authRepository.changes]),
         builder: (context, _) {
+          final user = deps.authRepository.currentUser;
+          final trackName = user != null
+              ? (deps.catalogRepository.trackById(user.activeTrackId)?.name ??
+                  'İzi')
+              : 'İzi';
+
           final activeId = controller.activeTopicId;
-          final activeIndex =
-              controller.topics.indexWhere((t) => t.id == activeId);
 
           return SafeArea(
             bottom: false,
@@ -206,10 +166,9 @@ class _TopicsScreenState extends State<TopicsScreen> {
                 _TopStatsBar(
                   trackName: trackName,
                   streakDays: deps.rewards.state.streak,
-                  xpPoints: user?.xpPoints ?? 30,
+                  xpPoints: user?.xpPoints ?? 0,
                   earnedStars: controller.earnedStars,
                   maxStars: controller.maxStars,
-                  onBack: () => Navigator.of(context).pop(),
                 ),
                 Padding(
                   padding:
@@ -220,20 +179,12 @@ class _TopicsScreenState extends State<TopicsScreen> {
                     completedCount: controller.completedCount,
                     totalCount: controller.topics.length,
                     progress: controller.progress,
-                    onNotesTap: () => _showUnitNotesSheet(context, accent),
+                    onNotesTap: () => _showUnitNotesSheet(context),
                   ),
                 ),
-                AchievementButton([
-                  if (controller.unlockedTopic)
-                    const HighlightItem(Highlight.topic, sample: false),
-                  if (controller.newlyCompleted)
-                    const HighlightItem(Highlight.subject, sample: false),
-                ]),
                 Expanded(
                   child: controller.isLoading
-                      ? const Center(
-                          child:
-                              RewardAnimation(RewardMotion.loading, size: 108))
+                      ? const IziTopicsSkeleton()
                       : controller.topics.isEmpty
                           ? Center(
                               child: Padding(
@@ -320,11 +271,11 @@ class _TopicsScreenState extends State<TopicsScreen> {
                                           ],
                                         ),
                                       ),
-                                    for (var i = 0;
+                                    for (var i = 0, step = 0;
                                         i < controller.topics.length;
                                         i++) ...[
                                       if (i > 0 && i % 2 == 0)
-                                        _MilestoneChestNode(
+                                        DuoPathChestNode(
                                           chest: (
                                             subjectId: widget.subject.id,
                                             topicId:
@@ -332,6 +283,8 @@ class _TopicsScreenState extends State<TopicsScreen> {
                                           ),
                                           unlocked: controller
                                               .topics[i - 1].isCompleted,
+                                          alignmentX: duoCurveAlignment(step++),
+                                          accent: accent,
                                         ),
                                       Builder(
                                         builder: (context) {
@@ -339,15 +292,14 @@ class _TopicsScreenState extends State<TopicsScreen> {
                                           final isActive = topic.id == activeId;
                                           final isPlanLocked = topic.status ==
                                               TopicStatus.locked;
-                                          final isLocked = isPlanLocked ||
-                                              (!topic.isCompleted &&
-                                                  !isActive &&
-                                                  activeIndex >= 0 &&
-                                                  i > activeIndex);
-
+                                          final isLocked =
+                                              TopicsController.blocked(
+                                                  controller.topics, i);
+                                          final nodeStep = step++;
                                           return TopicPathNode(
                                             topic: topic,
                                             index: i,
+                                            curveStep: nodeStep,
                                             accent: accent,
                                             isActive: isActive,
                                             isLocked: isLocked,
@@ -357,9 +309,10 @@ class _TopicsScreenState extends State<TopicsScreen> {
                                             showLockedTooltip:
                                                 _lockedTooltipTopicId ==
                                                     topic.id,
-                                            showConnectorAbove: i > 0,
-                                            showSideMascot: i == 1 || i == 3,
-                                            onTap: () {
+                                            showConnectorAbove:
+                                                i > 0 && !(i % 2 == 0),
+                                            showSideMascot: i.isOdd,
+                                            onTap: (anchor) {
                                               if (isLocked) {
                                                 setState(() {
                                                   _lockedTooltipTopicId =
@@ -370,12 +323,28 @@ class _TopicsScreenState extends State<TopicsScreen> {
                                                 });
                                                 return;
                                               }
-                                              _openTopicSheet(topic);
+                                              _openTopicSheet(topic, anchor);
                                             },
                                           );
                                         },
                                       ),
                                     ],
+                                    const SizedBox(height: AppSpacing.md),
+                                    PathExamCup(
+                                        subject: widget.subject.id,
+                                        topics: controller.topics,
+                                        trophy: DuoPathTrophyNode(
+                                          unitNumber: widget.subject.ordinal,
+                                          completed:
+                                              controller.topics.isNotEmpty &&
+                                                  controller.completedCount >=
+                                                      controller.topics.length,
+                                          accent: accent,
+                                          label:
+                                              '${widget.subject.name} icmalı',
+                                          onTap: () =>
+                                              _showUnitNotesSheet(context),
+                                        )),
                                   ],
                                 ),
                               ),
@@ -397,7 +366,6 @@ class _TopStatsBar extends StatelessWidget {
     required this.xpPoints,
     required this.earnedStars,
     required this.maxStars,
-    required this.onBack,
   });
 
   final String trackName;
@@ -405,11 +373,11 @@ class _TopStatsBar extends StatelessWidget {
   final int xpPoints;
   final int earnedStars;
   final int maxStars;
-  final VoidCallback onBack;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final wallet = AppScope.of(context).rewards;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(
@@ -418,66 +386,95 @@ class _TopStatsBar extends StatelessWidget {
         AppSpacing.lg,
         AppSpacing.sm,
       ),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: 'Geri',
-            onPressed: onBack,
-            icon: PhosphorIcon(PhosphorIconsBold.caretLeft, color: palette.ink),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: palette.surface,
-              borderRadius: BorderRadius.circular(AppRadius.sm),
-              border: Border.all(color: palette.borderStrong),
-            ),
-            child: Text(
-              trackName,
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontSize: 12,
-                    color: palette.ink,
-                  ),
-            ),
-          ),
-          const Spacer(),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              InkWell(
-                onTap: () => showStreakChest(context),
-                child:
-                    RewardAnimation(RewardMotion.streak(streakDays), size: 28),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                '$streakDays',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: AppColors.streak,
-                    ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              const AppSvgIcon(AppIconAssets.starFilled, size: 18),
-              const SizedBox(width: 4),
-              Text(
-                '$earnedStars/$maxStars',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: palette.ink,
-                    ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              const AppSvgIcon(AppIconAssets.xpGem, size: 18),
-              const SizedBox(width: 4),
-              Text(
-                '$xpPoints',
-                style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: AppColors.info,
-                    ),
-              ),
-            ],
-          ),
-        ],
-      ),
+      child: Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          runSpacing: 6,
+          children: [
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              const IziBackButton(),
+              Flexible(
+                  child: Text(trackName,
+                      style: Theme.of(context).textTheme.labelMedium)),
+            ]),
+            Wrap(
+                spacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Semantics(
+                      button: true,
+                      label:
+                          '${wallet.state.balance} almaz. Almaz mağazasını aç',
+                      child: InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () => showDiamondSheet(context),
+                          child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                  minHeight: 48, minWidth: 48),
+                              child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6),
+                                  child: Center(
+                                      widthFactor: 1,
+                                      child: ExcludeSemantics(
+                                          child: DiamondCount(
+                                              wallet.state.balance,
+                                              wallet: wallet,
+                                              iconSize: 21,
+                                              style: Theme.of(context)
+                                                  .textTheme
+                                                  .labelLarge))))))),
+                  Semantics(
+                      button: true,
+                      label: 'Seriya sandığını aç, $streakDays gün',
+                      child: InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () => showStreakScreen(context),
+                          child: ConstrainedBox(
+                              constraints: const BoxConstraints(
+                                  minHeight: 48, minWidth: 48),
+                              child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 6),
+                                  child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const AppSvgIcon(
+                                            AppIconAssets.streakFlame,
+                                            size: 28),
+                                        const SizedBox(width: 4),
+                                        ExcludeSemantics(
+                                            child: Text('$streakDays',
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .labelLarge
+                                                    ?.copyWith(
+                                                      color: palette
+                                                                  .brightness ==
+                                                              Brightness.dark
+                                                          ? AppColors.streak
+                                                          : const Color(
+                                                              0xFF9C4900),
+                                                    )))
+                                      ]))))),
+                  Semantics(
+                      label: '$earnedStars/$maxStars ulduz',
+                      excludeSemantics: true,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const AppSvgIcon(AppIconAssets.starFilled, size: 18),
+                        const SizedBox(width: 4),
+                        Text('$earnedStars/$maxStars')
+                      ])),
+                  Semantics(
+                      label: '$xpPoints XP',
+                      excludeSemantics: true,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const AppSvgIcon(AppIconAssets.xpBolt, size: 18),
+                        const SizedBox(width: 4),
+                        Flexible(child: Text('$xpPoints'))
+                      ]))
+                ])
+          ]),
     );
   }
 }
@@ -544,29 +541,31 @@ class _UnitBannerCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 5),
-                        Text(
+                        Flexible(
+                            child: Text(
                           'BÖLMƏ • $completedCount/$totalCount MÖVZU',
                           style:
                               Theme.of(context).textTheme.labelLarge?.copyWith(
                                     fontSize: 11,
-                                    color: Colors.white.withValues(alpha: 0.88),
+                                    color: AppColors.onAccent(accent.primary),
                                     letterSpacing: 0.5,
                                   ),
-                        ),
+                        )),
                       ],
                     ),
                     const SizedBox(height: 4),
                     Text(
                       '${subject.name} • Yol',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            color: Colors.white,
+                            color: AppColors.onAccent(accent.primary),
                           ),
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     ChunkyProgressBar(
                       value: progress,
-                      color: Colors.white,
-                      trackColor: Colors.white.withValues(alpha: 0.24),
+                      color: AppColors.onAccent(accent.primary),
+                      trackColor: AppColors.onAccent(accent.primary)
+                          .withValues(alpha: 0.24),
                       height: 8,
                     ),
                   ],
@@ -601,45 +600,6 @@ class _UnitBannerCard extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _MilestoneChestNode extends StatelessWidget {
-  const _MilestoneChestNode({required this.unlocked, required this.chest});
-
-  final bool unlocked;
-  final TopicChest chest;
-
-  @override
-  Widget build(BuildContext context) {
-    final claimed = AppScope.of(context).rewards.state.claimed(chest);
-    return Semantics(
-      label: claimed
-          ? 'Mükafat alınıb'
-          : unlocked
-              ? 'Mövzu sandığını aç'
-              : 'Əvvəlki mövzunu tamamla',
-      button: true,
-      enabled: unlocked,
-      child: GestureDetector(
-        onTap: unlocked ? () => showStreakChest(context, chest: chest) : null,
-        onLongPress: unlocked
-            ? () => showStreakChest(context, chest: chest, reveal: true)
-            : null,
-        child: Stack(alignment: Alignment.center, children: [
-          Opacity(
-            opacity: unlocked ? 1 : 0.36,
-            child: unlocked
-                ? RewardAnimation(RewardMotion.legendaryChest,
-                    size: 102,
-                    controller: AlwaysStoppedAnimation(claimed ? 1.0 : 0.0))
-                : const RewardAnimation(RewardMotion.mysteryGift,
-                    size: 102, controller: AlwaysStoppedAnimation(0.0)),
-          ),
-          if (!unlocked) const AppSvgIcon(AppIconAssets.nodeLock, size: 22),
-        ]),
       ),
     );
   }

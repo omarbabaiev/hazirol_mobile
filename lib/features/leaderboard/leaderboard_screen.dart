@@ -1,15 +1,19 @@
-import 'package:hazirol_mobile/features/rewards/demo/highlight_player.dart';
-import 'package:hazirol_mobile/features/rewards/demo/highlights.dart';
+import 'package:hazirol_mobile/core/baku_clock.dart';
+import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
+import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
+import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
+import 'package:hazirol_mobile/features/rewards/highlight_player.dart';
+import 'package:hazirol_mobile/features/rewards/highlights.dart';
 import 'package:hazirol_mobile/features/leaderboard/weekly_changes.dart';
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/features/leaderboard/league_header.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_refresh_scroll_view.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/animated_stagger_item.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/load_state_illustration.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reward_motion.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
@@ -21,6 +25,9 @@ import 'package:phosphor_icons/phosphor_icons.dart';
 class LeaderboardScreen extends StatefulWidget {
   const LeaderboardScreen({super.key});
 
+  /// Number of top positions promoted to the next league each week.
+  static const int promotionZoneSize = 10;
+
   @override
   State<LeaderboardScreen> createState() => _LeaderboardScreenState();
 }
@@ -31,6 +38,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   ApiException? _loadError;
   String? _lastSyncSignature;
   String? _lastScope;
+  Object? _lastWeek;
   int _loadSeq = 0;
   AppDependencies? _deps;
 
@@ -66,7 +74,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     final deps = _deps;
     if (deps == null) return;
     final user = deps.authRepository.currentUser;
-    final scope = '${user?.id}|${user?.activeTrackId}';
+    final scope = '${user?.accountKey}|${user?.activeTrackId}';
     if (_lastScope != scope) {
       _loadSeq++;
       deps.weeklyChanges.select(scope);
@@ -79,8 +87,18 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     final completedCount = deps.progressRepository.getCompletedQuizzesCount();
     if (completedCount < 2) return;
 
+    final progress = deps.progressRepository;
+    final week = progress is LocalProgressRepository
+        ? progress.weekStart
+        : BakuClock.monday(BakuClock.now());
+    if (_lastWeek != week) {
+      _lastWeek = week;
+      _board = null;
+      _lastSyncSignature = null;
+      deps.weeklyChanges.resetWeek();
+    }
     final signature =
-        '$scope|${user?.xpPoints}|${deps.rewards.state.streak}|$completedCount';
+        '$scope|$week|${user?.xpPoints}|${deps.rewards.state.streak}|$completedCount';
     if (!force && signature == _lastSyncSignature && _board != null) return;
     _lastSyncSignature = signature;
     final seq = ++_loadSeq;
@@ -95,7 +113,8 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
           await deps.leaderboardRepository.getBoard(LeaderboardPeriod.weekly);
       if (!mounted || seq != _loadSeq) return;
       if (user != null) {
-        deps.weeklyChanges.observe(scope, loaded, DateTime.now());
+        deps.weeklyChanges
+            .observe(scope, loaded, BakuClock.now(), leagueXp: user.xpPoints);
       }
       setState(() {
         _board = loaded;
@@ -145,8 +164,47 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
             deps.rewards,
           ]),
           builder: (context, _) {
-            final completedCount =
-                deps.progressRepository.getCompletedQuizzesCount();
+            final progress = deps.progressRepository;
+            final completedCount = progress.getCompletedQuizzesCount();
+            final offlineBeforeSync = progress is ApiProgressRepository &&
+                !progress.hasSyncedHistory &&
+                progress.lastSyncFailed &&
+                completedCount < requiredQuizzes;
+            if (offlineBeforeSync) {
+              final err = progress.lastSyncError ??
+                  const ApiException(
+                    message: 'Reytinq yüklənmədi. İnternet bağlantısını yoxla.',
+                  );
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.xl),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      LoadStateIllustration(error: err),
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        err.message,
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodyMedium
+                            ?.copyWith(color: palette.muted),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      TactileButton(
+                        label: 'Yenidən cəhd et',
+                        isExpanded: false,
+                        onPressed: () async {
+                          await progress.syncRemote(force: true);
+                          if (mounted) _loadBoardIfEligible(force: true);
+                        },
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
             if (completedCount < requiredQuizzes) {
               return _LeaderboardLockedGate(
                 completedQuizzes: completedCount,
@@ -157,9 +215,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
             }
 
             if (_isLoading && _board == null) {
-              return const Center(
-                child: RewardAnimation(RewardMotion.loading, size: 108),
-              );
+              return const IziLeaderboardSkeleton();
             }
 
             final board = _board;
@@ -209,6 +265,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                 }();
             final selfListed = entries.any((e) => e.isCurrentUser);
 
+            final leagueXp = deps.authRepository.currentUser?.xpPoints ?? 0;
+            final showPromotionZone =
+                League.forXp(leagueXp) != League.values.last;
             final weeklyXp =
                 entries.where((e) => e.isCurrentUser).firstOrNull?.xp ??
                     board?.myXp ??
@@ -217,31 +276,31 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 LeagueHeader(
-                    xp: weeklyXp,
+                    xp: leagueXp,
                     onShowCup: () => Navigator.push(
                         context,
-                        MaterialPageRoute<void>(
-                            builder: (_) => HighlightPlayer([
-                                  HighlightItem(Highlight.promotion,
-                                      from: weeklyXp,
-                                      to: weeklyXp,
-                                      sample: board?.isMock ?? true),
-                                ]))),
+                        HighlightPlayer.route(context, [
+                          HighlightItem(Highlight.promotion,
+                              from: leagueXp,
+                              to: leagueXp,
+                              sample: board?.isMock ?? true),
+                        ])),
                     onNewWeek: () => _loadBoardIfEligible(force: true)),
-                if (board?.isMock == true)
-                  const Center(child: Text('Nümunə reytinq')),
+                Center(
+                    child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                            '${board?.isMock == true ? "Nümunə reytinq · " : ""}Bu həftə $weeklyXp XP',
+                            textAlign: TextAlign.center))),
                 Expanded(
                   child: IziRefreshScrollView(
                     onRefresh: () => _loadBoardIfEligible(force: true),
                     slivers: [
                       SliverList.list(children: [
                         if (_isLoading)
-                          const Padding(
-                            padding:
-                                EdgeInsets.symmetric(vertical: AppSpacing.xxl),
-                            child: Center(
-                                child: RewardAnimation(RewardMotion.loading,
-                                    size: 88)),
+                          const IziLeaderboardSkeleton(
+                            includeHeader: false,
+                            rows: 6,
                           )
                         else if (entries.isEmpty)
                           Padding(
@@ -259,32 +318,28 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                                       ?.copyWith(color: palette.muted)),
                             ]),
                           )
-                        else ...[
-                          for (var i = 0; i < entries.length; i++)
-                            AnimatedStaggerItem(
-                              index: i,
-                              child: _LeaderboardRowCard(
-                                rank: entries[i].position > 0
-                                    ? entries[i].position
-                                    : i + 1,
-                                entry: entries[i],
-                              ),
-                            ),
-                          if (!selfListed &&
-                              myRank > 0 &&
-                              deps.authRepository.currentUser != null)
-                            _LeaderboardRowCard(
-                              rank: myRank,
-                              entry: LeaderboardEntry(
-                                id: deps.authRepository.currentUser!.id,
-                                name: deps.authRepository.currentUser!.fullName,
-                                xp: board?.myXp ??
-                                    deps.authRepository.currentUser!.xpPoints,
-                                position: myRank,
-                                isCurrentUser: true,
-                              ),
-                            ),
-                        ],
+                        else
+                          ..._buildRankedRows(
+                            entries: entries,
+                            myRank: myRank,
+                            appendSelf: !selfListed &&
+                                    myRank > 0 &&
+                                    deps.authRepository.currentUser != null
+                                ? LeaderboardEntry(
+                                    id: deps.authRepository.currentUser!.id,
+                                    name: deps
+                                        .authRepository.currentUser!.fullName,
+                                    xp: weeklyXp,
+                                    position: myRank,
+                                    isCurrentUser: true,
+                                    avatar: board?.myAvatar,
+                                    photoFileId: board?.myPhotoFileId ??
+                                        deps.authRepository.currentUser!
+                                            .profilePhotoFileId,
+                                  )
+                                : null,
+                            showPromotionZone: showPromotionZone,
+                          ),
                         const SizedBox(height: AppSpacing.xxxl),
                       ]),
                     ],
@@ -297,12 +352,133 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       ),
     );
   }
+
+  List<Widget> _buildRankedRows({
+    required List<LeaderboardEntry> entries,
+    required int myRank,
+    required LeaderboardEntry? appendSelf,
+    required bool showPromotionZone,
+  }) {
+    final widgets = <Widget>[];
+    var dividerInserted = false;
+    var animIndex = 0;
+
+    for (var i = 0; i < entries.length; i++) {
+      final rank = entries[i].position > 0 ? entries[i].position : i + 1;
+      final inZone = rank <= LeaderboardScreen.promotionZoneSize;
+      if (showPromotionZone && !dividerInserted && !inZone) {
+        widgets.add(AnimatedStaggerItem(
+          index: animIndex++,
+          child: const _PromotionZoneDivider(),
+        ));
+        dividerInserted = true;
+      }
+      widgets.add(AnimatedStaggerItem(
+        index: animIndex++,
+        child: _LeaderboardRowCard(
+          rank: rank,
+          entry: entries[i],
+          inPromotionZone: inZone,
+          promotionZoneActive: showPromotionZone,
+        ),
+      ));
+    }
+
+    if (appendSelf != null) {
+      final selfInZone = myRank <= LeaderboardScreen.promotionZoneSize;
+      if (showPromotionZone && !dividerInserted && !selfInZone) {
+        widgets.add(AnimatedStaggerItem(
+          index: animIndex++,
+          child: const _PromotionZoneDivider(),
+        ));
+        dividerInserted = true;
+      }
+      widgets.add(_LeaderboardRowCard(
+        rank: myRank,
+        entry: appendSelf,
+        inPromotionZone: selfInZone,
+        promotionZoneActive: showPromotionZone,
+      ));
+    }
+
+    if (showPromotionZone && !dividerInserted) {
+      widgets.add(AnimatedStaggerItem(
+        index: animIndex++,
+        child: const _PromotionZoneDivider(),
+      ));
+    }
+
+    return widgets;
+  }
+}
+
+Color _promotionAccentColor(AppPalette palette) =>
+    palette.brightness == Brightness.dark
+        ? palette.success
+        : const Color(0xFF2F7A00);
+
+class _PromotionZoneDivider extends StatelessWidget {
+  const _PromotionZoneDivider();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = _promotionAccentColor(context.palette);
+    return Semantics(
+      label: 'Yüksəlmə zonası',
+      child: ExcludeSemantics(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.xl,
+          ),
+          child: Center(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  PhosphorIconsFill.arrowFatUp,
+                  color: color,
+                  size: 20,
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Flexible(
+                  child: Text(
+                    'YÜKSƏLMƏ ZONASI',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: color,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.9,
+                        ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.md),
+                Icon(
+                  PhosphorIconsFill.arrowFatUp,
+                  color: color,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _LeaderboardRowCard extends StatelessWidget {
-  const _LeaderboardRowCard({required this.rank, required this.entry});
+  const _LeaderboardRowCard({
+    required this.rank,
+    required this.entry,
+    this.inPromotionZone = false,
+    this.promotionZoneActive = false,
+  });
   final int rank;
   final LeaderboardEntry entry;
+  final bool inPromotionZone;
+  final bool promotionZoneActive;
 
   @override
   Widget build(BuildContext context) {
@@ -311,6 +487,13 @@ class _LeaderboardRowCard extends StatelessWidget {
     final accent = palette.brightness == Brightness.dark
         ? AppColors.primary
         : const Color(0xFF994500);
+    final rankColor = me
+        ? accent
+        : promotionZoneActive
+            ? (inPromotionZone ? _promotionAccentColor(palette) : palette.muted)
+            : (palette.brightness == Brightness.dark
+                ? const Color(0xFF72D5CD)
+                : AppColors.secondaryDark);
     const colors = [
       AppColors.iziOrange,
       AppColors.primary,
@@ -325,40 +508,39 @@ class _LeaderboardRowCard extends StatelessWidget {
       color: me ? palette.warningTint : null,
       padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
       child: Row(children: [
-        SizedBox(
-            width: 30,
-            child: _RankMark(
-                rank,
-                me
-                    ? accent
-                    : palette.brightness == Brightness.dark
-                        ? const Color(0xFF72D5CD)
-                        : AppColors.secondaryDark)),
+        SizedBox(width: 30, child: _RankMark(rank, rankColor)),
         const SizedBox(width: 10),
-        CircleAvatar(
-            radius: 27,
-            backgroundColor: me
-                ? AppColors.iziOrange
-                : colors[entry.id.hashCode % colors.length],
-            child: Text(entry.initials,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: AppColors.lightText, fontWeight: FontWeight.w900))),
+        MemberAvatar(
+          userId: entry.id,
+          initials: entry.initials,
+          fallbackColor: colors[entry.id.hashCode % colors.length],
+          size: 54,
+          avatar: entry.avatar,
+          photoFileId: entry.photoFileId,
+          isCurrentUser: me,
+        ),
         const SizedBox(width: 14),
         Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(entry.name,
-              maxLines: 1,
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontSize: 18,
                   color: me ? accent : palette.ink,
-                  fontWeight: FontWeight.w800)),
+                  fontWeight: FontWeight.w500)),
+          if (MediaQuery.sizeOf(context).width < 370 ||
+              MediaQuery.textScalerOf(context).scale(14) > 18)
+            Text('${entry.xp} XP',
+                style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      color: me ? accent : palette.muted,
+                    )),
           if (detail != null && detail.isNotEmpty)
             Row(children: [
               AppSvgIcon(
                   entry.streakDays == null
-                      ? AppIconAssets.xpGem
+                      ? AppIconAssets.xpBolt
                       : AppIconAssets.streakFlame,
                   size: 15),
               const SizedBox(width: 4),
@@ -373,16 +555,18 @@ class _LeaderboardRowCard extends StatelessWidget {
             ]),
         ])),
         const SizedBox(width: 8),
-        ConstrainedBox(
-            constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(context).width * .28),
-            child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text('${entry.xp} XP',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: me ? accent : palette.muted,
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800)))),
+        if (MediaQuery.sizeOf(context).width >= 370 &&
+            MediaQuery.textScalerOf(context).scale(14) <= 18)
+          ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width * .28),
+              child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('${entry.xp} XP',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          color: me ? accent : palette.muted,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w500)))),
       ]),
     );
   }
@@ -402,12 +586,12 @@ class _RankMark extends StatelessWidget {
               style: Theme.of(context)
                   .textTheme
                   .titleMedium
-                  ?.copyWith(color: accent, fontWeight: FontWeight.w900)));
+                  ?.copyWith(color: accent, fontWeight: FontWeight.w500)));
     }
     final (rim, center, ink) = const [
-      (AppColors.primary, AppColors.primaryLight, Color(0xFFA65B00)),
-      (Color(0xFF9CB5C8), Color(0xFFDCEAF4), Color(0xFF526F87)),
-      (AppColors.iziOrange, Color(0xFFFFD4A8), Color(0xFF994D0B)),
+      (AppColors.primary, AppColors.primaryLight, Color(0xFF8A4B00)),
+      (Color(0xFF9CB5C8), Color(0xFFDCEAF4), Color(0xFF3F5A70)),
+      (AppColors.iziOrange, Color(0xFFFFD4A8), Color(0xFF853E00)),
     ][rank - 1];
     return Stack(alignment: Alignment.topCenter, children: [
       Padding(
@@ -421,7 +605,7 @@ class _RankMark extends StatelessWidget {
               backgroundColor: center,
               child: Text('$rank',
                   style: TextStyle(
-                      color: ink, fontWeight: FontWeight.w900, fontSize: 14)))),
+                      color: ink, fontWeight: FontWeight.w500, fontSize: 14)))),
     ]);
   }
 }
@@ -440,8 +624,14 @@ class _LeaderboardLockedGate extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final user = AppScope.of(context).authRepository.currentUser;
+    final local =
+        AppScope.of(context).progressRepository is LocalProgressRepository;
     final remaining =
         (requiredQuizzes - completedQuizzes).clamp(1, requiredQuizzes);
+    final userInitial = user != null && user.fullName.trim().isNotEmpty
+        ? user.fullName.trim().characters.first.toUpperCase()
+        : 'S';
 
     return Center(
       child: SingleChildScrollView(
@@ -455,38 +645,44 @@ class _LeaderboardLockedGate extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Container(
-              constraints: const BoxConstraints(maxWidth: 320),
+              constraints: const BoxConstraints(maxWidth: 340),
               decoration: BoxDecoration(
                 color: palette.surface,
                 borderRadius: BorderRadius.circular(AppRadius.xl),
                 border: Border.all(color: palette.borderStrong, width: 1.5),
               ),
               clipBehavior: Clip.antiAlias,
-              child: const Column(
+              child: Column(
                 children: [
-                  _LockedPreviewRow(
+                  const _LockedPreviewRow(
                     rank: 1,
-                    medalColor: AppColors.primary,
+                    avatarId: 'preview_1',
                     avatarColor: AppColors.iziOrange,
                     initials: 'A',
-                    barWidth: 72,
+                    nameBarWidth: 96,
+                    subBarWidth: 58,
+                    xpBarWidth: 44,
                     highlighted: false,
                   ),
                   _LockedPreviewRow(
                     rank: 2,
-                    medalColor: Color(0xFF94A3B8),
-                    avatarColor: AppColors.secondaryLight,
-                    initials: 'S',
-                    barWidth: 112,
-                    highlighted: true,
-                    showMascotBadge: true,
-                  ),
-                  _LockedPreviewRow(
-                    rank: 3,
-                    medalColor: AppColors.iziOrange,
+                    avatarId: user?.id ?? 'preview_2',
                     avatarColor: AppColors.primary,
+                    initials: userInitial,
+                    isCurrentUser: user != null,
+                    nameBarWidth: 112,
+                    subBarWidth: 66,
+                    xpBarWidth: 48,
+                    highlighted: true,
+                  ),
+                  const _LockedPreviewRow(
+                    rank: 3,
+                    avatarId: 'preview_3',
+                    avatarColor: AppColors.secondaryLight,
                     initials: 'M',
-                    barWidth: 64,
+                    nameBarWidth: 82,
+                    subBarWidth: 50,
+                    xpBarWidth: 38,
                     highlighted: false,
                   ),
                 ],
@@ -502,19 +698,27 @@ class _LeaderboardLockedGate extends StatelessWidget {
                 children: [
                   const TextSpan(text: 'Reytinq yarışına qoşulmaq üçün '),
                   TextSpan(
-                    text: '$remaining test',
-                    style: const TextStyle(color: AppColors.iziOrange),
+                    text: local
+                        ? '$remaining fərqli testə'
+                        : '$remaining fərqli test',
+                    style: TextStyle(
+                      color: palette.brightness == Brightness.dark
+                          ? AppColors.iziOrange
+                          : const Color(0xFF9C4900),
+                    ),
                   ),
-                  const TextSpan(text: ' tamamla!'),
+                  TextSpan(text: local ? ' cəhd et!' : ' tamamla!'),
                 ],
               ),
             ),
             const SizedBox(height: AppSpacing.sm),
             Text(
-              '$completedQuizzes/$requiredQuizzes test tamamlanıb',
+              local
+                  ? '$completedQuizzes/$requiredQuizzes fərqli testə cəhd etmisən'
+                  : '$completedQuizzes/$requiredQuizzes fərqli test tamamlanıb',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: palette.muted,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w500,
                   ),
             ),
             const SizedBox(height: AppSpacing.xl),
@@ -536,33 +740,46 @@ class _LeaderboardLockedGate extends StatelessWidget {
 class _LockedPreviewRow extends StatelessWidget {
   const _LockedPreviewRow({
     required this.rank,
-    required this.medalColor,
+    required this.avatarId,
     required this.avatarColor,
     required this.initials,
-    required this.barWidth,
+    required this.nameBarWidth,
+    required this.subBarWidth,
+    required this.xpBarWidth,
     required this.highlighted,
-    this.showMascotBadge = false,
+    this.isCurrentUser = false,
   });
 
   final int rank;
-  final Color medalColor;
+  final String avatarId;
   final Color avatarColor;
   final String initials;
-  final double barWidth;
+  final double nameBarWidth;
+  final double subBarWidth;
+  final double xpBarWidth;
   final bool highlighted;
-  final bool showMascotBadge;
+  final bool isCurrentUser;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final accent = palette.brightness == Brightness.dark
+        ? AppColors.primary
+        : const Color(0xFF994500);
+    final barColor = highlighted
+        ? accent.withValues(alpha: 0.42)
+        : palette.borderStrong.withValues(alpha: 0.68);
+    final subColor = highlighted
+        ? accent.withValues(alpha: 0.24)
+        : palette.borderStrong.withValues(alpha: 0.4);
 
     return Container(
       padding: const EdgeInsets.symmetric(
-        horizontal: AppSpacing.lg,
-        vertical: AppSpacing.md,
+        horizontal: 16,
+        vertical: 14,
       ),
       decoration: BoxDecoration(
-        color: highlighted ? palette.surfaceElevated : palette.surface,
+        color: highlighted ? palette.warningTint : palette.surface,
         border: Border(
           bottom: rank < 3
               ? BorderSide(color: palette.border, width: 1)
@@ -571,55 +788,52 @@ class _LockedPreviewRow extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 30,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: medalColor,
-              shape: BoxShape.circle,
-            ),
-            child: Text(
-              '$rank',
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: AppColors.lightText,
-                    fontSize: 13,
-                  ),
-            ),
+          SizedBox(width: 30, child: _RankMark(rank, accent)),
+          const SizedBox(width: 10),
+          MemberAvatar(
+            userId: avatarId,
+            initials: initials,
+            fallbackColor: avatarColor,
+            size: 46,
+            isCurrentUser: isCurrentUser,
           ),
-          const SizedBox(width: AppSpacing.md),
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              CircleAvatar(
-                radius: 20,
-                backgroundColor: avatarColor.withValues(alpha: 0.25),
-                child: Text(
-                  initials,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: palette.ink,
-                        fontWeight: FontWeight.w800,
-                      ),
-                ),
-              ),
-              if (showMascotBadge)
-                const Positioned(
-                  right: -8,
-                  top: -6,
-                  child: HazirolMascot(
-                    size: 24,
-                    mood: MascotMood.happy,
-                    showShadowPad: false,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    width: nameBarWidth,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: barColor,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
                   ),
                 ),
-            ],
+                const SizedBox(height: 7),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    width: subBarWidth,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: subColor,
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(width: AppSpacing.md),
+          const SizedBox(width: 10),
           Container(
-            width: barWidth,
+            width: xpBarWidth,
             height: 12,
             decoration: BoxDecoration(
-              color: palette.borderStrong.withValues(alpha: 0.65),
+              color: barColor,
               borderRadius: BorderRadius.circular(AppRadius.pill),
             ),
           ),

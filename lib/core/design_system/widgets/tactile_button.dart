@@ -18,11 +18,23 @@ class TactileButton extends StatefulWidget {
     this.icon,
     this.svgAsset,
     this.backgroundColor,
+    this.pressedBackgroundColor,
     this.shadowColor,
     this.foregroundColor,
+    this.onPressChanged,
+    this.onPressDown,
+    this.playDefaultTapSound = true,
     this.isExpanded = true,
     this.height = 52,
+    this.padding,
+    this.fontSize,
+    this.fontWeight,
+    this.letterSpacing,
   });
+
+  static const double defaultFontSize = 16;
+  static const FontWeight defaultFontWeight = FontWeight.w700;
+  static const double defaultLetterSpacing = 0.6;
 
   final String label;
   final VoidCallback? onPressed;
@@ -30,10 +42,18 @@ class TactileButton extends StatefulWidget {
   final IconData? icon;
   final String? svgAsset;
   final Color? backgroundColor;
+  final Color? pressedBackgroundColor;
   final Color? shadowColor;
   final Color? foregroundColor;
+  final ValueChanged<bool>? onPressChanged;
+  final VoidCallback? onPressDown;
+  final bool playDefaultTapSound;
   final bool isExpanded;
   final double height;
+  final EdgeInsetsGeometry? padding;
+  final double? fontSize;
+  final FontWeight? fontWeight;
+  final double? letterSpacing;
 
   @override
   State<TactileButton> createState() => _TactileButtonState();
@@ -42,18 +62,21 @@ class TactileButton extends StatefulWidget {
 class _TactileButtonState extends State<TactileButton> {
   static const double _lipHeight = 4;
   bool _isPressed = false;
+  bool _isFocused = false;
 
   bool get _isEnabled => widget.onPressed != null;
 
   void _setPressed(bool next) {
     if (_isPressed == next) return;
     setState(() => _isPressed = next);
+    widget.onPressChanged?.call(next);
+    if (next) widget.onPressDown?.call();
   }
 
   void _handleTap() {
     if (!_isEnabled) return;
     AppHaptics.tap();
-    Sfx.tap();
+    if (widget.playDefaultTapSound) Sfx.tap();
     widget.onPressed?.call();
   }
 
@@ -61,24 +84,30 @@ class _TactileButtonState extends State<TactileButton> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final colors = _resolveColors(palette);
+    final reduce = MediaQuery.disableAnimationsOf(context);
     final isGhost = widget.variant == TactileButtonVariant.ghost;
     final depressed = _isPressed || !_isEnabled || isGhost;
     final topOffset = depressed ? _lipHeight : 0.0;
     final bottomLip = depressed ? 0.0 : _lipHeight;
 
     final child = AnimatedContainer(
-      duration: const Duration(milliseconds: 80),
+      duration: reduce ? Duration.zero : const Duration(milliseconds: 65),
       curve: Curves.easeOut,
       constraints: BoxConstraints(minHeight: widget.height),
       margin: EdgeInsets.only(top: topOffset, bottom: bottomLip),
-      padding: const EdgeInsets.symmetric(
-          horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+      padding: widget.padding ??
+          const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
       decoration: BoxDecoration(
-        color: colors.background,
+        color: _isPressed && _isEnabled && widget.pressedBackgroundColor != null
+            ? widget.pressedBackgroundColor
+            : colors.background,
         borderRadius: BorderRadius.circular(AppRadius.md),
-        border: colors.border != null
-            ? Border.all(color: colors.border!, width: 1.5)
-            : null,
+        border: _isFocused
+            ? Border.all(color: palette.ink, width: 2.5)
+            : colors.border != null
+                ? Border.all(color: colors.border!, width: 1.5)
+                : null,
         boxShadow: bottomLip > 0
             ? [
                 BoxShadow(
@@ -107,7 +136,11 @@ class _TactileButtonState extends State<TactileButton> {
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
                     color: colors.foreground,
-                    fontWeight: FontWeight.w800,
+                    fontWeight:
+                        widget.fontWeight ?? TactileButton.defaultFontWeight,
+                    fontSize: widget.fontSize ?? TactileButton.defaultFontSize,
+                    letterSpacing: widget.letterSpacing ??
+                        TactileButton.defaultLetterSpacing,
                   ),
             ),
           ),
@@ -118,16 +151,29 @@ class _TactileButtonState extends State<TactileButton> {
     return Semantics(
       button: true,
       enabled: _isEnabled,
-      label: widget.label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: _isEnabled ? (_) => _setPressed(true) : null,
-        onTapUp: _isEnabled ? (_) => _setPressed(false) : null,
-        onTapCancel: _isEnabled ? () => _setPressed(false) : null,
-        onTap: _isEnabled ? _handleTap : null,
-        child: widget.isExpanded
-            ? SizedBox(width: double.infinity, child: child)
-            : child,
+      child: FocusableActionDetector(
+        enabled: _isEnabled,
+        onShowFocusHighlight: (value) {
+          if (_isFocused != value) setState(() => _isFocused = value);
+        },
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              _handleTap();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: _isEnabled ? (_) => _setPressed(true) : null,
+          onTapUp: _isEnabled ? (_) => _setPressed(false) : null,
+          onTapCancel: _isEnabled ? () => _setPressed(false) : null,
+          onTap: _isEnabled ? _handleTap : null,
+          child: widget.isExpanded
+              ? SizedBox(width: double.infinity, child: child)
+              : child,
+        ),
       ),
     );
   }
@@ -143,10 +189,7 @@ class _TactileButtonState extends State<TactileButton> {
 
     if (widget.backgroundColor != null) {
       final bg = widget.backgroundColor!;
-      final autoFg =
-          ThemeData.estimateBrightnessForColor(bg) == Brightness.light
-              ? AppColors.lightText
-              : Colors.white;
+      final autoFg = AppColors.onAccent(bg);
       return _ButtonColors(
         background: bg,
         shadow: widget.shadowColor ?? palette.primaryShadow,
@@ -158,26 +201,23 @@ class _TactileButtonState extends State<TactileButton> {
       TactileButtonVariant.primary => _ButtonColors(
           background: palette.primary,
           shadow: palette.primaryShadow,
-          foreground: widget.foregroundColor ??
-              (ThemeData.estimateBrightnessForColor(palette.primary) ==
-                      Brightness.light
-                  ? AppColors.lightText
-                  : Colors.white),
+          foreground:
+              widget.foregroundColor ?? AppColors.onAccent(palette.primary),
         ),
       TactileButtonVariant.success => _ButtonColors(
           background: palette.success,
           shadow: palette.successShadow,
-          foreground: Colors.white,
+          foreground: const Color(0xff123400),
         ),
       TactileButtonVariant.error => _ButtonColors(
           background: palette.error,
           shadow: palette.errorShadow,
-          foreground: Colors.white,
+          foreground: const Color(0xFF210F15),
         ),
       TactileButtonVariant.warning => _ButtonColors(
           background: palette.warning,
           shadow: palette.warningShadow,
-          foreground: Colors.white,
+          foreground: const Color(0xFF210F15),
         ),
       TactileButtonVariant.neutral => _ButtonColors(
           background: palette.surface,

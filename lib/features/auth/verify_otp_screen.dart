@@ -1,7 +1,10 @@
+import 'package:hazirol_mobile/features/auth/login_screen.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_back_button.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
@@ -9,7 +12,6 @@ import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_otp_input.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
-import 'package:phosphor_icons/phosphor_icons.dart';
 
 class VerifyOtpScreen extends StatefulWidget {
   const VerifyOtpScreen({
@@ -33,15 +35,25 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
   Timer? _resendTimer;
 
   @override
+  void initState() {
+    super.initState();
+    _startResendCooldown(notify: false);
+  }
+
+  @override
   void dispose() {
     _resendTimer?.cancel();
     _otpController.dispose();
     super.dispose();
   }
 
-  void _startResendCooldown() {
+  void _startResendCooldown({bool notify = true}) {
     _resendTimer?.cancel();
-    setState(() => _resendCooldownSeconds = 60);
+    if (notify) {
+      setState(() => _resendCooldownSeconds = 60);
+    } else {
+      _resendCooldownSeconds = 60;
+    }
     _resendTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) {
         timer.cancel();
@@ -57,6 +69,7 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
   }
 
   Future<void> _verify() async {
+    if (_isVerifying || _isResending) return;
     final code = _otpController.text.trim();
     if (code.length < 6) {
       setState(() => _error = 'Zəhmət olmasa 6 rəqəmli kodu tam daxil et.');
@@ -99,10 +112,12 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
         _error = null;
         _infoMessage = e.message;
       });
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text(e.message)));
-      Navigator.of(context).pop();
+      showIziNotice(context, e.message);
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+            builder: (_) => LoginScreen(email: widget.email)),
+        (route) => route.isFirst,
+      );
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
@@ -119,7 +134,7 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
   }
 
   Future<void> _resend() async {
-    if (_isResending || _resendCooldownSeconds > 0) return;
+    if (_isVerifying || _isResending || _resendCooldownSeconds > 0) return;
     final auth = AppScope.of(context).authRepository;
     final demoHint = auth.demoOtpHint;
 
@@ -161,11 +176,7 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Geri',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const PhosphorIcon(PhosphorIconsBold.caretLeft),
-        ),
+        leading: const IziBackButton(),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -209,13 +220,16 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
                         size: 20,
                       ),
                       const SizedBox(width: AppSpacing.sm),
-                      Text(
+                      Flexible(
+                          child: Text(
                         'Demo təsdiq kodu: $demoHint',
                         style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                              color: palette.primary,
+                              color: palette.brightness == Brightness.dark
+                                  ? palette.primary
+                                  : const Color(0xFF9C4900),
                               fontSize: 13,
                             ),
-                      ),
+                      )),
                     ],
                   ),
                 ),
@@ -223,39 +237,53 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
               const SizedBox(height: AppSpacing.xl),
               TactileOtpInput(
                 controller: _otpController,
+                onCompleted: (_) => _verify(),
                 onChanged: (_) {
                   if (_error != null) setState(() => _error = null);
                 },
               ),
+              TextButton(
+                  onPressed: _isVerifying || _isResending
+                      ? null
+                      : () => Navigator.of(context).pop(),
+                  child: const Text(
+                    'E-poçtu dəyiş',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  )),
               if (_error != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 Text(
                   _error!,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(color: palette.error),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: palette.brightness == Brightness.dark
+                            ? palette.error
+                            : const Color(0xFFC62828),
+                      ),
                 ),
               ],
               if (_infoMessage != null) ...[
                 const SizedBox(height: AppSpacing.md),
                 Text(
                   _infoMessage!,
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodyMedium
-                      ?.copyWith(color: palette.success),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: palette.brightness == Brightness.dark
+                            ? palette.success
+                            : const Color(0xFF2F7A00),
+                      ),
                 ),
               ],
               const SizedBox(height: AppSpacing.xxl),
               TactileButton(
                 label: 'Təsdiqlə',
-                onPressed: _isVerifying ? null : _verify,
+                fontWeight: FontWeight.w700,
+                onPressed: _isVerifying || _isResending ? null : _verify,
               ),
               const SizedBox(height: AppSpacing.md),
               Center(
                 child: TextButton(
-                  onPressed: (_isResending || _resendCooldownSeconds > 0)
+                  onPressed: (_isVerifying ||
+                          _isResending ||
+                          _resendCooldownSeconds > 0)
                       ? null
                       : _resend,
                   child: Text(
@@ -263,9 +291,14 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
                         ? 'Yenidən göndər ($_resendCooldownSeconds s)'
                         : 'Kod gəlmədi? Yenidən göndər',
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: (_isResending || _resendCooldownSeconds > 0)
+                          fontWeight: FontWeight.w700,
+                          color: (_isVerifying ||
+                                  _isResending ||
+                                  _resendCooldownSeconds > 0)
                               ? palette.muted
-                              : palette.primary,
+                              : (palette.brightness == Brightness.dark
+                                  ? palette.primary
+                                  : const Color(0xFF9C4900)),
                         ),
                   ),
                 ),

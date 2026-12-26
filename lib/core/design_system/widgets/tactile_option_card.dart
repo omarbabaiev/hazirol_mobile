@@ -15,6 +15,7 @@ class TactileOptionCard extends StatefulWidget {
     required this.labelId,
     required this.text,
     required this.state,
+    this.selected,
     this.imageUrl,
     this.accentColor,
     this.onTap,
@@ -23,6 +24,9 @@ class TactileOptionCard extends StatefulWidget {
   final String labelId;
   final String text;
   final OptionCardState state;
+
+  /// A correct answer can be highlighted even when the user chose another.
+  final bool? selected;
   final String? imageUrl;
   final Color? accentColor;
   final VoidCallback? onTap;
@@ -34,11 +38,27 @@ class TactileOptionCard extends StatefulWidget {
 class _TactileOptionCardState extends State<TactileOptionCard> {
   static const double _lipHeight = 3;
   bool _isPressed = false;
+  bool _isFocused = false;
 
   bool get _canTap => widget.onTap != null;
 
   @override
   Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      enabled: _canTap,
+      inMutuallyExclusiveGroup: true,
+      selected: widget.selected ?? widget.state == OptionCardState.selected,
+      value: switch (widget.state) {
+        OptionCardState.correct => 'Düzgün cavab',
+        OptionCardState.incorrect => 'Səhv cavab',
+        _ => null,
+      },
+      child: _buildCard(context),
+    );
+  }
+
+  Widget _buildCard(BuildContext context) {
     final palette = context.palette;
     final style = _resolveStyle(palette);
     final correct = widget.state == OptionCardState.correct;
@@ -51,73 +71,132 @@ class _TactileOptionCardState extends State<TactileOptionCard> {
         key: ValueKey(correct),
         tween: Tween(begin: 0, end: 1),
         duration: correct && animate
-            ? const Duration(milliseconds: 380)
+            ? const Duration(milliseconds: 440)
             : Duration.zero,
         builder: (context, t, child) {
-          final pulse = t < .32
-              ? Curves.easeOut.transform(t / .32)
-              : 1 - Curves.easeInOut.transform((t - .32) / .68);
-          return Transform.scale(scale: 1 + .025 * pulse, child: child);
+          final pulseT = (t / 0.85).clamp(0.0, 1.0);
+          final pulse = pulseT < .32
+              ? Curves.easeOut.transform(pulseT / .32)
+              : 1 - Curves.easeInOut.transform((pulseT - .32) / .68);
+          final showSheen = correct && animate && t > 0 && t < 1;
+          return Transform.scale(
+            scale: 1 + .025 * pulse,
+            child: Stack(
+              children: [
+                child!,
+                if (showSheen)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          top: topOffset + 2,
+                          bottom: bottomLip + 2,
+                          left: 2,
+                          right: 2,
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(AppRadius.md - 2),
+                          child: CustomPaint(
+                            painter: _CorrectSheenPainter(progress: t),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
         },
         child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 180),
-          opacity: widget.state == OptionCardState.dimmed ? 0.55 : 1,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown:
-                _canTap ? (_) => setState(() => _isPressed = true) : null,
-            onTapUp: _canTap ? (_) => setState(() => _isPressed = false) : null,
-            onTapCancel:
-                _canTap ? () => setState(() => _isPressed = false) : null,
-            onTap: _canTap
-                ? () {
+          duration: animate
+              ? const Duration(milliseconds: 180)
+              : Duration.zero,
+          opacity: widget.state == OptionCardState.dimmed ? 0.78 : 1,
+          child: FocusableActionDetector(
+            enabled: _canTap,
+            onShowFocusHighlight: (value) {
+              if (_isFocused != value) setState(() => _isFocused = value);
+            },
+            actions: {
+              ActivateIntent: CallbackAction<ActivateIntent>(
+                onInvoke: (_) {
+                  if (_canTap) {
                     Sfx.uiOptionSelect.play();
                     AppHaptics.select();
                     widget.onTap?.call();
                   }
-                : null,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              curve: Curves.easeOut,
-              margin: EdgeInsets.only(top: topOffset, bottom: bottomLip),
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg,
-                vertical: AppSpacing.sm + 3,
+                  return null;
+                },
               ),
-              decoration: BoxDecoration(
-                color: style.background,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                border: Border.all(color: style.border, width: 2),
-                boxShadow: bottomLip > 0
-                    ? [
-                        BoxShadow(
-                          color: style.border,
-                          offset: Offset(0, bottomLip),
-                          blurRadius: 0,
-                          spreadRadius: 0,
-                        ),
-                      ]
-                    : null,
-              ),
-              child: Row(
-                children: [
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 140),
-                    width: 32,
-                    height: 32,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: style.badgeBackground,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: style.badgeBorder, width: 1.5),
-                    ),
-                    child: Text(
-                      widget.labelId,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            color: style.badgeForeground,
-                            fontSize: 14,
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown:
+                  _canTap ? (_) => setState(() => _isPressed = true) : null,
+              onTapUp:
+                  _canTap ? (_) => setState(() => _isPressed = false) : null,
+              onTapCancel:
+                  _canTap ? () => setState(() => _isPressed = false) : null,
+              onTap: _canTap
+                  ? () {
+                      Sfx.uiOptionSelect.play();
+                      AppHaptics.select();
+                      widget.onTap?.call();
+                    }
+                  : null,
+              child: AnimatedContainer(
+                duration: animate
+                    ? const Duration(milliseconds: 120)
+                    : Duration.zero,
+                curve: Curves.easeOut,
+                margin: EdgeInsets.only(top: topOffset, bottom: bottomLip),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.sm + 3,
+                ),
+                decoration: BoxDecoration(
+                  color: style.background,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  border: Border.all(
+                    color: _isFocused ? palette.ink : style.border,
+                    width: _isFocused ? 2.5 : 2,
+                  ),
+                  boxShadow: bottomLip > 0
+                      ? [
+                          BoxShadow(
+                            color: style.border,
+                            offset: Offset(0, bottomLip),
+                            blurRadius: 0,
+                            spreadRadius: 0,
                           ),
-                    ),
+                        ]
+                      : null,
+                ),
+                child: Row(
+                  children: [
+                    AnimatedContainer(
+                      duration: animate
+                          ? const Duration(milliseconds: 140)
+                          : Duration.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                      decoration: BoxDecoration(
+                        color: style.badgeBackground,
+                        borderRadius: BorderRadius.circular(10),
+                        border:
+                            Border.all(color: style.badgeBorder, width: 1.5),
+                      ),
+                      child: Center(
+                          widthFactor: 1,
+                          heightFactor: 1,
+                          child: Text(
+                            widget.labelId,
+                            style:
+                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                                    color: style.badgeForeground,
+                                    fontSize: 14,
+                                  ),
+                        )),
                   ),
                   const SizedBox(width: AppSpacing.md),
                   Expanded(
@@ -132,8 +211,8 @@ class _TactileOptionCardState extends State<TactileOptionCard> {
                                 Theme.of(context).textTheme.bodyLarge?.copyWith(
                                       color: style.textColor,
                                       fontWeight: correct
-                                          ? FontWeight.w800
-                                          : FontWeight.w600,
+                                          ? FontWeight.w500
+                                          : FontWeight.w400,
                                     ),
                           ),
                         if (widget.imageUrl != null &&
@@ -163,16 +242,13 @@ class _TactileOptionCardState extends State<TactileOptionCard> {
                               curve: Curves.easeOutBack,
                               builder: (_, scale, child) =>
                                   Transform.scale(scale: scale, child: child),
-                              child: AppSvgIcon(style.trailingSvg!,
-                                  size: 26,
-                                  semanticLabel:
-                                      correct ? 'Düzgün cavab' : 'Səhv cavab'),
+                              child: AppSvgIcon(style.trailingSvg!, size: 26),
                             )),
                 ],
               ),
             ),
           ),
-        ));
+        )));
   }
 
   _OptionStyle _resolveStyle(AppPalette palette) {
@@ -198,9 +274,7 @@ class _TactileOptionCardState extends State<TactileOptionCard> {
           border: activeAccent,
           badgeBackground: activeAccent,
           badgeBorder: activeAccent,
-          badgeForeground: activeAccent.computeLuminance() > .18
-              ? AppColors.darkBackground
-              : Colors.white,
+          badgeForeground: AppColors.onAccent(activeAccent),
           textColor: palette.ink,
         ),
       OptionCardState.correct => _OptionStyle(
@@ -217,7 +291,7 @@ class _TactileOptionCardState extends State<TactileOptionCard> {
           border: palette.error,
           badgeBackground: palette.error,
           badgeBorder: palette.error,
-          badgeForeground: Colors.white,
+          badgeForeground: const Color(0xFF131F23),
           textColor: palette.ink,
           trailingSvg: AppIconAssets.statusWrong,
         ),
@@ -243,4 +317,60 @@ class _OptionStyle {
   final Color badgeForeground;
   final Color textColor;
   final String? trailingSvg;
+}
+
+class _CorrectSheenPainter extends CustomPainter {
+  const _CorrectSheenPainter({required this.progress});
+
+  final double progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sweep = Curves.easeOutCubic.transform(progress);
+    final bandX = -size.width * 0.45 + (size.width * 1.9) * sweep;
+    final bandW = size.width * 0.24;
+    final skew = size.height * 0.55;
+    final sheenAlpha = (1.0 - (progress - 0.3).abs()).clamp(0.0, 1.0) * 0.24;
+    final path = Path()
+      ..moveTo(bandX, 0)
+      ..lineTo(bandX + bandW, 0)
+      ..lineTo(bandX + bandW - skew, size.height)
+      ..lineTo(bandX - skew, size.height)
+      ..close();
+    canvas.drawPath(
+      path,
+      Paint()..color = Colors.white.withValues(alpha: sheenAlpha),
+    );
+
+    // Subtle 4-point sparkle in top-left corner that peaks early and fades out.
+    final starT = (progress < 0.45
+            ? Curves.easeOutBack.transform(progress / 0.45)
+            : 1.0 - Curves.easeIn.transform((progress - 0.45) / 0.55))
+        .clamp(0.0, 1.2);
+    if (starT > 0.02) {
+      final center = const Offset(13, 12);
+      final r = 6.5 * starT;
+      final inner = r * 0.32;
+      final star = Path()
+        ..moveTo(center.dx, center.dy - r)
+        ..lineTo(center.dx + inner, center.dy - inner)
+        ..lineTo(center.dx + r, center.dy)
+        ..lineTo(center.dx + inner, center.dy + inner)
+        ..lineTo(center.dx, center.dy + r)
+        ..lineTo(center.dx - inner, center.dy + inner)
+        ..lineTo(center.dx - r, center.dy)
+        ..lineTo(center.dx - inner, center.dy - inner)
+        ..close();
+      canvas.drawPath(
+        star,
+        Paint()
+          ..color =
+              Colors.white.withValues(alpha: 0.72 * starT.clamp(0.0, 1.0)),
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CorrectSheenPainter oldDelegate) =>
+      oldDelegate.progress != progress;
 }

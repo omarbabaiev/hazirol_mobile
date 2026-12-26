@@ -1,130 +1,74 @@
-import 'package:flutter/foundation.dart' show kDebugMode;
-import 'package:hazirol_mobile/features/rewards/demo/reward_demo.dart';
-import 'package:hazirol_mobile/core/app_haptics.dart';
-import 'package:hazirol_mobile/core/sounds.dart';
+import 'package:hazirol_mobile/features/shop/diamond_sheet.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/diamond_count.dart';
+import 'package:hazirol_mobile/features/auth/register_screen.dart';
+import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
+import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
 import 'package:flutter/material.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/izi_exit_dialog.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_refresh_scroll_view.dart';
-import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/design_system/subject_visuals.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/reward_motion.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/streak_chest.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/track_picker_sheet.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/network_image_view.dart';
+import 'package:hazirol_mobile/core/navigation/app_shell.dart';
+import 'package:hazirol_mobile/core/network/api_constants.dart';
 import 'package:hazirol_mobile/data/models/exam_track.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
-import 'package:phosphor_icons/phosphor_icons.dart';
 
+import '../leaderboard/league_header.dart';
+import 'profile_typography.dart';
+import 'avatar/avatar_editor.dart';
+import 'avatar/avatar_style.dart';
+import 'avatar/animated_avatar.dart';
+import 'more_screens.dart';
 import 'profile_achievements.dart';
 import 'profile_friends.dart';
 import 'profile_invite.dart';
 
-class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
-
-  @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
+String _memberSince(int year) {
+  final suffix = switch (year % 10) {
+    1 || 2 || 5 || 7 || 8 => 'Cİ',
+    3 || 4 => 'CÜ',
+    9 => 'CU',
+    _ => switch (year % 100) {
+        0 => 'CÜ',
+        10 || 30 => 'CU',
+        20 || 50 || 70 || 80 => 'Cİ',
+        _ => 'CI',
+      },
+  };
+  return '$year-$suffix İLDƏN İZİ-DƏDİR';
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
-  final _settings = GlobalKey();
-  static const _avatars = [
-    'mascot_fox',
-    'mascot_fox_study',
-    'mascot_fox_celebrate'
-  ];
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key});
 
-  Future<void> _chooseAvatar(String key, String current) async {
-    final store = AppScope.of(context).profileStore;
-    final choice = await showModalBottomSheet<String>(
-        context: context,
-        showDragHandle: true,
-        builder: (context) => SafeArea(
-            child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text('İzini seç',
-                      style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 20),
-                  Row(children: [
-                    for (final item in _avatars)
-                      Expanded(
-                          child: InkWell(
-                              onTap: () => Navigator.pop(context, item),
-                              child: Container(
-                                margin:
-                                    const EdgeInsets.symmetric(horizontal: 4),
-                                padding: const EdgeInsets.all(6),
-                                decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(18),
-                                    border: Border.all(
-                                        width: 2,
-                                        color: current == item
-                                            ? context.palette.primary
-                                            : context.palette.border)),
-                                child: AspectRatio(
-                                    aspectRatio: 1,
-                                    child: Image.asset(
-                                        'assets/images/$item.png',
-                                        semanticLabel: const [
-                                          'Salam',
-                                          'Dərs',
-                                          'Qələbə'
-                                        ][_avatars.indexOf(item)])),
-                              )))
-                  ]),
-                ]))));
-    if (choice == null || !mounted) return;
-    await store.write(key, choice);
-    if (mounted) setState(() {});
-  }
-
-  bool _isLoggingOut = false;
-
-  String _providerLabel(AuthProviderType provider) {
-    return switch (provider) {
-      AuthProviderType.apple => 'Apple hesabı',
-      AuthProviderType.google => 'Google hesabı',
-      AuthProviderType.email => 'E-poçt hesabı',
-    };
-  }
-
-  Future<void> _confirmLogout(BuildContext context) async {
-    if (_isLoggingOut) return;
-    final auth = AppScope.of(context).authRepository;
-
-    final confirm = await showIziExitDialog(
-      context,
-      title: 'Hesabdan çıxmaq istəyirsən?',
-      signingOut: true,
-      message:
-          'İstənilən vaxt yenidən daxil olub qaldığın yerdən davam edə bilərsən.',
-    );
-    if (confirm == true && mounted) {
-      setState(() => _isLoggingOut = true);
-      try {
-        await auth.logout();
-      } finally {
-        if (mounted) setState(() => _isLoggingOut = false);
-      }
-    }
+  Future<void> _chooseAvatar(
+      BuildContext context, UserProfile user, AvatarStyle current) async {
+    final store = AppScope.of(context).avatars;
+    await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+            fullscreenDialog: true,
+            builder: (_) => AvatarEditor(
+                initial: current,
+                xp: user.xpPoints,
+                save: (style) => store.save(user.id, style))));
   }
 
   @override
   Widget build(BuildContext context) {
     final deps = AppScope.of(context);
     final palette = context.palette;
-    final isDark = palette.brightness == Brightness.dark;
 
     return ListenableBuilder(
         listenable: Listenable.merge([
           deps.authRepository.changes,
           deps.progressRepository.changes,
           deps.rewards,
+          deps.avatars,
+          deps.achievements,
         ]),
         builder: (context, _) {
           final user = deps.authRepository.currentUser;
@@ -136,418 +80,212 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 code: '',
                 name: 'İmtahan istiqaməti',
                 subtitle: '',
-                accentKey: 'informatics',
-                iconKey: 'cpu',
+                accentKey: 'general',
+                iconKey: 'graduation',
                 ordinal: 0,
               );
-          final accent = palette.accentFor(track.accentKey);
-          final dailySolved = deps.progressRepository.getDailySolvedCount();
           final wallet = deps.rewards.state;
-          final goalProgress = user.dailyGoalQuestions == 0
-              ? 0.0
-              : (dailySolved / user.dailyGoalQuestions).clamp(0.0, 1.0);
 
-          final avatarKey = 'profile.avatar.${user.id}';
-          final avatar = deps.profileStore.read<String>(avatarKey);
-          final selected = _avatars.contains(avatar) ? avatar! : _avatars.first;
+          final selected = deps.avatars.read(user.id);
+          final photoId = user.profilePhotoFileId;
+          final fallbackPhotoUri = (!deps.avatars.hasSaved(user.id) &&
+                  photoId != null &&
+                  photoId.isNotEmpty)
+              ? NetworkImageView.resolveUri(ApiConstants.fileDownload(photoId))
+              : null;
+          final background = selected.color(Feature.backdrop);
+          final ink = ThemeData.estimateBrightnessForColor(background) ==
+                  Brightness.dark
+              ? Colors.white
+              : AppColors.lightText;
           final tests = deps.progressRepository.getCompletedQuizzesCount();
-          final handle = publicHandle(user);
-          final text = Theme.of(context).textTheme;
+          final progress = deps.progressRepository;
+          final attempts = progress is LocalProgressRepository
+              ? progress.attemptCount
+              : progress is ApiProgressRepository
+                  ? progress.attemptCount
+                  : tests;
+          final league = League.forXp(user.xpPoints);
+          final year = user.registeredAt?.toLocal().year;
+          final identity = [
+            if (publicHandle(user).isNotEmpty)
+              publicHandle(user).replaceAll('i', 'İ').toUpperCase(),
+            if (year != null) _memberSince(year),
+          ].join(' · ');
           return Scaffold(
               backgroundColor: palette.canvas,
               appBar: AppBar(
-                  backgroundColor: palette.surface,
+                  backgroundColor: background,
+                  foregroundColor: ink,
+                  iconTheme: IconThemeData(color: ink),
+                  actionsIconTheme: IconThemeData(color: ink),
                   scrolledUnderElevation: 0,
-                  leading: const CloseButton(),
+                  leading: IziCloseButton(
+                    key: const Key('profile_close_button'),
+                    tooltip: 'Profili bağla',
+                    onPressed: () {
+                      if (Navigator.canPop(context)) {
+                        Navigator.maybePop(context);
+                      } else {
+                        AppShellScope.maybeOf(context)?.selectTab(0);
+                      }
+                    },
+                  ),
                   centerTitle: true,
                   title: Text(user.fullName,
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                      style: TextStyle(
+                        color: ink,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
                   actions: [
                     IconButton(
                         tooltip: 'Ayarlar',
                         icon: const Icon(Icons.settings_outlined),
                         onPressed: () {
-                          final target = _settings.currentContext;
-                          if (target != null) {
-                            Scrollable.ensureVisible(target,
-                                duration: const Duration(milliseconds: 350),
-                                curve: Curves.easeOut);
-                          }
+                          Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                  builder: (_) => const PreferencesScreen()));
                         })
                   ]),
               body: SafeArea(
                   top: false,
                   child: IziRefreshScrollView.single(
-                    onRefresh: deps.rewards.refreshCoins,
+                    onRefresh: deps.rewards.refreshDiamonds,
                     padding: EdgeInsets.zero,
                     child: Column(children: [
+                      if (user.provider == AuthProviderType.guest)
+                        TextButton.icon(
+                          icon: const Icon(Icons.person_add_alt_1),
+                          label: const Text('Nəticələrini saxla · Hesab yarat'),
+                          onPressed: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                  builder: (_) => RegisterScreen(
+                                      trackId: user.activeTrackId))),
+                        ),
                       Container(
                           width: double.infinity,
-                          color: palette.surface,
+                          color: background,
                           alignment: Alignment.center,
-                          padding: const EdgeInsets.only(top: 6, bottom: 14),
+                          padding: const EdgeInsets.only(top: 6),
                           child: Semantics(
                               button: true,
                               label: 'Avatarı dəyiş',
                               child: GestureDetector(
                                   onTap: () =>
-                                      _chooseAvatar(avatarKey, selected),
+                                      _chooseAvatar(context, user, selected),
                                   child: Stack(
                                       alignment: Alignment.bottomRight,
                                       children: [
-                                        AnimatedSwitcher(
-                                            duration: const Duration(
-                                                milliseconds: 220),
-                                            child: Image.asset(
-                                                'assets/images/$selected.png',
-                                                key: ValueKey(selected),
-                                                height: 168,
-                                                width: 206,
-                                                fit: BoxFit.contain)),
-                                        CircleAvatar(
-                                            backgroundColor: palette.canvas,
-                                            radius: 23,
+                                        SizedBox(
+                                            height: 192,
+                                            width: 214,
+                                            child: fallbackPhotoUri != null
+                                                ? Center(
+                                                    child: ClipOval(
+                                                      child: SizedBox.square(
+                                                        dimension: 176,
+                                                        child: Image.network(
+                                                          fallbackPhotoUri
+                                                              .toString(),
+                                                          headers:
+                                                              NetworkImageView
+                                                                  .headersFor(
+                                                            context,
+                                                            fallbackPhotoUri,
+                                                          ),
+                                                          fit: BoxFit.cover,
+                                                          loadingBuilder: (_,
+                                                                  child,
+                                                                  progress) =>
+                                                              progress == null
+                                                                  ? child
+                                                                  : AnimatedAvatar(
+                                                                      selected),
+                                                          errorBuilder: (_, __,
+                                                                  ___) =>
+                                                              AnimatedAvatar(
+                                                                  selected),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  )
+                                                : AnimatedAvatar(selected)),
+                                        Positioned(
+                                            bottom: 12,
+                                            right: 0,
                                             child: CircleAvatar(
-                                                radius: 19,
-                                                backgroundColor:
-                                                    palette.primary,
-                                                child: const Icon(
-                                                    Icons.edit_rounded,
-                                                    size: 19,
-                                                    color:
-                                                        AppColors.lightText))),
+                                                backgroundColor: palette.canvas,
+                                                radius: 23,
+                                                child: CircleAvatar(
+                                                    radius: 19,
+                                                    backgroundColor:
+                                                        palette.primary,
+                                                    child: const Icon(
+                                                        Icons.edit_rounded,
+                                                        size: 19,
+                                                        color: AppColors
+                                                            .lightText)))),
                                       ])))),
                       Padding(
                           padding: const EdgeInsets.fromLTRB(20, 18, 20, 36),
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                if (handle.isNotEmpty) ...[
-                                  Text(handle,
-                                      style: text.titleMedium
-                                          ?.copyWith(color: palette.muted)),
-                                  const SizedBox(height: 12)
+                                if (identity.isNotEmpty) ...[
+                                  Text(identity,
+                                      style: profileHeading(context)),
+                                  const SizedBox(height: 16),
                                 ],
+                                ProfileFriends(
+                                    key: ValueKey(user.id),
+                                    user: user,
+                                    trackIcon: subjectSvgFor(track.iconKey)),
+                                const SizedBox(height: 32),
+                                Text('ÜMUMİ BAXIŞ',
+                                    style: profileHeading(context)),
+                                const SizedBox(height: 14),
                                 Row(children: [
                                   _ProfileStat(
-                                      AppIconAssets.nodeBook, '$tests', 'Test'),
-                                  _ProfileStat(AppIconAssets.xpGem,
-                                      '${user.xpPoints}', 'XP'),
-                                  _ProfileStat(AppIconAssets.iziDailyChest,
-                                      '${wallet.balance}', 'Coin'),
+                                      const AppSvgIcon(
+                                          AppIconAssets.streakFlame),
+                                      Text('${wallet.streak} gün')),
+                                  _ProfileStat(
+                                      const AppSvgIcon(AppIconAssets.nodeBook),
+                                      Text('$tests test')),
                                 ]),
-                                const SizedBox(height: 18),
-                                ProfileFriends(
-                                    key: ValueKey(user.id), user: user),
-                                const SizedBox(height: 24),
+                                const SizedBox(height: 14),
+                                Row(children: [
+                                  _ProfileStat(
+                                      LeagueCup(league), Text(league.name)),
+                                  _ProfileStat(
+                                      const AppSvgIcon(AppIconAssets.xpBolt),
+                                      Text('${user.xpPoints} XP')),
+                                ]),
+                                const SizedBox(height: 14),
+                                Row(children: [
+                                  _ProfileStat(
+                                      const AppSvgIcon(AppIconAssets.diamond),
+                                      DiamondCount(wallet.balance,
+                                          suffix: ' almaz'),
+                                      onTap: () => showDiamondSheet(context)),
+                                  _ProfileStat(
+                                      Icon(Icons.replay_rounded,
+                                          color: palette.muted),
+                                      Text('${attempts - tests} təkrar')),
+                                ]),
+                                const SizedBox(height: 32),
                                 ProfileAchievements(
-                                    tests: tests,
+                                    tests: attempts,
                                     xp: user.xpPoints,
-                                    streak: user.longestStreak > wallet.streak
+                                    streak: user.longestStreak >
+                                            wallet.longestStreak
                                         ? user.longestStreak
-                                        : wallet.streak),
-                                const SizedBox(height: 26),
-                                Text('Hazırlığım', style: text.titleLarge),
-                                const SizedBox(height: 14),
-                                Container(
-                                  padding: const EdgeInsets.all(AppSpacing.lg),
-                                  decoration: BoxDecoration(
-                                      color: palette.surface,
-                                      borderRadius:
-                                          BorderRadius.circular(AppRadius.lg),
-                                      border: Border.all(
-                                          color: palette.border, width: 1.5)),
-                                  child: Row(
-                                    children: [
-                                      Container(
-                                        width: 44,
-                                        height: 44,
-                                        alignment: Alignment.center,
-                                        decoration: BoxDecoration(
-                                            color:
-                                                accent.tint(palette.brightness),
-                                            borderRadius: BorderRadius.circular(
-                                                AppRadius.md)),
-                                        child: AppSvgIcon(
-                                          subjectSvgFor(track.iconKey),
-                                          size: 24,
-                                        ),
-                                      ),
-                                      const SizedBox(width: AppSpacing.md),
-                                      Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Aktiv istiqamət',
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .bodyMedium
-                                                  ?.copyWith(
-                                                    color: palette.muted,
-                                                    fontSize: 12,
-                                                  ),
-                                            ),
-                                            Text(
-                                              track.name,
-                                              style: Theme.of(context)
-                                                  .textTheme
-                                                  .titleMedium,
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      if (deps.catalogRepository.cachedTracks
-                                              .length >
-                                          1)
-                                        TextButton(
-                                          onPressed: () => showTrackPickerSheet(
-                                            context,
-                                            activeTrackId: user.activeTrackId,
-                                          ),
-                                          child: Text(
-                                            'Dəyiş',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .labelLarge
-                                                ?.copyWith(
-                                                    color: accent.primary),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: AppSpacing.lg),
-                                Container(
-                                  padding: const EdgeInsets.all(AppSpacing.lg),
-                                  decoration: BoxDecoration(
-                                    color: palette.surface,
-                                    borderRadius:
-                                        BorderRadius.circular(AppRadius.lg),
-                                    border: Border.all(
-                                        color: palette.border, width: 1.5),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      InkWell(
-                                        onTap: () => showStreakChest(context),
-                                        child: Row(children: [
-                                          RewardAnimation(
-                                              RewardMotion.streak(
-                                                  wallet.streak),
-                                              size: 32),
-                                          const SizedBox(width: AppSpacing.sm),
-                                          Expanded(
-                                              child: Text(
-                                            wallet.canRepair
-                                                ? 'Seriyanı bərpa et'
-                                                : '${wallet.streak} günlük seriya',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleMedium,
-                                          )),
-                                          const PhosphorIcon(
-                                              PhosphorIconsBold.caretRight),
-                                        ]),
-                                      ),
-                                      const Divider(height: 24),
-                                      Row(
-                                        children: [
-                                          if (goalProgress >= 1)
-                                            const RewardAnimation(
-                                                RewardMotion.goal,
-                                                size: 30)
-                                          else
-                                            const AppSvgIcon(
-                                              AppIconAssets.streakFlame,
-                                              size: 20,
-                                            ),
-                                          const SizedBox(width: AppSpacing.sm),
-                                          Expanded(
-                                              child: Text(
-                                            'Günlük hədəf',
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleMedium,
-                                          )),
-                                          const SizedBox(width: AppSpacing.sm),
-                                          Flexible(
-                                              child: Align(
-                                                  alignment:
-                                                      Alignment.centerRight,
-                                                  child: Text(
-                                                    '$dailySolved / ${user.dailyGoalQuestions} sual',
-                                                    style: Theme.of(context)
-                                                        .textTheme
-                                                        .labelLarge
-                                                        ?.copyWith(
-                                                          color:
-                                                              palette.primary,
-                                                          fontSize: 13,
-                                                        ),
-                                                  ))),
-                                        ],
-                                      ),
-                                      const SizedBox(height: AppSpacing.md),
-                                      ChunkyProgressBar(
-                                        value: goalProgress,
-                                        color: palette.warning,
-                                      ),
-                                      const SizedBox(height: AppSpacing.md),
-                                      Row(
-                                        children: [
-                                          for (final goal in const [
-                                            10,
-                                            20,
-                                            30
-                                          ]) ...[
-                                            if (goal != 10)
-                                              const SizedBox(
-                                                  width: AppSpacing.sm),
-                                            Expanded(
-                                              child: _GoalChip(
-                                                goal: goal,
-                                                selected:
-                                                    user.dailyGoalQuestions ==
-                                                        goal,
-                                                onTap: () => deps.authRepository
-                                                    .updateDailyGoal(goal),
-                                              ),
-                                            ),
-                                          ],
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: AppSpacing.lg),
-                                if (user.diagnosticScorePercent != null)
-                                  Text(
-                                      'İlk yoxlama: ${user.diagnosticScorePercent}%',
-                                      style: text.titleMedium),
-                                const SizedBox(height: 22),
-                                Text('Ayarlar',
-                                    key: _settings, style: text.titleLarge),
-                                const SizedBox(height: 8),
-                                Text(user.email, style: text.titleMedium),
-                                Text(_providerLabel(user.provider),
-                                    style: text.bodyMedium
-                                        ?.copyWith(color: palette.muted)),
-                                const SizedBox(height: 14),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.lg,
-                                    vertical: AppSpacing.sm,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: palette.surface,
-                                    borderRadius:
-                                        BorderRadius.circular(AppRadius.lg),
-                                    border: Border.all(
-                                        color: palette.border, width: 1.5),
-                                  ),
-                                  child: Column(
-                                    children: [
-                                      ValueListenableBuilder<bool>(
-                                          valueListenable: AppHaptics.enabled,
-                                          builder: (context, enabled, _) =>
-                                              SwitchListTile(
-                                                  contentPadding:
-                                                      EdgeInsets.zero,
-                                                  secondary: Icon(
-                                                      Icons.vibration,
-                                                      color: palette.ink),
-                                                  title: Text('Titrəmə',
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .titleMedium),
-                                                  value: enabled,
-                                                  onChanged:
-                                                      AppHaptics.toggle)),
-                                      const Divider(height: 1),
-                                      ValueListenableBuilder<bool>(
-                                          valueListenable: Sfx.enabled,
-                                          builder: (context, value, child) =>
-                                              SwitchListTile(
-                                                  contentPadding:
-                                                      EdgeInsets.zero,
-                                                  secondary: Icon(
-                                                      value
-                                                          ? Icons
-                                                              .volume_up_rounded
-                                                          : Icons
-                                                              .volume_off_rounded,
-                                                      color: palette.ink),
-                                                  title: Text('Səs effektləri',
-                                                      style: Theme.of(context)
-                                                          .textTheme
-                                                          .titleMedium),
-                                                  value: value,
-                                                  onChanged: Sfx.toggle)),
-                                      const Divider(height: 1),
-                                      SwitchListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        secondary: PhosphorIcon(
-                                          PhosphorIconsDuotone.bell,
-                                          color: palette.ink,
-                                        ),
-                                        title: Text(
-                                          'Bildiriş xatırlatmaları',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium,
-                                        ),
-                                        value: user.remindersEnabled,
-                                        onChanged: (enabled) => deps
-                                            .authRepository
-                                            .updateRemindersEnabled(enabled),
-                                      ),
-                                      const Divider(height: 1),
-                                      SwitchListTile(
-                                        contentPadding: EdgeInsets.zero,
-                                        secondary: PhosphorIcon(
-                                          isDark
-                                              ? PhosphorIconsDuotone.sun
-                                              : PhosphorIconsDuotone.moon,
-                                          color: palette.ink,
-                                        ),
-                                        title: Text(
-                                          'Tünd tema',
-                                          style: Theme.of(context)
-                                              .textTheme
-                                              .titleMedium,
-                                        ),
-                                        value: isDark,
-                                        onChanged: (_) => deps.themeController
-                                            .toggle(palette.brightness),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(height: AppSpacing.xxl),
-                                if (kDebugMode) ...[
-                                  TactileButton(
-                                    label: 'Mükafat demosu',
-                                    icon: PhosphorIconsBold.gift,
-                                    onPressed: () => Navigator.of(context,
-                                            rootNavigator: true)
-                                        .push(MaterialPageRoute<void>(
-                                      builder: (_) => const RewardDemo(),
-                                    )),
-                                  ),
-                                  const SizedBox(height: AppSpacing.md),
-                                ],
-                                TactileButton(
-                                  label: 'Hesabdan çıx',
-                                  icon: PhosphorIconsBold.signOut,
-                                  variant: TactileButtonVariant.neutral,
-                                  onPressed: _isLoggingOut
-                                      ? null
-                                      : () => _confirmLogout(context),
-                                ),
+                                        : wallet.longestStreak),
                               ])),
                     ]),
                   )));
@@ -556,65 +294,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
 }
 
 class _ProfileStat extends StatelessWidget {
-  const _ProfileStat(this.asset, this.value, this.label);
-  final String asset, value, label;
+  const _ProfileStat(this.icon, this.value, {this.onTap});
+  final VoidCallback? onTap;
+  final Widget icon;
+  final Widget value;
   @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return Expanded(
-        child: Column(children: [
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        AppSvgIcon(asset, size: 25),
-        const SizedBox(width: 5),
-        Flexible(
-            child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(value, style: text.titleLarge))),
-      ]),
-      Text(label,
-          style: text.labelLarge?.copyWith(color: context.palette.muted)),
-    ]));
-  }
-}
-
-class _GoalChip extends StatelessWidget {
-  const _GoalChip({
-    required this.goal,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final int goal;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 120),
-        padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm + 2),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: selected ? palette.primary : palette.canvas,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(
-            color: selected ? palette.primary : palette.borderStrong,
-            width: 1.5,
-          ),
-        ),
-        child: Text(
-          '$goal sual',
-          style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                fontSize: 13,
-                color: selected ? Colors.white : palette.ink,
-              ),
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Expanded(
+        child: InkWell(
+            onTap: onTap,
+            child: Row(children: [
+              SizedBox.square(dimension: 24, child: icon),
+              const SizedBox(width: 8),
+              Flexible(
+                  child: DefaultTextStyle.merge(
+                      child: value,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontSize: 17, fontWeight: FontWeight.w700))),
+            ])),
+      );
 }

@@ -1,6 +1,10 @@
+import 'package:hazirol_mobile/features/shop/diamond_sheet.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/diamond_count.dart';
+import 'package:hazirol_mobile/core/baku_clock.dart';
+import 'package:hazirol_mobile/features/rewards/xp_boost_badge.dart';
 import 'dart:math' as math;
-import 'package:hazirol_mobile/features/rewards/demo/highlights.dart';
-import 'package:hazirol_mobile/features/rewards/demo/highlight_player.dart';
+import 'package:hazirol_mobile/features/rewards/highlights.dart';
+import 'package:hazirol_mobile/features/rewards/highlight_player.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -14,6 +18,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/izi_refresh_scroll_vie
 import 'package:hazirol_mobile/core/design_system/widgets/streak_chest.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/weekly_streak_strip.dart';
 import 'package:hazirol_mobile/core/navigation/app_shell.dart';
+import 'package:hazirol_mobile/features/streak/streak_screen.dart';
 
 class RewardsScreen extends StatefulWidget {
   const RewardsScreen({super.key});
@@ -34,8 +39,9 @@ class _RewardsScreenState extends State<RewardsScreen>
   }
 
   void _scheduleMinute() {
-    final now = DateTime.now();
+    final now = BakuClock.now();
     _timer = Timer(Duration(seconds: 60 - now.second), () {
+      if (!mounted) return;
       setState(() {});
       _scheduleMinute();
     });
@@ -43,7 +49,11 @@ class _RewardsScreenState extends State<RewardsScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) setState(() {});
+    if (state == AppLifecycleState.resumed) {
+      _timer.cancel();
+      _scheduleMinute();
+      setState(() {});
+    }
   }
 
   @override
@@ -54,15 +64,17 @@ class _RewardsScreenState extends State<RewardsScreen>
   }
 
   String get _countdown {
-    final now = DateTime.now();
-    final minutes = (DateTime(now.year, now.month, now.day + 1)
+    final now = BakuClock.now();
+    final minutes = (DateTime.utc(now.year, now.month, now.day + 1)
                 .difference(now)
                 .inMilliseconds /
             60000)
         .ceil();
     return minutes < 60
         ? '$minutes dəq'
-        : '${minutes ~/ 60} s ${minutes % 60} dəq';
+        : minutes % 60 == 0
+            ? '${minutes ~/ 60} saat'
+            : '${minutes ~/ 60} saat ${minutes % 60} dəq';
   }
 
   @override
@@ -73,7 +85,7 @@ class _RewardsScreenState extends State<RewardsScreen>
     final section = text.labelLarge?.copyWith(
         fontSize: 14,
         letterSpacing: .8,
-        fontWeight: FontWeight.w900,
+        fontWeight: FontWeight.w500,
         color: palette.muted);
     final accent = palette.brightness == Brightness.dark
         ? AppColors.primary
@@ -87,9 +99,10 @@ class _RewardsScreenState extends State<RewardsScreen>
         ]),
         builder: (context, _) {
           final wallet = deps.rewards.state;
-          final goal =
-              (deps.authRepository.currentUser?.dailyGoalQuestions ?? 20)
-                  .clamp(1, 200);
+          final goal = wallet
+              .goalFor(
+                  deps.authRepository.currentUser?.dailyGoalQuestions ?? 10)
+              .clamp(1, 200);
           final solved = deps.progressRepository.getDailySolvedCount();
           final claimed = wallet.dailyClaimed;
           void openChest() => showStreakChest(context);
@@ -105,28 +118,29 @@ class _RewardsScreenState extends State<RewardsScreen>
             _ => null
           };
           return Column(children: [
-            _Header(
-                balance: wallet.balance,
-                streak: wallet.streak,
-                complete: complete),
+            _Header(wallet: wallet, streak: wallet.streak, complete: complete),
             Expanded(
                 child: IziRefreshScrollView(
-              onRefresh: deps.rewards.refreshCoins,
+              onRefresh: deps.rewards.refreshDiamonds,
               slivers: [
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
                   sliver: SliverList.list(children: [
-                    Row(children: [
-                      Expanded(
-                          child: Text('GÜNLÜK TAPŞIRIQLAR', style: section)),
-                      const SizedBox(width: 8),
-                      Icon(Icons.timelapse_rounded,
-                          size: 17, color: palette.muted),
-                      const SizedBox(width: 5),
-                      Text(_countdown,
-                          style:
-                              text.labelLarge?.copyWith(color: palette.muted)),
-                    ]),
+                    Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        runSpacing: 6,
+                        children: [
+                          Text('Gündəlik tapşırıqlar', style: section),
+                          Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.timelapse_rounded,
+                                size: 17, color: palette.muted),
+                            const SizedBox(width: 5),
+                            Text(_countdown,
+                                style: text.labelLarge
+                                    ?.copyWith(color: palette.muted))
+                          ])
+                        ]),
                     const SizedBox(height: 16),
                     _Quest(
                       title: hasGoalChest && collected
@@ -161,24 +175,51 @@ class _RewardsScreenState extends State<RewardsScreen>
                       onTap: openChest,
                     ),
                     Divider(height: 42, thickness: 1.5, color: palette.border),
-                    Row(children: [
-                      Expanded(child: Text('HƏFTƏLİK SERİYA', style: section)),
-                      const AppSvgIcon(AppIconAssets.iziStreak, size: 22),
-                      const SizedBox(width: 4),
-                      Text('${wallet.streak} gün',
-                          style: text.titleMedium?.copyWith(color: accent)),
-                    ]),
+                    InkWell(
+                      onTap: () => showStreakScreen(context),
+                      borderRadius: BorderRadius.circular(10),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(children: [
+                          Expanded(
+                              child: Text('HƏFTƏLİK SERİYA', style: section)),
+                          const AppSvgIcon(AppIconAssets.streakFlame, size: 22),
+                          const SizedBox(width: 4),
+                          Text('${wallet.streak} gün',
+                              style: text.titleMedium?.copyWith(color: accent)),
+                          const SizedBox(width: 4),
+                          Icon(Icons.chevron_right_rounded,
+                              size: 20, color: palette.muted),
+                        ]),
+                      ),
+                    ),
                     const SizedBox(height: 18),
-                    WeeklyStreakStrip(activeDays: wallet.streak),
-                    AchievementButton([
-                      if (complete)
-                        const HighlightItem(Highlight.tasks, sample: false),
-                      if (milestone != null)
-                        HighlightItem(milestone, sample: false),
-                    ]),
+                    const Text(
+                        'Hər gün bir test bitirərək seriyanı davam etdir.'),
+                    const SizedBox(height: 12),
+                    WeeklyStreakStrip(
+                        activeDays: wallet.streak,
+                        dates: wallet.practiceDays,
+                        repairs: {...wallet.repairs, ...wallet.frozenDays}),
+                    AutoHighlight(
+                      [
+                        if (complete)
+                          const HighlightItem(Highlight.tasks, sample: false),
+                        if (milestone != null &&
+                            wallet.practiceDays.contains(wallet.day))
+                          HighlightItem(milestone, sample: false),
+                      ],
+                      enabled: (AppShellScope.maybeOf(context)?.selectedIndex ??
+                              1) ==
+                          1,
+                      store: deps.profileStore,
+                      scopeKey:
+                          '${deps.authRepository.currentUser?.accountKey ?? "guest"}:${wallet.day}',
+                    ),
                     if (wallet.canRepair)
                       TextButton(
-                          onPressed: openChest,
+                          onPressed: () =>
+                              showStreakChest(context, repair: true),
                           child: const Text('Seriyanı bərpa et')),
                     Divider(height: 42, thickness: 1.5, color: palette.border),
                     Text('SABAH', style: section),
@@ -228,8 +269,9 @@ class _RewardsScreenState extends State<RewardsScreen>
 
 class _Header extends StatelessWidget {
   const _Header(
-      {required this.balance, required this.streak, required this.complete});
-  final int balance, streak;
+      {required this.wallet, required this.streak, required this.complete});
+  final RewardState wallet;
+  final int streak;
   final bool complete;
 
   @override
@@ -254,7 +296,7 @@ class _Header extends StatelessWidget {
                           Text('Tapşırıqlar',
                               style: text.headlineMedium?.copyWith(
                                   color: Colors.white,
-                                  fontWeight: FontWeight.w900)),
+                                  fontWeight: FontWeight.w500)),
                           const SizedBox(height: 4),
                           Text(
                               complete
@@ -269,29 +311,32 @@ class _Header extends StatelessWidget {
                               crossAxisAlignment: WrapCrossAlignment.center,
                               children: [
                                 Row(mainAxisSize: MainAxisSize.min, children: [
-                                  const AppSvgIcon(AppIconAssets.iziStreak,
+                                  const AppSvgIcon(AppIconAssets.streakFlame,
                                       size: 22),
                                   const SizedBox(width: 4),
                                   Text('$streak gün',
                                       style: text.labelLarge
                                           ?.copyWith(color: Colors.white)),
                                 ]),
-                                DecoratedBox(
-                                  decoration: BoxDecoration(
-                                      color: const Color(0x55002B30),
-                                      borderRadius: BorderRadius.circular(22)),
-                                  child: Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 4),
-                                      child: Text('$balance coin',
-                                          style: text.labelLarge?.copyWith(
-                                              color: AppColors.primaryLight))),
+                                FittedBox(child: XpBoostBadge(wallet)),
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(12),
+                                  onTap: () => showDiamondSheet(context),
+                                  child: DiamondCount(
+                                    wallet.balance,
+                                    wallet: AppScope.of(context).rewards,
+                                    iconSize: 20,
+                                    suffix: ' almaz',
+                                    style: text.labelLarge
+                                        ?.copyWith(color: Colors.white),
+                                  ),
                                 ),
                               ]),
                         ])),
-                    AppSvgIcon(AppIconAssets.iziStreakFox,
-                        size: (MediaQuery.sizeOf(context).width * .35)
-                            .clamp(96.0, 152.0)),
+                    if (MediaQuery.textScalerOf(context).scale(16) < 21)
+                      AppSvgIcon(AppIconAssets.streakFlame,
+                          size: (MediaQuery.sizeOf(context).width * .35)
+                              .clamp(96.0, 152.0)),
                   ])))),
     );
   }
@@ -333,31 +378,28 @@ class _Quest extends StatelessWidget {
                 Text(title,
                     style: text.titleMedium?.copyWith(
                         fontSize: 18,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w500,
                         color: locked ? palette.muted : palette.ink)),
                 const SizedBox(height: 10),
-                Stack(alignment: Alignment.center, children: [
-                  ChunkyProgressBar(
-                      value: collected ? 1 : value / target,
-                      height: 21,
-                      color: color,
-                      trackColor: palette.brightness == Brightness.dark
-                          ? palette.border
-                          : palette.surfaceElevated),
-                  if (!locked)
-                    Text(
-                        collected
-                            ? 'Mükafat alındı'
-                            : available
-                                ? 'Sandığı aç'
-                                : '$value / $target',
-                        style: text.labelLarge?.copyWith(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w900,
-                            color: collected || value * 2 >= target
-                                ? AppColors.lightText
-                                : palette.ink)),
-                ]),
+                ChunkyProgressBar(
+                  value: collected ? 1 : value / target,
+                  height: 21,
+                  color: color,
+                  trackColor: palette.brightness == Brightness.dark
+                      ? palette.border
+                      : palette.surfaceElevated,
+                  label: locked
+                      ? null
+                      : (collected
+                          ? 'Mükafat alındı'
+                          : available
+                              ? 'Sandığı aç'
+                              : '$value / $target'),
+                  labelStyle: text.labelLarge?.copyWith(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               ])),
           const SizedBox(width: 14),
           SizedBox(

@@ -41,6 +41,7 @@ abstract class ProgressRepository {
   Listenable get changes;
   Future<void> saveQuizResult(QuizAttemptResult result);
   QuizProgressRecord? getQuizProgress(String quizId);
+  Iterable<QuizProgressRecord> get allQuizProgress;
   int getCompletedQuizzesCount();
   int getDailySolvedCount();
   String? getLastSubjectId();

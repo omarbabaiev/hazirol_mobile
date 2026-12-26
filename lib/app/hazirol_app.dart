@@ -1,3 +1,7 @@
+import 'package:hazirol_mobile/features/onboarding/onboarding_controller.dart';
+import 'package:hazirol_mobile/data/mock/mock_auth_repository.dart';
+import 'package:hazirol_mobile/core/baku_clock.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -6,25 +10,37 @@ import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/navigation/app_shell.dart';
+import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 import 'package:hazirol_mobile/features/feed/feed_screen.dart';
 import 'package:hazirol_mobile/features/leaderboard/leaderboard_screen.dart';
 import 'package:hazirol_mobile/features/onboarding/welcome_screen.dart';
 import 'package:hazirol_mobile/features/profile/profile_screen.dart';
-import 'package:hazirol_mobile/features/profile/more_screens.dart';
 import 'package:hazirol_mobile/features/rewards/rewards_screen.dart';
 import 'package:hazirol_mobile/features/shop/shop_screen.dart';
 import 'package:hazirol_mobile/features/subjects/subjects_screen.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
+class _AppTextScaler extends TextScaler {
+  const _AppTextScaler(this.system, this.layoutScale);
+
+  final TextScaler system;
+  final double layoutScale;
+
+  // Compensate for the outer transform so it doesn't scale text twice.
+  @override
+  double scale(double fontSize) => system.scale(fontSize) * 1.04 / layoutScale;
+
+  @override
+  double get textScaleFactor => scale(14) / 14;
+}
+
 class HazirolApp extends StatefulWidget {
   const HazirolApp({
     super.key,
     required this.dependencies,
-    this.useGoogleFonts = true,
   });
 
   final AppDependencies dependencies;
-  final bool useGoogleFonts;
 
   @override
   State<HazirolApp> createState() => _HazirolAppState();
@@ -33,7 +49,6 @@ class HazirolApp extends StatefulWidget {
 class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
   AppDependencies get dependencies => widget.dependencies;
   final _navigatorKey = GlobalKey<NavigatorState>();
-  final _messengerKey = GlobalKey<ScaffoldMessengerState>();
   Timer? _midnight;
   String? _checkedInUserId;
 
@@ -66,9 +81,10 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
     final msg = dependencies.authRepository.takeSessionMessage();
     if (msg != null && msg.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        _messengerKey.currentState
-          ?..hideCurrentSnackBar()
-          ..showSnackBar(SnackBar(content: Text(msg)));
+        final overlay = _navigatorKey.currentState?.overlay;
+        if (overlay != null && overlay.mounted) {
+          showIziNotice(overlay.context, msg);
+        }
       });
     }
     _checkInIfSessionChanged();
@@ -90,20 +106,25 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
     final userId = dependencies.authRepository.currentUser?.id;
     if (userId != null && userId == _checkedInUserId) return;
     _checkedInUserId = userId;
+    if (dependencies.authRepository is MockAuthRepository) {
+      dependencies.profileStore.remove(OnboardingController.draftKey);
+    }
     _checkIn();
   }
 
   void _checkIn() {
     _midnight?.cancel();
     if (!dependencies.authRepository.isAuthenticated) return;
-    final now = DateTime.now();
-    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    final now = BakuClock.now();
+    final tomorrow = DateTime.utc(now.year, now.month, now.day + 1);
     _midnight = Timer(tomorrow.difference(now), _checkIn);
     dependencies.rewards.checkIn().catchError((Object error) {
       if (kDebugMode) {
         debugPrint('Daily check-in failed: $error');
       }
     });
+    dependencies.energy.sync();
+    unawaited(dependencies.studyPreferences.syncFromRemote());
   }
 
   @override
@@ -120,22 +141,77 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
       dependencies: dependencies,
       child: ListenableBuilder(
         listenable: Listenable.merge([
-          dependencies.themeController,
           dependencies.authRepository.changes,
           dependencies.rewards,
+          dependencies.progressRepository.changes,
         ]),
         builder: (context, _) {
           final isAuthenticated = dependencies.authRepository.isAuthenticated;
           final rewardState = dependencies.rewards.state;
+          final goalTarget = rewardState
+              .goalFor(
+                  dependencies.authRepository.currentUser?.dailyGoalQuestions ??
+                      10)
+              .clamp(1, 200);
+          final goalReady = isAuthenticated &&
+              dependencies.rewards is GoalRewardRepository &&
+              !rewardState.goalClaimed &&
+              dependencies.progressRepository.getDailySolvedCount() >=
+                  goalTarget;
 
+          final profile = AppDestination(
+            id: 'profile',
+            label: 'Profil',
+            icon: PhosphorIconsDuotone.userCircle,
+            activeIcon: PhosphorIconsFill.userCircle,
+            svgAsset: AppIconAssets.navProfile,
+            activeSvgAsset: AppIconAssets.navProfileActive,
+            builder: (_) => const ProfileScreen(),
+          );
           return MaterialApp(
             title: 'Hazır Ol',
             navigatorKey: _navigatorKey,
-            scaffoldMessengerKey: _messengerKey,
             debugShowCheckedModeBanner: false,
-            themeMode: dependencies.themeController.mode,
-            theme: AppTheme.light(useGoogleFonts: widget.useGoogleFonts),
-            darkTheme: AppTheme.dark(useGoogleFonts: widget.useGoogleFonts),
+            themeMode: ThemeMode.dark,
+            theme: AppTheme.dark(),
+            darkTheme: AppTheme.dark(),
+            builder: (context, child) {
+              const scale = 1.1;
+              return LayoutBuilder(
+                builder: (context, constraints) {
+                  if (!constraints.hasBoundedWidth ||
+                      !constraints.hasBoundedHeight) {
+                    return child ?? const SizedBox.shrink();
+                  }
+                  final logicalWidth = constraints.maxWidth / scale;
+                  final logicalHeight = constraints.maxHeight / scale;
+                  final mq = MediaQuery.of(context);
+                  final scaledMq = mq.copyWith(
+                    textScaler: _AppTextScaler(mq.textScaler, scale),
+                    size: Size(logicalWidth, logicalHeight),
+                    padding: mq.padding / scale,
+                    viewPadding: mq.viewPadding / scale,
+                    viewInsets: mq.viewInsets / scale,
+                    devicePixelRatio: mq.devicePixelRatio * scale,
+                  );
+                  return OverflowBox(
+                    alignment: Alignment.topLeft,
+                    minWidth: logicalWidth,
+                    maxWidth: logicalWidth,
+                    minHeight: logicalHeight,
+                    maxHeight: logicalHeight,
+                    child: Transform.scale(
+                      scale: scale,
+                      alignment: Alignment.topLeft,
+                      child: MediaQuery(
+                        data: scaledMq,
+                        child: child ?? const SizedBox.shrink(),
+                      ),
+                    ),
+                  );
+                },
+              );
+            },
             home: isAuthenticated
                 ? AppShell(
                     key: ValueKey<String?>(
@@ -158,8 +234,9 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
                         activeIcon: PhosphorIconsFill.treasureChest,
                         svgAsset: AppIconAssets.navChest,
                         activeSvgAsset: AppIconAssets.navChest,
-                        showBadge:
-                            !rewardState.dailyClaimed || rewardState.canRepair,
+                        showBadge: !rewardState.dailyClaimed ||
+                            rewardState.canRepair ||
+                            goalReady,
                         builder: (_) => const RewardsScreen(),
                       ),
                       AppDestination(
@@ -179,6 +256,7 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
                         svgAsset: AppIconAssets.navFeed,
                         builder: (_) => const FeedScreen(),
                       ),
+                      profile,
                     ],
                     moreItems: [
                       AppDestination(
@@ -186,30 +264,7 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
                           label: 'Mağaza',
                           icon: Icons.storefront,
                           activeIcon: Icons.storefront,
-                          svgAsset: AppIconAssets.xpGem,
                           builder: (_) => const ShopScreen()),
-                      AppDestination(
-                        id: 'profile',
-                        label: 'Profil',
-                        icon: PhosphorIconsDuotone.userCircle,
-                        activeIcon: PhosphorIconsFill.userCircle,
-                        svgAsset: AppIconAssets.navProfile,
-                        activeSvgAsset: AppIconAssets.navProfileActive,
-                        builder: (_) => const ProfileScreen(),
-                      ),
-                      AppDestination(
-                          id: 'notifications',
-                          label: 'Bildirişlər',
-                          icon: Icons.notifications_rounded,
-                          activeIcon: Icons.notifications_rounded,
-                          builder: (_) =>
-                              const PreferencesScreen(notifications: true)),
-                      AppDestination(
-                          id: 'settings',
-                          label: 'Ayarlar',
-                          icon: Icons.settings_rounded,
-                          activeIcon: Icons.settings_rounded,
-                          builder: (_) => const PreferencesScreen()),
                     ],
                   )
                 : const WelcomeScreen(),

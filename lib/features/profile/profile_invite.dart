@@ -1,11 +1,17 @@
+import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:flutter/services.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/data/api/api_extras_repository.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
 import 'package:qr/qr.dart';
 import 'package:share_plus/share_plus.dart';
 
-const _link = 'https://hazirol.az';
+String inviteLink(UserProfile user) =>
+    Uri.https('hazirol.az', '/', {'ref': user.id}).toString();
 
 String publicHandle(UserProfile user) {
   final handle = user.username.trim().replaceFirst(RegExp('^@'), '');
@@ -13,104 +19,178 @@ String publicHandle(UserProfile user) {
 }
 
 Future<void> showInvite(BuildContext context, UserProfile user) {
+  final extras = AppScope.maybeOf(context)?.extrasRepository;
+  final fallbackLink = inviteLink(user);
   final handle = publicHandle(user);
-  final code = QrImage(
-      QrCode.fromData(data: _link, errorCorrectLevel: QrErrorCorrectLevel.H));
-  return showDialog<void>(
-      context: context,
-      builder: (context) => Dialog(
-            backgroundColor: Colors.white,
-            surfaceTintColor: Colors.transparent,
-            insetPadding:
-                const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-            child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 360),
-                child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Row(children: [
-                        const CloseButton(color: AppColors.lightText),
-                        Expanded(
-                            child: Text(user.fullName,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                    fontSize: 19,
-                                    fontWeight: FontWeight.w900,
-                                    color: AppColors.lightText))),
-                        const SizedBox(width: 48),
-                      ]),
-                      if (handle.isNotEmpty)
-                        Text(handle,
-                            style: const TextStyle(
-                                color: AppColors.lightSecondaryText)),
-                      AspectRatio(
-                        aspectRatio: 1,
-                        child: CustomPaint(
-                            painter: _InviteCode(code),
-                            child: Center(
-                                child: FractionallySizedBox(
-                                    widthFactor: .17,
-                                    heightFactor: .17,
-                                    child: DecoratedBox(
-                                        decoration: BoxDecoration(
-                                            color: AppColors.iziOrange,
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                            border: Border.all(
-                                                color: Colors.white, width: 2)),
-                                        child: Padding(
-                                            padding: const EdgeInsets.all(4),
-                                            child: Image.asset(
-                                                'assets/images/izi_face.png')))))),
-                      ),
-                      const Text('HazırOl',
-                          style: TextStyle(
-                              color: AppColors.iziOrange,
-                              fontSize: 26,
-                              fontWeight: FontWeight.w900)),
-                      const Text('Dostunu HazırOl-a dəvət et',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(color: AppColors.lightText)),
-                      const SizedBox(height: 16),
-                      Row(children: [
-                        Expanded(
-                            child: Builder(
-                                builder: (buttonContext) =>
-                                    _Action(Icons.ios_share_rounded, 'Paylaş',
-                                        () async {
-                                      final box = buttonContext
-                                          .findRenderObject()! as RenderBox;
-                                      try {
-                                        await Share.share(
-                                            'HazırOl-da birlikdə hazırlaşaq! $_link${handle.isEmpty ? "" : "\nMənim istifadəçi adım: $handle"}',
-                                            sharePositionOrigin:
-                                                box.localToGlobal(Offset.zero) &
-                                                    box.size);
-                                      } on PlatformException {
-                                        if (context.mounted) {
-                                          ScaffoldMessenger.of(context)
-                                              .showSnackBar(const SnackBar(
-                                                  content: Text(
-                                                      'Paylaşmaq alınmadı. Linki kopyala.')));
-                                        }
-                                      }
-                                    }))),
-                        Expanded(
-                            child: _Action(Icons.link_rounded, 'Kopyala',
-                                () async {
-                          await Clipboard.setData(
-                              const ClipboardData(text: _link));
-                          if (!context.mounted) return;
-                          Navigator.pop(context);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                  content: Text('Dəvət linki kopyalandı')));
-                        })),
-                      ]),
-                    ]))),
-          ));
+  return showIziPanel<void>(
+    context,
+    (context) => _InvitePanel(
+      user: user,
+      handle: handle,
+      fallbackLink: fallbackLink,
+      extras: extras,
+    ),
+  );
+}
+
+class _InvitePanel extends StatefulWidget {
+  const _InvitePanel({
+    required this.user,
+    required this.handle,
+    required this.fallbackLink,
+    this.extras,
+  });
+
+  final UserProfile user;
+  final String handle;
+  final String fallbackLink;
+  final ApiExtrasRepository? extras;
+
+  @override
+  State<_InvitePanel> createState() => _InvitePanelState();
+}
+
+class _InvitePanelState extends State<_InvitePanel> {
+  ReferralInfo? _referral;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final extras = widget.extras;
+    if (extras == null) return;
+    try {
+      final info = await extras.fetchReferral();
+      if (mounted && info != null) setState(() => _referral = info);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final link = (_referral?.link.isNotEmpty ?? false)
+        ? _referral!.link
+        : widget.fallbackLink;
+    final code = QrImage(
+      QrCode.fromData(data: link, errorCorrectLevel: QrErrorCorrectLevel.H),
+    );
+    final handle = widget.handle;
+    final ref = _referral;
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        IziCloseHeader(
+          child: Text(widget.user.fullName,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 19,
+                  fontWeight: FontWeight.w500,
+                  color: context.palette.ink)),
+        ),
+        if (handle.isNotEmpty)
+          Text(handle, style: TextStyle(color: context.palette.muted)),
+        AspectRatio(
+          aspectRatio: 1,
+          child: ColoredBox(
+              color: Colors.white,
+              child: CustomPaint(
+                  painter: _InviteCode(code),
+                  child: Center(
+                      child: FractionallySizedBox(
+                          widthFactor: .17,
+                          heightFactor: .17,
+                          child: DecoratedBox(
+                              decoration: BoxDecoration(
+                                  color: AppColors.iziOrange,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                      color: Colors.white, width: 2)),
+                              child: Padding(
+                                  padding: const EdgeInsets.all(4),
+                                  child: Image.asset(
+                                      'assets/images/izi_face.png'))))))),
+        ),
+        Text('İzi',
+            style: TextStyle(
+                color: context.palette.brightness == Brightness.dark
+                    ? AppColors.iziOrange
+                    : const Color(0xFF9C4900),
+                fontSize: 26,
+                fontWeight: FontWeight.w500)),
+        Text('Dəvət linkini açmaq üçün QR kodu skan et',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.palette.ink)),
+        if (ref != null && ref.code.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            'Kod: ${ref.code}${ref.rewardDiamonds > 0 ? ' · +${ref.rewardDiamonds} almaz' : ''}',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: context.palette.muted,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        Flex(
+            direction: MediaQuery.textScalerOf(context).scale(16) > 19 ||
+                    MediaQuery.sizeOf(context).width < 360
+                ? Axis.vertical
+                : Axis.horizontal,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                  fit: FlexFit.loose,
+                  child: Builder(
+                      builder: (buttonContext) => _Action(
+                              Icons.ios_share_rounded, 'Paylaş', () async {
+                            final box =
+                                buttonContext.findRenderObject()! as RenderBox;
+                            try {
+                              await Share.share(
+                                  'İzi-də birlikdə hazırlaşaq! $link${handle.isEmpty ? "" : "\nMənim istifadəçi adım: $handle"}',
+                                  sharePositionOrigin:
+                                      box.localToGlobal(Offset.zero) &
+                                          box.size);
+                            } catch (_) {
+                              if (context.mounted) {
+                                showIziNotice(context,
+                                    'Paylaşmaq alınmadı. Linki kopyala.');
+                              }
+                            }
+                          }))),
+              const SizedBox(width: 8, height: 10),
+              Flexible(
+                  fit: FlexFit.loose,
+                  child: _Action(Icons.link_rounded, 'Kopyala', () async {
+                    final overlayContext =
+                        Navigator.of(context, rootNavigator: true)
+                            .overlay
+                            ?.context;
+                    try {
+                      await Clipboard.setData(ClipboardData(text: link));
+                    } catch (_) {
+                      if (context.mounted) {
+                        showIziNotice(context, 'Linki kopyalamaq alınmadı.');
+                      }
+                      return;
+                    }
+                    if (!context.mounted) return;
+                    Navigator.pop(context);
+                    if (overlayContext != null && overlayContext.mounted) {
+                      showIziNotice(
+                        overlayContext,
+                        'Dəvət linki kopyalandı',
+                        success: true,
+                      );
+                    }
+                  })),
+            ]),
+      ]),
+    );
+  }
 }
 
 class _Action extends StatelessWidget {
@@ -119,10 +199,13 @@ class _Action extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => TextButton(
+  Widget build(BuildContext context) => TactileButton(
+      label: label,
       onPressed: onTap,
-      style: TextButton.styleFrom(foregroundColor: AppColors.lightText),
-      child: Column(children: [Icon(icon, size: 28), Text(label)]));
+      icon: icon,
+      variant: icon == Icons.link_rounded
+          ? TactileButtonVariant.neutral
+          : TactileButtonVariant.primary);
 }
 
 class _InviteCode extends CustomPainter {

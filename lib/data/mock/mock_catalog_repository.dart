@@ -1,3 +1,5 @@
+import 'local_progress_repository.dart';
+import 'exam_bank.dart';
 import 'package:hazirol_mobile/data/mock/mock_seed_data.dart';
 import 'package:hazirol_mobile/data/models/exam_track.dart';
 import 'package:hazirol_mobile/data/models/subject.dart';
@@ -10,6 +12,7 @@ class MockCatalogRepository implements CatalogRepository {
       : _progress = progressRepository;
 
   final ProgressRepository _progress;
+  ProgressRepository get progress => _progress;
 
   @override
   List<ExamTrack> get cachedTracks => MockSeedData.tracks;
@@ -52,48 +55,19 @@ class MockCatalogRepository implements CatalogRepository {
 
     final lastSubjectId = _progress.getLastSubjectId();
     final lastTopicId = _progress.getLastTopicId();
-
-    if (lastSubjectId != null) {
-      final lastSubject = subjects.cast<Subject?>().firstWhere(
-            (s) => s?.id == lastSubjectId,
-            orElse: () => null,
-          );
-      if (lastSubject != null) {
-        final topics = await getTopics(lastSubject.id);
-        final nextInSubject = topics.cast<Topic?>().firstWhere(
-              (t) => t != null && !t.isCompleted,
-              orElse: () => null,
-            );
-        if (nextInSubject != null) {
-          return RecommendedStudy(subject: lastSubject, topic: nextInSubject);
-        }
-        if (lastTopicId != null) {
-          final lastTopic = topics.cast<Topic?>().firstWhere(
-                (t) => t?.id == lastTopicId,
-                orElse: () => null,
-              );
-          if (lastTopic != null) {
-            return RecommendedStudy(subject: lastSubject, topic: lastTopic);
-          }
-        }
+    RecommendedStudy? review;
+    for (final subject in [
+      ...subjects.where((s) => s.id == lastSubjectId),
+      ...subjects.where((s) => s.id != lastSubjectId),
+    ]) {
+      for (final topic in await getTopics(subject.id)) {
+        if (topic.status == TopicStatus.locked) continue;
+        final candidate = RecommendedStudy(subject: subject, topic: topic);
+        if (!topic.isCompleted) return candidate;
+        if (review == null || topic.id == lastTopicId) review = candidate;
       }
     }
-
-    for (final subject in subjects) {
-      final topics = await getTopics(subject.id);
-      final openTopic = topics.cast<Topic?>().firstWhere(
-            (t) => t != null && !t.isCompleted,
-            orElse: () => null,
-          );
-      if (openTopic != null) {
-        return RecommendedStudy(subject: subject, topic: openTopic);
-      }
-    }
-
-    final firstSubject = subjects.first;
-    final firstTopics = await getTopics(firstSubject.id);
-    if (firstTopics.isEmpty) return null;
-    return RecommendedStudy(subject: firstSubject, topic: firstTopics.first);
+    return review;
   }
 
   Subject _mapSubject(SeedSubject seed) {
@@ -121,7 +95,11 @@ class MockCatalogRepository implements CatalogRepository {
   }
 
   Topic _mapTopic(SeedTopic seed) {
-    final mappedQuizzes = seed.quizzes.map((q) {
+    final lessons = [
+      ...seed.quizzes,
+      ...ExamBank.drills.values.where((q) => q.topicId == seed.id)
+    ];
+    final mappedQuizzes = lessons.map((q) {
       final record = _progress.getQuizProgress(q.id);
       return QuizSummary(
         id: q.id,
@@ -135,10 +113,13 @@ class MockCatalogRepository implements CatalogRepository {
     }).toList();
 
     final attemptedCount = mappedQuizzes.where((q) => q.isAttempted).length;
-    final allPassed = mappedQuizzes.isNotEmpty &&
-        mappedQuizzes.every((q) => q.earnedStars >= 1);
+    final allPassed = Topic.allPassed(mappedQuizzes);
 
-    final status = allPassed
+    final progress = _progress;
+    final legacy = progress is LocalProgressRepository &&
+        seed.quizzes.isNotEmpty &&
+        seed.quizzes.every((q) => progress.passedBeforeChecks(q.id));
+    final status = allPassed || legacy
         ? TopicStatus.completed
         : (attemptedCount > 0 ? TopicStatus.inProgress : TopicStatus.open);
 
@@ -147,12 +128,9 @@ class MockCatalogRepository implements CatalogRepository {
         .whereType<int>()
         .fold<int?>(null, (best, v) => best == null || v > best ? v : best);
 
-    final earnedStars = mappedQuizzes.isEmpty
-        ? 0
-        : (mappedQuizzes.fold<int>(0, (sum, q) => sum + q.earnedStars) /
-                mappedQuizzes.length)
-            .round()
-            .clamp(0, 3);
+    final earnedStars = Topic.averageStars(legacy && !allPassed
+        ? mappedQuizzes.take(seed.quizzes.length).toList()
+        : mappedQuizzes);
 
     return Topic(
       id: seed.id,

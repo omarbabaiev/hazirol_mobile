@@ -34,7 +34,7 @@ void main() {
       final expected = AssetLottie('assets/animations/$asset.json');
       await tester.runAsync(expected.load);
       await tester.pumpWidget(MaterialApp(
-        theme: AppTheme.light(useGoogleFonts: false),
+        theme: AppTheme.dark(),
         home: Center(child: LoadStateIllustration(error: error)),
       ));
       await tester.pumpAndSettle();
@@ -55,8 +55,8 @@ void main() {
         RewardMotion.streakFreeze,
         RewardMotion.streakUnfreeze,
         RewardMotion.streakMilestone365,
-        RewardMotion.coinWallet,
-        RewardMotion.coinSpend,
+        RewardMotion.diamondWallet,
+        RewardMotion.diamondSpend,
         RewardMotion.mysteryGift,
         RewardMotion.legendaryChest,
         RewardMotion.badgeCollection,
@@ -95,7 +95,7 @@ void main() {
       await tester.runAsync(
           () => AssetLottie('assets/animations/${mood.asset}.json').load());
       await tester.pumpWidget(MaterialApp(
-        theme: AppTheme.light(useGoogleFonts: false),
+        theme: AppTheme.dark(),
         home: MediaQuery(
           data: const MediaQueryData(disableAnimations: true),
           child: HazirolMascot(mood: mood),

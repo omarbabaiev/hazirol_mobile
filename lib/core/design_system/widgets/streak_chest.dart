@@ -1,3 +1,13 @@
+import 'package:hazirol_mobile/features/shop/diamond_sheet.dart';
+import 'dart:async';
+
+import 'dart:math' as math;
+
+import 'chest_hold_hint.dart';
+import 'izi_back_button.dart';
+import 'diamond_count.dart';
+import 'reward_art.dart';
+import 'tactile_button.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
@@ -6,7 +16,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/reward_motion.dart';
 import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 
 Future<void> showStreakChest(BuildContext context,
-    {TopicChest? chest, bool reveal = false, bool goal = false}) {
+    {TopicChest? chest, bool goal = false, bool repair = false}) {
   final deps = AppScope.of(context);
   final rewards = deps.rewards;
   final day = rewards.state.day;
@@ -14,20 +24,17 @@ Future<void> showStreakChest(BuildContext context,
       ? () => rewards.claimGoal(
           day: day, dailySolved: deps.progressRepository.getDailySolvedCount)
       : null;
-  return showDialog<void>(
-    context: context,
-    builder: (_) => Dialog(
-      insetPadding: const EdgeInsets.all(20),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 12),
-        child: StreakChest(
-            rewards: rewards,
-            chest: chest,
-            reveal: reveal,
-            claimGoal: claimGoal),
-      ),
-    ),
-  );
+  Sfx.uiPopupOpen.play();
+  return showGeneralDialog<void>(
+      context: context,
+      transitionDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 160),
+      pageBuilder: (_, __, ___) => StreakChest(
+          rewards: rewards,
+          chest: chest,
+          repair: repair,
+          claimGoal: claimGoal));
 }
 
 class StreakChest extends StatefulWidget {
@@ -36,14 +43,12 @@ class StreakChest extends StatefulWidget {
     required this.rewards,
     this.chest,
     this.claimGoal,
-    this.reveal = false,
-    this.showCloseButton = true,
+    this.repair = false,
   });
   final RewardRepository rewards;
   final TopicChest? chest;
   final Future<int> Function()? claimGoal;
-  final bool reveal;
-  final bool showCloseButton;
+  final bool repair;
 
   @override
   State<StreakChest> createState() => _StreakChestState();
@@ -65,35 +70,28 @@ class _StreakChestState extends State<StreakChest>
     }
   }
 
-  late final _hold = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 930),
-    reverseDuration: const Duration(milliseconds: 180),
-    animationBehavior: AnimationBehavior.preserve,
-  )
-    ..addListener(_pulseHold)
-    ..addStatusListener((status) {
-      if (status == AnimationStatus.completed) _open();
-    });
-  // The lid settles after 48 frames. The prize continues to frame 80.
-  late final _reward = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 2667),
-  );
-  late final _lid =
-      _reward.drive(CurveTween(curve: const Interval(0, 48 / 80)));
-  // Start after the opening flash, then clear the space above the fox.
-  late final _coins =
-      _reward.drive(CurveTween(curve: const Interval(16 / 80, 71 / 80)));
-  late final _coinOpacity = _reward.drive(TweenSequence<double>([
-    TweenSequenceItem(tween: ConstantTween(0.0), weight: 16),
-    TweenSequenceItem(tween: Tween(begin: 0.0, end: 1.0), weight: 6),
-    TweenSequenceItem(tween: ConstantTween(1.0), weight: 44),
-    TweenSequenceItem(tween: Tween(begin: 1.0, end: 0.0), weight: 14),
-  ]));
+  late final AnimationController _hold;
+  late final AnimationController _reward;
+  void _initAnimations() {
+    _hold = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 930),
+      reverseDuration: const Duration(milliseconds: 180),
+      animationBehavior: AnimationBehavior.preserve,
+    )
+      ..addListener(_pulseHold)
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed) _open();
+      });
+    _reward = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1650),
+    );
+  }
+
   int _earned = 0;
-  bool _revealed = false;
-  RewardMotion? _walletMotion;
+  final _artKey = GlobalKey();
+
   bool _busy = false;
   bool _repaired = false;
   String? _error;
@@ -102,11 +100,21 @@ class _StreakChestState extends State<StreakChest>
   @override
   void initState() {
     super.initState();
-    if (widget.reveal) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _open();
-      });
+    _initAnimations();
+  }
+
+  void _down(PointerDownEvent event) {
+    if (_busy ||
+        _earned > 0 ||
+        _pointer != null ||
+        _claimed(widget.rewards.state)) {
+      return;
     }
+    _pointer = event.pointer;
+    AppHaptics.select();
+    Sfx.chestHold.play();
+    _holdBeat = 0;
+    _hold.forward(from: 0);
   }
 
   bool _claimed(RewardState state) => widget.claimGoal != null
@@ -121,6 +129,7 @@ class _StreakChestState extends State<StreakChest>
       return;
     }
     _pointer = null;
+    Sfx.chestHold.stop();
     setState(() {
       _busy = true;
       _error = null;
@@ -129,25 +138,50 @@ class _StreakChestState extends State<StreakChest>
       final amount = await (widget.claimGoal?.call() ??
           widget.rewards.claim(widget.chest));
       if (!mounted) return;
-      if (amount == 0 && !_claimed(widget.rewards.state)) {
+      if (amount == 0) {
+        if (!_claimed(widget.rewards.state)) {
+          _error = 'Sandıq açılmadı. Yenidən cəhd et.';
+        }
         _hold.reset();
         return;
       }
-      _revealed = true;
-      _earned = amount;
-      if (amount > 0) _walletMotion = RewardMotion.coinWallet;
-      if (amount > 0) {
-        Sfx.chestOpen.play();
-        if (Sfx.enabled.value) {
-          Future<void>.delayed(const Duration(milliseconds: 850), () {
-            if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-              Sfx.coinCollect.play();
-            }
-          });
-        }
+
+      setState(() => _earned = amount);
+      final deps = AppScope.maybeOf(context);
+      final user = deps?.authRepository.currentUser;
+      if (deps != null && user != null) {
+        final state = widget.rewards.state;
+        final chestKey = widget.claimGoal != null
+            ? 'goal_${state.day}'
+            : widget.chest == null
+                ? 'daily_${state.day}'
+                : 'topic_${widget.chest!.subjectId}/${widget.chest!.topicId}';
+        unawaited(
+            deps.achievements.recordChestOpened(user.accountKey, chestKey));
       }
-      if (amount > 0) AppHaptics.reward();
-      if (!MediaQuery.disableAnimationsOf(context)) _reward.forward();
+      Sfx.preload(Sfx.gemNotes);
+      Sfx.chestOpen.play();
+      AppHaptics.reward();
+      if (!MediaQuery.disableAnimationsOf(context)) {
+        await _reward.forward().orCancel;
+      }
+      if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+      final art = _artKey.currentContext?.findRenderObject();
+      if (!MediaQuery.disableAnimationsOf(context) &&
+          art is RenderBox &&
+          art.hasSize) {
+        // Center of the raised gem in the final 300-unit RevealChest pose.
+        DiamondCount.deliver(
+            widget.rewards,
+            amount,
+            art.localToGlobal(
+                Offset(art.size.width / 2, art.size.height * 29 / 300)));
+      } else {
+        Sfx.diamondCollect.play();
+      }
+      Navigator.of(context).pop();
+    } on TickerCanceled {
+      return;
     } catch (_) {
       if (!mounted) return;
       _hold.reset();
@@ -170,7 +204,6 @@ class _StreakChestState extends State<StreakChest>
       if (success) {
         AppHaptics.success();
         Sfx.streakFire.play();
-        _walletMotion = RewardMotion.coinSpend;
       }
       if (!success) _error = 'Seriyanı bərpa etmək mümkün olmadı.';
     } catch (_) {
@@ -203,181 +236,181 @@ class _StreakChestState extends State<StreakChest>
 
   Widget _content(BuildContext context, RewardState state) {
     final reduce = MediaQuery.disableAnimationsOf(context);
-    final days =
-        widget.chest == null && widget.claimGoal == null ? state.streak : null;
-    final claimed = _claimed(state);
-    final opened = claimed || _earned > 0;
-    final price = widget.rewards.repairCost;
-    final hint = reduce ? 'Açmaq üçün toxun' : 'Açmaq üçün basıb saxla';
-    final status = _earned > 0
-        ? '+$_earned coin qazandın!'
-        : claimed
-            ? (days == null
-                ? 'Mükafatı artıq almısan'
-                : 'Bugünkü mükafatı almısan')
-            : hint;
-    return Column(mainAxisSize: MainAxisSize.min, children: [
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        if (days != null) RewardAnimation(RewardMotion.streak(days), size: 42),
-        Flexible(
-            child: Text(
-                widget.claimGoal != null
-                    ? 'Hədəf sandığı'
-                    : days == null
-                        ? 'Mövzu sandığı'
-                        : '$days günlük seriya',
-                style: Theme.of(context).textTheme.titleLarge)),
-      ]),
-      ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 42),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (_walletMotion != null) ...[
-                RewardAnimation(_walletMotion!, size: 42),
-                const SizedBox(width: 6),
-              ],
-              Flexible(
-                  child: TweenAnimationBuilder<int>(
-                      tween: IntTween(end: state.balance),
-                      duration: reduce
-                          ? Duration.zero
-                          : const Duration(milliseconds: 900),
-                      curve: Curves.easeOutCubic,
-                      builder: (_, amount, __) => Text('Balans: $amount coin',
-                          key: const Key('chest_balance'),
-                          style: Theme.of(context).textTheme.titleMedium))),
-            ],
-          )),
-      ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 340),
-        child: AspectRatio(
-          aspectRatio: 1,
-          child: Semantics(
-              button: !opened,
-              label: opened ? 'Sandıq açıldı' : 'Sandığı aç',
-              onTap: opened || _busy ? null : _open,
-              child: Builder(
-                builder: (target) => Listener(
-                  key: const Key('hold_chest'),
-                  behavior: HitTestBehavior.opaque,
-                  onPointerDown: (event) {
-                    if (opened || _busy || _pointer != null) return;
-                    if (reduce) {
-                      _open();
-                      return;
-                    }
-                    _pointer = event.pointer;
-                    AppHaptics.select();
-                    Sfx.chestHold.play();
-                    _holdBeat = 0;
-                    _hold.forward(from: 0);
-                  },
-                  onPointerUp: _release,
-                  onPointerCancel: _release,
-                  onPointerMove: (event) {
-                    final bounds = Offset.zero & target.size!;
-                    if (!bounds.contains(event.localPosition)) _release(event);
-                  },
-                  child: AnimatedBuilder(
-                    animation: _hold,
-                    builder: (context, _) => Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (widget.chest != null || widget.claimGoal != null)
-                          Transform.scale(
-                            scale: opened ? 1 : 1 - 0.09 * _hold.value,
-                            child: RewardAnimation(
-                              RewardMotion.legendaryChest,
-                              controller: !opened
-                                  ? const AlwaysStoppedAnimation(0.0)
-                                  : _revealed
-                                      ? _reward
-                                      : const AlwaysStoppedAnimation(1.0),
-                            ),
-                          )
-                        else ...[
-                          Offstage(
-                              offstage: opened || _hold.value > 0,
-                              child: const RewardAnimation(
-                                  RewardMotion.chestIdle)),
-                          Offstage(
-                              offstage: opened || _hold.value == 0,
-                              child: RewardAnimation(RewardMotion.chestPress,
-                                  controller: _hold)),
-                          Offstage(
-                              offstage: !opened,
-                              child: RewardAnimation(RewardMotion.chestOpen,
-                                  controller: _revealed
-                                      ? _lid
-                                      : const AlwaysStoppedAnimation(1.0))),
-                          Offstage(
-                              offstage: _earned == 0,
-                              child: RewardAnimation(RewardMotion.burst,
-                                  controller: _reward)),
-                        ],
-                        if (!opened && _hold.value > 0)
-                          Padding(
-                              padding: const EdgeInsets.all(22),
-                              child: CircularProgressIndicator(
-                                value: _hold.value,
-                                strokeWidth: 6,
-                                strokeCap: StrokeCap.round,
-                                color: const Color(0xffff9820),
-                              )),
-                        if (_earned > 0 && !reduce)
-                          FractionallySizedBox(
-                            alignment: const Alignment(0.94, -0.9),
-                            widthFactor: 0.46,
-                            heightFactor: 0.46,
-                            child: FadeTransition(
-                              opacity: _coinOpacity,
-                              child: RewardAnimation(RewardMotion.coin,
-                                  controller: _coins),
-                            ),
-                          ),
-                      ],
+    if (widget.repair) return _repairView(state);
+    final opened = _earned > 0;
+    final claimed = !opened && !_busy && _claimed(state);
+    final kind = widget.chest != null
+        ? Chest.legendary
+        : widget.claimGoal != null
+            ? Chest.epic
+            : Chest.gold;
+    return PopScope(
+      canPop: !_busy,
+      child: Material(
+        color: kind == Chest.legendary
+            ? const Color(0xff342374)
+            : const Color(0xff004d60),
+        child: LayoutBuilder(builder: (context, bounds) {
+          final safe = MediaQuery.paddingOf(context);
+          final h = bounds.maxHeight - safe.vertical;
+          final w = bounds.maxWidth - safe.horizontal;
+          final extent = math.min(350.0, math.min(w * .81, h * .50));
+          final origin = Offset(safe.left + w / 2, safe.top + h * .46);
+          return Stack(fit: StackFit.expand, children: [
+            AnimatedBuilder(
+              animation: Listenable.merge([_hold, _reward]),
+              builder: (_, __) {
+                final t = claimed || (opened && reduce) ? 1.0 : _reward.value;
+                final charge = reduce || t > 0 ? 0.0 : _hold.value;
+                final pulse =
+                    math.sin(math.pi * ((t - .103) / .16).clamp(0.0, 1.0));
+                return Stack(fit: StackFit.expand, children: [
+                  CustomPaint(painter: ChestBurst(t, charge, origin, extent)),
+                  Positioned.fromRect(
+                    rect: Rect.fromCenter(
+                        center: origin, width: extent, height: extent),
+                    child: Semantics(
+                      label: claimed || opened ? 'Sandıq açıldı' : 'Sandığı aç',
+                      button: !claimed && !opened,
+                      onTap: claimed || _busy || opened ? null : _open,
+                      child: Listener(
+                        key: const Key('hold_chest'),
+                        behavior: HitTestBehavior.opaque,
+                        onPointerDown: _down,
+                        onPointerUp: _release,
+                        onPointerCancel: _release,
+                        onPointerMove: (event) {
+                          if (!(Offset.zero & Size.square(extent))
+                              .contains(event.localPosition)) {
+                            _release(event);
+                          }
+                        },
+                        child: Transform.translate(
+                            key: _artKey,
+                            offset: Offset(0, 6 * pulse * math.sin(t * 85)),
+                            child: CustomPaint(
+                                key: const Key('chest_art'),
+                                painter:
+                                    RevealChest(kind, hold: charge, open: t))),
+                      ),
                     ),
                   ),
-                ),
-              )),
-        ),
+                ]);
+              },
+            ),
+            if (!opened && !_busy)
+              Positioned(
+                top: safe.top + 8,
+                left: safe.left + 8,
+                child: IziBackButton(color: Colors.white, enabled: !_busy),
+              ),
+            if (!opened && !_busy)
+              Positioned(
+                  left: safe.left + 22,
+                  right: safe.right + 22,
+                  bottom: safe.bottom + h * .09,
+                  child: Center(
+                      child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 390),
+                          child:
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                            if (claimed || _error != null)
+                              Padding(
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  child: Text(
+                                      _error ??
+                                          (widget.chest == null &&
+                                                  widget.claimGoal == null
+                                              ? 'Bugünkü mükafatı almısan'
+                                              : 'Mükafatı artıq almısan'),
+                                      textAlign: TextAlign.center,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge
+                                          ?.copyWith(color: Colors.white))),
+                            if (claimed)
+                              TactileButton(
+                                  variant: TactileButtonVariant.success,
+                                  onPressed: () => Navigator.of(context).pop(),
+                                  label: 'Davam et')
+                            else
+                              ChestHoldHint(
+                                  hold: _hold,
+                                  onStart: _down,
+                                  onRelease: _release,
+                                  onActivate: _open),
+                          ])))),
+          ]);
+        }),
       ),
-      Text(_busy ? 'Gözlə…' : status,
-          key: const Key('chest_status'),
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleMedium),
-      if (!opened) Text('Mükafat: ${widget.rewards.amount(widget.chest)} coin'),
-      if (state.canRepair && widget.claimGoal == null) ...[
-        const Divider(height: 28),
-        Text(
-            'Dünən tətbiqə daxil olmadın. Bu gün seriyanı ${state.repairedStreak} günə çatdıra bilərsən.',
-            textAlign: TextAlign.center),
-        const SizedBox(height: 8),
-        FilledButton(
-          key: const Key('repair_streak'),
-          onPressed: !_busy && state.balance >= price && _pointer == null
-              ? () => _repair(state.day)
-              : null,
-          child: Text('$price coinə bərpa et'),
-        ),
-        if (state.balance < price)
-          Text('Daha ${price - state.balance} coin lazımdır.'),
-      ],
-      if (_repaired) ...[
-        const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          RewardAnimation(RewardMotion.streakUnfreeze, size: 68),
-          RewardAnimation(RewardMotion.repair, size: 72),
-        ]),
-        Text('Seriyan bərpa olundu! −$price coin'),
-      ],
-      if (_error != null) Text(_error!, textAlign: TextAlign.center),
-      if (widget.showCloseButton) ...[
-        const SizedBox(height: 12),
-        TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(opened || _repaired ? 'Davam et' : 'Bağla')),
-      ],
-    ]);
+    );
+  }
+
+  Widget _repairView(RewardState state) {
+    final price = widget.rewards.repairCost;
+    final available = state.canRepair && !_repaired;
+    return PopScope(
+        canPop: !_busy,
+        child: Material(
+            color: const Color(0xff004d60),
+            child: SafeArea(
+                child: Column(children: [
+              if (available)
+                Align(
+                  alignment: Alignment.topLeft,
+                  child: IziBackButton(color: Colors.white, enabled: !_busy),
+                ),
+              Expanded(
+                  child: Center(
+                      child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(24),
+                          child:
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                            RewardAnimation(
+                                _repaired
+                                    ? RewardMotion.repair
+                                    : RewardMotion.streakUnfreeze,
+                                size: 120),
+                            const SizedBox(height: 16),
+                            Text(
+                                _error ??
+                                    (_repaired
+                                        ? 'Seriyan bərpa olundu!'
+                                        : available
+                                            ? 'Bu gün seriyanı ${state.repairedStreak} günə çatdıra bilərsən.'
+                                            : 'Seriyanı bərpa etməyə ehtiyac yoxdur.'),
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleLarge
+                                    ?.copyWith(color: Colors.white)),
+                            if (available) ...[
+                              const SizedBox(height: 16),
+                              TactileButton(
+                                  key: const Key('repair_streak'),
+                                  onPressed: _busy
+                                      ? null
+                                      : state.balance >= price
+                                          ? () => _repair(state.day)
+                                          : () => showDiamondSheet(context,
+                                              cost: price),
+                                  label: 'Bərpa et · $price almaz'),
+                              if (state.balance < price)
+                                Text(
+                                    'Daha ${price - state.balance} almaz lazımdır.',
+                                    style:
+                                        const TextStyle(color: Colors.white)),
+                            ],
+                            if (!available) ...[
+                              const SizedBox(height: 12),
+                              TactileButton(
+                                  variant: TactileButtonVariant.neutral,
+                                  onPressed: _busy
+                                      ? null
+                                      : () => Navigator.of(context).pop(),
+                                  label: 'Davam et'),
+                            ],
+                          ])))),
+            ]))));
   }
 }

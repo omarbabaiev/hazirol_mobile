@@ -25,19 +25,23 @@ class StarRatingRow extends StatelessWidget {
     final Color? inactive = emptyColor ??
         (palette.brightness == Brightness.dark ? palette.borderStrong : null);
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < max; i++) ...[
-          if (i > 0) SizedBox(width: spacing),
-          AppSvgIcon(
-            i < earned ? AppIconAssets.starFilled : AppIconAssets.starEmpty,
-            size: size,
-            color: i < earned ? null : inactive,
-            blendMode: BlendMode.srcIn,
-          ),
+    return Semantics(
+      label: '$earned/$max ulduz',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < max; i++) ...[
+            if (i > 0) SizedBox(width: spacing),
+            AppSvgIcon(
+              i < earned ? AppIconAssets.starFilled : AppIconAssets.starEmpty,
+              size: size,
+              color: i < earned ? null : inactive,
+              blendMode: BlendMode.srcIn,
+            ),
+          ],
         ],
-      ],
+      ),
     );
   }
 }

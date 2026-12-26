@@ -156,8 +156,17 @@ void main() {
             q.options.firstWhere((o) => o.id != q.correctOptionId).id;
         retry.selectOption(wrongId);
         retry.checkAnswer();
+        expect(retry.hasPendingRetries, i == retry.questions.length - 1);
         await retry.nextQuestion();
       }
+
+      expect(retry.isInRetryPhase, isTrue);
+      for (var i = 0; i < retry.questions.length; i++) {
+        retry.selectOption(retry.currentQuestion!.correctOptionId);
+        retry.checkAnswer();
+        await retry.nextQuestion();
+      }
+      expect(retry.result?.scorePercent, 0);
 
       final afterRetry = progressRepo.getQuizProgress('inf_t1_q1');
       expect(afterRetry?.bestScorePercent, 100);

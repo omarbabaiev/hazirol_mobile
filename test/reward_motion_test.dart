@@ -1,3 +1,10 @@
+import 'package:flutter/services.dart';
+import 'package:hazirol_mobile/core/sounds.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/diamond_count.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
+
+import 'package:hazirol_mobile/core/design_system/widgets/reward_art.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reward_motion.dart';
@@ -35,23 +42,40 @@ void main() {
     final auth = MockAuthRepository(store: store);
     await auth.signInWithGoogle();
     var date = DateTime(2026, 1, 1);
-    final progress = LocalProgressRepository(store: store);
+    final progress = LocalProgressRepository(store: store, now: () => date);
+    Future<void> study() async {
+      final q = (await MockQuizRepository().getQuestions('log_t1_q1')).first;
+      await progress.saveQuizResult(QuizAttemptResult(
+          quizId: 'log_t1_q1',
+          topicId: 'log_t1',
+          subjectId: 'sub_log',
+          quizTitle: 'Test',
+          answers: [
+            AnsweredQuestion(question: q, selectedOptionId: q.correctOptionId)
+          ],
+          elapsed: Duration.zero));
+    }
+
     if (topic) {
       for (final topicId in ['log_t1', 'log_t2']) {
-        final id = '${topicId}_q1';
-        final questions = await MockQuizRepository().getQuestions(id);
-        await progress.saveQuizResult(QuizAttemptResult(
-          quizId: id,
-          topicId: topicId,
-          subjectId: 'sub_log',
-          quizTitle: id,
-          answers: [
-            for (final q in questions)
-              AnsweredQuestion(
-                  question: q, selectedOptionId: q.correctOptionId),
-          ],
-          elapsed: const Duration(minutes: 1),
-        ));
+        final nodes = await MockCatalogRepository(progressRepository: progress)
+            .getTopics('sub_log');
+        for (final lesson in nodes.firstWhere((t) => t.id == topicId).quizzes) {
+          final id = lesson.id;
+          final questions = await MockQuizRepository().getQuestions(id);
+          await progress.saveQuizResult(QuizAttemptResult(
+            quizId: id,
+            topicId: topicId,
+            subjectId: 'sub_log',
+            quizTitle: id,
+            answers: [
+              for (final q in questions)
+                AnsweredQuestion(
+                    question: q, selectedOptionId: q.correctOptionId),
+            ],
+            elapsed: const Duration(minutes: 1),
+          ));
+        }
       }
     }
     final rewards = LocalRewardRepository(
@@ -62,81 +86,94 @@ void main() {
     );
     for (var i = 1; i <= 7; i++) {
       date = DateTime(2026, 1, i);
+      await study();
       await rewards.checkIn();
     }
     if (missed) {
       await rewards.claim(null);
       date = DateTime(2026, 1, 9);
+      await study();
       await rewards.checkIn();
     }
     await tester.runAsync(() async {
       for (final motion in [
-        RewardMotion.chestIdle,
-        RewardMotion.chestOpen,
-        RewardMotion.chestPress,
-        RewardMotion.burst,
-        RewardMotion.coin,
-        RewardMotion.legendaryChest,
-        RewardMotion.coinWallet,
-        RewardMotion.coinSpend,
+        RewardMotion.diamondWallet,
+        RewardMotion.diamondSpend,
         RewardMotion.week
       ]) {
         await AssetLottie(motion.path).load();
       }
     });
     await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
       builder: (_, child) => MediaQuery(
         data: MediaQueryData(disableAnimations: reduce),
         child: child!,
       ),
       home: Scaffold(
           body: Builder(
-              builder: (context) => TextButton(
-                    onPressed: () => showDialog<void>(
-                      context: context,
-                      builder: (_) => Dialog(
-                          child: SingleChildScrollView(
-                        child: StreakChest(
-                          rewards: rewards,
-                          chest: topic
-                              ? (subjectId: 'sub_log', topicId: 'log_t2')
-                              : null,
-                        ),
-                      )),
-                    ),
-                    child: const Text('Seriya'),
-                  ))),
+              builder: (context) => Column(children: [
+                    ListenableBuilder(
+                        listenable: rewards,
+                        builder: (_, __) => DiamondCount(rewards.state.balance,
+                            wallet: rewards)),
+                    for (final repair in [false, true])
+                      TextButton(
+                          onPressed: () => showGeneralDialog<void>(
+                              context: context,
+                              pageBuilder: (_, __, ___) => StreakChest(
+                                  rewards: rewards,
+                                  repair: repair,
+                                  chest: topic
+                                      ? (
+                                          subjectId: 'sub_log',
+                                          topicId: 'log_t2'
+                                        )
+                                      : null)),
+                          child: Text(repair ? 'Bərpa' : 'Seriya')),
+                  ]))),
     ));
     await tester.tap(find.text('Seriya'));
     await tester.pumpAndSettle();
-    expect(
-        find.text(topic ? 'Mövzu sandığı' : '${missed ? 1 : 7} günlük seriya'),
-        findsOneWidget);
+    expect(find.text('Almaq üçün basıb saxla'), findsOneWidget);
+    expect(find.text('Bağla'), findsNothing);
+    expect(find.byKey(const Key('chest_balance')), findsNothing);
     return rewards;
   }
 
+  Future<void> holdHint(WidgetTester tester) async {
+    final hint = find.text('Almaq üçün basıb saxla');
+    await tester.tap(hint);
+    await tester.pumpAndSettle();
+    expect(hint, findsOneWidget);
+    final press = await tester.startGesture(tester.getCenter(hint));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 950));
+    await press.up();
+  }
+
   final chest = find.byKey(const Key('hold_chest'));
-  final burst = find.byKey(const ValueKey(RewardMotion.burst));
-  final coins = find.byKey(const ValueKey(RewardMotion.coin));
-  final wallet = find.byKey(const ValueKey(RewardMotion.coinWallet));
-  final spend = find.byKey(const ValueKey(RewardMotion.coinSpend));
+  ChestArt art(WidgetTester tester) =>
+      tester.widget<CustomPaint>(find.byKey(const Key('chest_art'))).painter!
+          as ChestArt;
+  final diamonds = find
+      .byWidgetPredicate((w) => w is CustomPaint && w.painter is BalanceFlight);
+  final wallet = find.byKey(const ValueKey(RewardMotion.diamondWallet));
 
   testWidgets('Topic chest stays closed until claimed, even in reduced motion',
       (tester) async {
     final rewards = await launch(tester, reduce: true, topic: true);
-    final rare = find.byKey(const ValueKey(RewardMotion.legendaryChest));
-    expect(tester.widget<LottieBuilder>(rare).controller!.value, 0);
+    expect(art(tester).kind, Chest.legendary);
+    expect(art(tester).open, 0);
     expect(wallet, findsNothing);
-    await tester.tap(chest);
+    await holdHint(tester);
     await tester.pumpAndSettle();
     expect(rewards.state.balance, 25);
-    expect(tester.widget<LottieBuilder>(rare).controller!.value, 1);
-    expect(wallet, findsOneWidget);
-    await tester.tap(find.text('Davam et'));
-    await tester.pumpAndSettle();
+    expect(chest, findsNothing);
+    expect(find.text('25'), findsOneWidget);
     await tester.tap(find.text('Seriya'));
     await tester.pumpAndSettle();
-    expect(tester.widget<LottieBuilder>(rare).controller!.value, 1);
+    expect(art(tester).open, 1);
     expect(wallet, findsNothing);
     expect(rewards.state.balance, 25);
   });
@@ -148,7 +185,7 @@ void main() {
       final press = await tester.startGesture(tester.getCenter(chest));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 420));
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byKey(const Key('chest_hold_progress')), findsNothing);
       if (action == 'move') {
         await press.moveBy(const Offset(210, 0));
         await tester.pump(const Duration(seconds: 1));
@@ -159,67 +196,120 @@ void main() {
         await press.up();
       }
       await tester.pumpAndSettle();
-      expect(burst, findsNothing);
-      expect(coins, findsNothing);
+      expect(art(tester).open, 0);
+      expect(diamonds, findsNothing);
       expect(rewards.state.balance, 0);
-      expect(
-          find.byKey(const ValueKey(RewardMotion.chestIdle)), findsOneWidget);
+      expect(art(tester).hold, 0);
     }
   });
 
-  testWidgets('A full hold starts a single reveal and leaves the chest open',
+  testWidgets(
+      'Portrait burst fills the screen and sends diamonds to the wallet',
       (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
     await launch(tester);
+    final burst = find
+        .byWidgetPredicate((w) => w is CustomPaint && w.painter is ChestBurst);
+    expect(tester.getSize(burst), const Size(390, 844));
+    const channel = MethodChannel('hazirol/sounds');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final notes = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'play' &&
+          Sfx.gemNotes.any((s) => s.path == call.arguments)) {
+        notes.add(call.arguments as String);
+      }
+      return null;
+    });
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    Sfx.enabled.value = true;
+    addTearDown(() {
+      Sfx.enabled.value = false;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    await holdHint(tester);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 850));
+    expect(art(tester), isA<RevealChest>());
+    expect(find.text('Almaq üçün basıb saxla'), findsNothing);
+    expect(find.text('0'), findsOneWidget);
+    expect(diamonds, findsNothing);
+    await tester.pump(const Duration(milliseconds: 850));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 490));
+    expect(chest, findsNothing);
+    final stream = find.byWidgetPredicate(
+        (w) => w is CustomPaint && w.painter is WalletDiamondFlight);
+    expect(stream, findsOneWidget);
+    expect(find.text('0'), findsOneWidget);
+    expect(notes, isEmpty);
+    for (int i = 1; i <= 10; i++) {
+      await tester.pump(Duration(milliseconds: i == 1 ? 50 : 100));
+      expect(find.text('$i'), findsOneWidget);
+      expect(notes, hasLength(i));
+    }
+    await tester.pumpAndSettle();
+    expect(stream, findsNothing);
+    expect(notes.last, Sfx.gemNotes.last.path);
+    expect(find.text('10'), findsOneWidget);
+  });
+
+  testWidgets('A full hold starts a single reveal and returns automatically',
+      (tester) async {
+    final rewards = await launch(tester);
     final press = await tester.startGesture(tester.getCenter(chest));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 900));
-    expect(burst, findsNothing);
+    expect(art(tester).open, 0);
     await tester.pump(const Duration(milliseconds: 50));
     await press.up();
     await tester.pump();
-    expect(tester.widget<LottieBuilder>(coins).controller!.value, 0);
+    expect(art(tester).open, 0);
     await tester.pump(const Duration(seconds: 1));
-    expect(tester.widget<LottieBuilder>(coins).controller!.value,
-        inExclusiveRange(0, 1));
-    await tester.pumpAndSettle();
-    expect(burst, findsOneWidget);
-    expect(tester.widget<LottieBuilder>(burst).controller!.isCompleted, isTrue);
+    expect(art(tester).open, inExclusiveRange(0, 1));
     await tester.tap(chest);
-    await tester.pump();
-    expect(tester.widget<LottieBuilder>(burst).controller!.isCompleted, isTrue);
-    await tester.tap(find.text('Davam et'));
     await tester.pumpAndSettle();
     expect(chest, findsNothing);
+    expect(rewards.state.balance, 10);
   });
 
-  testWidgets('Reduced motion opens on tap and skips the burst animation',
+  testWidgets('Reduced motion requires holding and skips the burst animation',
       (tester) async {
     final rewards = await launch(tester, reduce: true);
-    await tester.tap(chest);
+    await holdHint(tester);
     await tester.pumpAndSettle();
-    expect(tester.widget<LottieBuilder>(burst).controller!.value, 1);
-    expect(coins, findsNothing);
+    expect(chest, findsNothing);
+    expect(diamonds, findsNothing);
     expect(rewards.state.balance, 10);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byKey(const Key('chest_hold_progress')), findsNothing);
   });
 
-  testWidgets('Daily coins can fund an explicit one-day repair',
+  testWidgets('Daily diamonds can fund an explicit one-day repair',
       (tester) async {
     final rewards = await launch(tester, reduce: true, missed: true);
     final restore = find.byKey(const Key('repair_streak'));
-    expect(tester.widget<FilledButton>(restore).onPressed, isNull);
-    await tester.tap(chest);
+    expect(restore, findsNothing);
+    await holdHint(tester);
     await tester.pumpAndSettle();
     expect(rewards.state.balance, 20);
-    expect(wallet, findsOneWidget);
-    expect(spend, findsNothing);
+    await tester.tap(find.text('Bərpa'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Geri'));
+    await tester.pumpAndSettle();
+    expect(restore, findsNothing);
+    expect(rewards.state.balance, 20);
+    await tester.tap(find.text('Bərpa'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TactileButton>(restore).onPressed, isNotNull);
     await tester.ensureVisible(restore);
     await tester.tap(restore);
     await tester.pumpAndSettle();
-    expect(find.text('9 günlük seriya'), findsOneWidget);
+    expect(rewards.state.streak, 9);
     expect(rewards.state.balance, 0);
     expect(wallet, findsNothing);
-    expect(spend, findsOneWidget);
+
     expect(restore, findsNothing);
     expect(find.byKey(const ValueKey(RewardMotion.repair)), findsOneWidget);
   });

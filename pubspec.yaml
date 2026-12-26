@@ -1,7 +1,7 @@
 name: hazirol_mobile
 description: "Hazırol imtahana hazırlıq tətbiqi"
 publish_to: 'none'
-version: 0.6.0+10
+version: 0.6.0+25
 
 environment:
   sdk: ^3.6.1
@@ -12,13 +12,13 @@ dependencies:
   firebase_messaging: ^16.7.0
   flutter:
     sdk: flutter
+  timezone: ^0.10.1
   flutter_local_notifications: 19.5.0
   flutter_secure_storage: ^10.3.4
   flutter_svg: ^2.2.0
   fluttertoast: ^8.2.14
   get: ^4.7.2
   get_storage: ^2.1.1
-  google_fonts: 6.3.0
   google_sign_in: ^6.3.0
   http: ^1.6.0
   http_parser: ^4.1.2
@@ -35,12 +35,36 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^5.0.0
+  xml: ^6.5.0
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: IziRounded
+      fonts:
+        - asset: assets/fonts/IziRounded-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/IziRounded-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/IziRounded-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/IziRounded-Bold.ttf
+          weight: 700
+    - family: IziRoundedIOS
+      fonts:
+        - asset: assets/fonts/IziRoundedIOS-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/IziRoundedIOS-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/IziRoundedIOS-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/IziRoundedIOS-Bold.ttf
+          weight: 700
   assets:
+    - assets/fonts/OFL.txt
     - assets/animations/
     - assets/icons/
+    - assets/icons/achievements/
     - assets/images/
     - assets/sounds/ui/
     - assets/sounds/izi/

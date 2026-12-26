@@ -1,16 +1,37 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
+import 'package:hazirol_mobile/core/baku_clock.dart';
 import 'package:hazirol_mobile/core/network/api_client.dart';
 import 'package:hazirol_mobile/core/network/api_constants.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/network/json_read.dart';
 import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
-import 'package:hazirol_mobile/data/models/user_session.dart';
 import 'package:hazirol_mobile/data/repositories/catalog_repository.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 
-/// Bridges backend `/gamification/check-in` and authoritative server wallet
-/// `/billing/coins` with local chest claim tracking.
-class ApiRewardRepository extends ChangeNotifier implements RewardRepository {
+class HintConsumeResult {
+  const HintConsumeResult({
+    required this.questionId,
+    required this.eliminatedLabels,
+    required this.hintCount,
+  });
+
+  final String questionId;
+  final List<String> eliminatedLabels;
+  final int hintCount;
+}
+
+/// Authoritative server-backed rewards, diamond wallet, chests, streak repair,
+/// and shop repository wired to `/api/v1/rewards/*`, `/api/v1/shop/*`, and
+/// `/api/v1/wallet/*`.
+class ApiRewardRepository extends ChangeNotifier
+    implements
+        RewardRepository,
+        GoalRewardRepository,
+        ShopRewardRepository,
+        EnergyRewardRepository {
   ApiRewardRepository({
     required ApiClient client,
     required KeyValueStore store,
@@ -20,88 +41,253 @@ class ApiRewardRepository extends ChangeNotifier implements RewardRepository {
   })  : _client = client,
         _store = store,
         _auth = auth,
-        _catalog = catalog,
         _now = now ?? DateTime.now {
     _lastUserId = _auth.currentUser?.id;
+    if (_lastUserId != null) {
+      _hydrateCache(_lastUserId!);
+    }
     _auth.changes.addListener(_onAuthChanged);
   }
 
-  static const dailyCoins = 10;
-  static const topicCoins = 25;
+  static const defaultDailyDiamonds = 10;
+  static const defaultGoalDiamonds = 15;
+  static const defaultTopicDiamonds = 25;
+  static const defaultRepairCost = 20;
+  static const defaultEnergyRefillCost = 60;
 
   final ApiClient _client;
   final KeyValueStore _store;
   final ApiAuthRepository _auth;
-  final CatalogRepository _catalog;
   final DateTime Function() _now;
+
+  static String _cacheKey(String userId) => 'api_rewards_cache_$userId';
 
   Future<void> _pending = Future.value();
   String? _lastUserId;
+  bool _disposed = false;
+  bool _hasLoadedRemote = false;
+
+  int? _serverBalance;
+  int? _serverDay;
   int? _serverStreak;
-  int? _serverCoins;
+  int? _serverLongestStreak;
+  int? _longestStreakDay;
+  bool _practicedToday = false;
+  int? _dailySolved;
+  int? _goalForDay;
+  int? _freezeArmedDay;
+  int? _repairableDay;
+  int _repairedStreak = 0;
+  int _freezeCount = 0;
+  int _hintCount = 0;
+  DateTime? _xpBoostUntil;
+  int? _claimedGoal;
+  bool _dailyClaimed = false;
+  bool _goalClaimed = false;
+  int _dailyChestAmount = defaultDailyDiamonds;
+  int _goalChestAmount = defaultGoalDiamonds;
+  Set<String> _topicClaims = const {};
+  Set<int> _practiceDays = const {};
+  Set<int> _frozenDays = const {};
+  Set<int> _repairs = const {};
+  int _adsRemainingToday = 0;
+  int _repairCost = defaultRepairCost;
+  int _energyRefillCost = defaultEnergyRefillCost;
+  final Map<ShopItem, int> _itemCosts = {
+    ShopItem.streakFreeze: 20,
+    ShopItem.xpBoost: 25,
+    ShopItem.hint: 15,
+  };
+
+  int get adsRemainingToday => _adsRemainingToday;
+  int? get repairableDay => _repairableDay;
+  int? get longestStreakDay => _longestStreakDay;
+  bool get practicedToday => _practicedToday;
+  int? get dailySolved => _dailySolved;
+  int? get goalForDay => _goalForDay;
+  int? get freezeArmedDay => _freezeArmedDay;
+  bool get hasLoadedRemote => _hasLoadedRemote;
 
   void _onAuthChanged() {
     final nextUserId = _auth.currentUser?.id;
     if (nextUserId == _lastUserId) return;
     _lastUserId = nextUserId;
+    _resetCache();
+    if (nextUserId != null) {
+      _hydrateCache(nextUserId);
+    }
+    if (!_disposed) notifyListeners();
+  }
+
+  void _resetCache() {
+    _hasLoadedRemote = false;
+    _serverBalance = null;
+    _serverDay = null;
     _serverStreak = null;
-    _serverCoins = null;
-    notifyListeners();
+    _serverLongestStreak = null;
+    _longestStreakDay = null;
+    _practicedToday = false;
+    _dailySolved = null;
+    _goalForDay = null;
+    _freezeArmedDay = null;
+    _repairableDay = null;
+    _repairedStreak = 0;
+    _freezeCount = 0;
+    _hintCount = 0;
+    _xpBoostUntil = null;
+    _claimedGoal = null;
+    _dailyClaimed = false;
+    _goalClaimed = false;
+    _dailyChestAmount = defaultDailyDiamonds;
+    _goalChestAmount = defaultGoalDiamonds;
+    _topicClaims = const {};
+    _practiceDays = const {};
+    _frozenDays = const {};
+    _repairs = const {};
+    _adsRemainingToday = 0;
+  }
+
+  void _hydrateCache(String userId) {
+    final raw = _store.read<Map<dynamic, dynamic>>(_cacheKey(userId));
+    if (raw == null) return;
+    _serverBalance = jIntOrNull(raw['balance']);
+    _serverDay = jIntOrNull(raw['day']);
+    _serverStreak = jIntOrNull(raw['streak']);
+    _serverLongestStreak = jIntOrNull(raw['longestStreak']);
+    _longestStreakDay = jIntOrNull(raw['longestStreakDay']);
+    _practicedToday = jBool(raw['practicedToday']);
+    _dailySolved = jIntOrNull(raw['dailySolved']);
+    _goalForDay = jIntOrNull(raw['goalForDay']);
+    _freezeArmedDay = jIntOrNull(raw['freezeArmedDay']);
+    _repairableDay = jIntOrNull(raw['repairableDay']);
+    _repairedStreak = jInt(raw['repairedStreak']);
+    _freezeCount = jInt(raw['freezeCount']);
+    _hintCount = jInt(raw['hintCount']);
+    _xpBoostUntil = jDate(raw['xpBoostUntil']);
+    final cg = jIntOrNull(raw['claimedGoal']);
+    _claimedGoal = cg != null && cg > 0 ? cg : null;
+    _dailyClaimed = jBool(raw['dailyClaimed']);
+    _goalClaimed = jBool(raw['goalClaimed']);
+    _dailyChestAmount = jInt(raw['dailyChestAmount'], defaultDailyDiamonds);
+    _goalChestAmount = jInt(raw['goalChestAmount'], defaultGoalDiamonds);
+    _topicClaims = Set.unmodifiable(jStrings(raw['topicClaims']));
+    _practiceDays = _intSet(raw['practiceDays']);
+    _frozenDays = _intSet(raw['frozenDays']);
+    _repairs = _intSet(raw['repairs']);
+    _adsRemainingToday = jInt(raw['adsRemainingToday']);
+    _repairCost = jInt(raw['repairCost'], defaultRepairCost);
+    _energyRefillCost = jInt(raw['energyRefillCost'], defaultEnergyRefillCost);
+    final rawCosts = jMap(raw['itemCosts']);
+    if (rawCosts != null) {
+      for (final item in ShopItem.values) {
+        final v = jIntOrNull(rawCosts[item.name]);
+        if (v != null && v >= 0) _itemCosts[item] = v;
+      }
+    }
+    _hasLoadedRemote = _serverBalance != null;
+  }
+
+  void _persistCache(String? userId) {
+    if (userId == null || userId.isEmpty) return;
+    unawaited(
+      _store.write(_cacheKey(userId), {
+        if (_serverBalance != null) 'balance': _serverBalance,
+        if (_serverDay != null) 'day': _serverDay,
+        if (_serverStreak != null) 'streak': _serverStreak,
+        if (_serverLongestStreak != null) 'longestStreak': _serverLongestStreak,
+        if (_longestStreakDay != null) 'longestStreakDay': _longestStreakDay,
+        'practicedToday': _practicedToday,
+        if (_dailySolved != null) 'dailySolved': _dailySolved,
+        if (_goalForDay != null) 'goalForDay': _goalForDay,
+        if (_freezeArmedDay != null) 'freezeArmedDay': _freezeArmedDay,
+        if (_repairableDay != null) 'repairableDay': _repairableDay,
+        'repairedStreak': _repairedStreak,
+        'freezeCount': _freezeCount,
+        'hintCount': _hintCount,
+        if (_xpBoostUntil != null)
+          'xpBoostUntil': _xpBoostUntil!.toIso8601String(),
+        if (_claimedGoal != null) 'claimedGoal': _claimedGoal,
+        'dailyClaimed': _dailyClaimed,
+        'goalClaimed': _goalClaimed,
+        'dailyChestAmount': _dailyChestAmount,
+        'goalChestAmount': _goalChestAmount,
+        'topicClaims': _topicClaims.toList(),
+        'practiceDays': _practiceDays.toList(),
+        'frozenDays': _frozenDays.toList(),
+        'repairs': _repairs.toList(),
+        'adsRemainingToday': _adsRemainingToday,
+        'repairCost': _repairCost,
+        'energyRefillCost': _energyRefillCost,
+        'itemCosts': {
+          for (final entry in _itemCosts.entries) entry.key.name: entry.value,
+        },
+      }).catchError((Object _) {}),
+    );
   }
 
   @override
   void dispose() {
+    _disposed = true;
     _auth.changes.removeListener(_onAuthChanged);
     super.dispose();
   }
 
   @override
-  int get repairCost => 20;
+  int get repairCost => _repairCost;
 
   @override
-  int amount(TopicChest? chest) => chest == null ? dailyCoins : topicCoins;
+  int get energyRefillCost => _energyRefillCost;
+
+  @override
+  int itemCost(ShopItem item) => _itemCosts[item] ?? 20;
+
+  @override
+  int amount(TopicChest? chest) =>
+      chest == null ? _dailyChestAmount : defaultTopicDiamonds;
+
+  int get goalChestAmount => _goalChestAmount;
 
   int get _today {
     final baku = _now().toUtc().add(const Duration(hours: 4));
-    return DateTime.utc(baku.year, baku.month, baku.day).millisecondsSinceEpoch ~/
+    return DateTime.utc(baku.year, baku.month, baku.day)
+            .millisecondsSinceEpoch ~/
         Duration.millisecondsPerDay;
-  }
-
-  String _key(UserProfile user) => 'api_rewards_${user.id}';
-
-  _LocalChestLedger? _readLedger(UserProfile user) {
-    final data = _store.read<Map<dynamic, dynamic>>(_key(user));
-    return data == null ? null : _LocalChestLedger.fromJson(data);
   }
 
   @override
   RewardState get state {
     final user = _auth.currentUser;
     if (user == null) return const RewardState(day: 0, streak: 0);
-    final today = _today;
-    final ledger = _readLedger(user);
+    final today = _serverDay ?? _today;
     final streak = _serverStreak ?? (user.streakDays < 0 ? 0 : user.streakDays);
-    // Keep coin wallet strictly authoritative from backend `/billing/coins`.
-    final balance = _serverCoins ?? 0;
-    final dailyClaimed = ledger != null && ledger.day == today
-        ? ledger.dailyClaimed
-        : false;
+    final longest = _serverLongestStreak ??
+        (user.longestStreak > streak ? user.longestStreak : streak);
     return RewardState(
       day: today,
       streak: streak,
-      balance: balance,
-      dailyClaimed: dailyClaimed,
-      topicClaims: ledger?.topicClaims ?? const {},
+      balance: _serverBalance ?? 0,
+      dailyClaimed: _dailyClaimed,
+      goalClaimed: _goalClaimed,
+      topicClaims: _topicClaims,
+      repairedStreak: _repairedStreak,
+      longestStreak: longest,
+      practiceDays: _practiceDays,
+      repairs: _repairs,
+      claimedGoal: _claimedGoal,
+      xpBoostUntil: _xpBoostUntil,
+      freezeCount: _freezeCount,
+      hintCount: _hintCount,
+      frozenDays: _frozenDays,
     );
   }
 
-  Future<T> _serial<T>(Future<T> Function(UserProfile) action) {
-    final user = _auth.currentUser;
+  Future<T> _serial<T>(Future<T> Function(String userId) action) {
+    final userId = _auth.currentUser?.id;
     final result = _pending.then((_) {
-      if (user == null || user.id != _auth.currentUser?.id) {
+      if (userId == null || userId != _auth.currentUser?.id) {
         throw StateError('Account changed');
       }
-      return action(user);
+      return action(userId);
     });
     _pending = result.then<void>((_) {}, onError: (Object _) {});
     return result;
@@ -112,17 +298,10 @@ class ApiRewardRepository extends ChangeNotifier implements RewardRepository {
     if (!_auth.isAuthenticated) return;
     final expectedUserId = _auth.currentUser?.id;
 
-    // Run check-in before reading wallet balance so any XP-to-coin grant from
-    // the check-in reflects immediately in `/billing/coins`.
     final checkInJson = await _client
         .post(ApiConstants.checkIn, auth: true)
         .catchError((Object _) => null);
-    if (_auth.currentUser?.id != expectedUserId) return;
-
-    final coinsJson = await _client
-        .get(ApiConstants.billingCoins, auth: true)
-        .catchError((Object _) => null);
-    if (_auth.currentUser?.id != expectedUserId) return;
+    if (_disposed || _auth.currentUser?.id != expectedUserId) return;
 
     if (checkInJson != null) {
       final profile = jMap(checkInJson['profile']);
@@ -138,109 +317,376 @@ class ApiRewardRepository extends ChangeNotifier implements RewardRepository {
       }
     }
 
-    if (coinsJson != null) {
-      _serverCoins = jInt(coinsJson['balance']);
-    }
-
-    notifyListeners();
+    await Future.wait([
+      refreshDiamonds(),
+      fetchShopItems().catchError((Object _) {}),
+    ]);
   }
 
-  /// Refreshes authoritative server coin balance and gamification stats.
+  /// Fetches the authoritative reward snapshot from `GET /api/v1/rewards/state`.
   @override
-  Future<void> refreshCoins() async {
+  Future<void> refreshDiamonds() async {
     if (!_auth.isAuthenticated) return;
     final expectedUserId = _auth.currentUser?.id;
-    final coinsJson = await _client
-        .get(ApiConstants.billingCoins, auth: true)
-        .catchError((Object _) => null);
-    if (_auth.currentUser?.id != expectedUserId) return;
-    if (coinsJson != null) {
-      _serverCoins = jInt(coinsJson['balance']);
+    try {
+      final json = await _client.get(ApiConstants.rewardsState, auth: true);
+      if (_disposed ||
+          json == null ||
+          _auth.currentUser?.id != expectedUserId) {
+        return;
+      }
+      _applyRewardState(json);
+    } catch (_) {
+      // Fall back to lightweight wallet endpoint if state fetch temporarily fails.
+      final walletJson = await _client
+          .get(ApiConstants.wallet, auth: true)
+          .catchError((Object _) => null);
+      if (_disposed ||
+          walletJson == null ||
+          _auth.currentUser?.id != expectedUserId) {
+        return;
+      }
+      _serverBalance = jInt(walletJson['balance']);
+      _hasLoadedRemote = true;
+      _persistCache(expectedUserId);
       notifyListeners();
     }
   }
 
-  @override
-  Future<int> claim(TopicChest? chest) => _serial((user) async {
-        if (chest != null) {
-          final topics = await _catalog.getTopics(chest.subjectId);
-          final index = topics.indexWhere((t) => t.id == chest.topicId);
-          if (_auth.currentUser?.id != user.id ||
-              index < 1 ||
-              index.isEven ||
-              index + 1 >= topics.length ||
-              !topics[index].isCompleted) {
-            throw StateError('Topic chest locked');
-          }
+  void _applyRewardState(Map<String, dynamic> json) {
+    _hasLoadedRemote = true;
+    _serverBalance = jInt(json['balance'], _serverBalance ?? 0);
+    _serverDay = jIntOrNull(json['dayOrdinal']) ?? _today;
+    final rawStreak = jInt(json['streak']);
+    _serverStreak = rawStreak < 0 ? 0 : rawStreak;
+    _serverLongestStreak = jInt(json['longestStreak'], _serverStreak!);
+    _longestStreakDay = jIntOrNull(json['longestStreakDay']);
+    _practicedToday = jBool(json['practicedToday']);
+    _dailySolved = jIntOrNull(json['dailySolved']);
+    _goalForDay = jIntOrNull(json['goalForDay']);
+    _freezeArmedDay = jIntOrNull(json['freezeArmedDay']);
+    _repairableDay = jIntOrNull(json['repairableDay']);
+    _repairedStreak = jInt(json['repairedStreak']);
+    _freezeCount = jInt(json['freezeCount']);
+    _hintCount = jInt(json['hintCount']);
+    _xpBoostUntil = jDate(json['xpBoostUntil']);
+    final cg = jIntOrNull(json['claimedGoal']);
+    _claimedGoal = cg != null && cg > 0 ? cg : null;
+    _adsRemainingToday = jInt(json['adsRemainingToday']);
+
+    final dailyChest = jMap(json['dailyChest']);
+    if (dailyChest != null) {
+      _dailyClaimed = jBool(dailyChest['claimed']);
+      _dailyChestAmount = jInt(dailyChest['diamonds'], defaultDailyDiamonds);
+    }
+    final goalChest = jMap(json['goalChest']);
+    if (goalChest != null) {
+      _goalClaimed = jBool(goalChest['claimed']);
+      _goalChestAmount = jInt(goalChest['diamonds'], defaultGoalDiamonds);
+    }
+
+    final rawTopics = json['topicChests'];
+    if (rawTopics is List) {
+      final claims = <String>{};
+      for (final item in rawTopics) {
+        final m = jMap(item);
+        if (m == null) continue;
+        final sId = jStr(m['subjectId']);
+        final tId = jStr(m['topicId']);
+        if (sId != null && tId != null) claims.add('$sId/$tId');
+      }
+      _topicClaims = Set.unmodifiable(claims);
+    }
+
+    _practiceDays = _intSet(json['practiceDays']);
+    _frozenDays = _intSet(json['frozenDays']);
+    _repairs = _intSet(json['repairs']);
+
+    final user = _auth.currentUser;
+    if (user != null) {
+      _auth.updateGamificationStats(
+        xpPoints: user.xpPoints,
+        streakDays: _serverStreak!,
+      );
+      _persistCache(user.id);
+    }
+    notifyListeners();
+  }
+
+  Set<int> _intSet(Object? raw) {
+    if (raw is! List) return const {};
+    return Set.unmodifiable({
+      for (final v in raw)
+        if (v is num) v.toInt(),
+    });
+  }
+
+  Future<void> fetchShopItems() async {
+    if (!_auth.isAuthenticated) return;
+    final expectedUserId = _auth.currentUser?.id;
+    final json = await _client.get(ApiConstants.shopItems, auth: true);
+    if (_disposed || json == null || _auth.currentUser?.id != expectedUserId) {
+      return;
+    }
+    if (json['balance'] != null) {
+      _serverBalance = jInt(json['balance']);
+    }
+    final items = json['items'];
+    if (items is List) {
+      for (final raw in items) {
+        final m = jMap(raw);
+        if (m == null) continue;
+        final code =
+            (jStr(m['code']) ?? jStr(m['item']) ?? jStr(m['id']) ?? '')
+                .toUpperCase();
+        final cost = jIntOrNull(m['price']) ??
+            jIntOrNull(m['cost']) ??
+            jIntOrNull(m['diamondCost']) ??
+            jIntOrNull(m['diamonds']);
+        if (cost == null || cost < 0) continue;
+        switch (code) {
+          case 'STREAK_FREEZE':
+            _itemCosts[ShopItem.streakFreeze] = cost;
+          case 'XP_BOOST':
+            _itemCosts[ShopItem.xpBoost] = cost;
+          case 'HINT':
+            _itemCosts[ShopItem.hint] = cost;
+          case 'STREAK_REPAIR':
+            _repairCost = cost;
+          case 'ENERGY_REFILL':
+            _energyRefillCost = cost;
         }
+      }
+    }
+    _persistCache(expectedUserId);
+    notifyListeners();
+  }
 
-        final today = _today;
-        final existing = _readLedger(user);
-        final alreadyDaily =
-            existing != null && existing.day == today && existing.dailyClaimed;
-        final topicKey =
-            chest == null ? null : '${chest.subjectId}/${chest.topicId}';
-        final alreadyTopic =
-            topicKey != null && (existing?.topicClaims.contains(topicKey) ?? false);
-
-        if ((chest == null && alreadyDaily) || (chest != null && alreadyTopic)) {
+  @override
+  Future<int> claim(TopicChest? chest) => _serial((userId) async {
+        final key = newIdempotencyKey();
+        final Map<String, dynamic>? json;
+        if (chest == null) {
+          if (_dailyClaimed) return 0;
+          json = await _client.post(
+            ApiConstants.rewardsChestDailyClaim,
+            auth: true,
+            headers: {'Idempotency-Key': key},
+          );
+        } else {
+          final topicKey = '${chest.subjectId}/${chest.topicId}';
+          if (_topicClaims.contains(topicKey)) return 0;
+          json = await _client.post(
+            ApiConstants.rewardsChestTopicClaim,
+            auth: true,
+            headers: {'Idempotency-Key': key},
+            body: {
+              'subjectId': chest.subjectId,
+              'topicId': chest.topicId,
+            },
+          );
+        }
+        if (_disposed || _auth.currentUser?.id != userId || json == null) {
           return 0;
         }
-
-        final prevCoins = _serverCoins ?? 0;
-        await checkIn();
-        if (_auth.currentUser?.id != user.id) return 0;
-
-        final serverDelta = ((_serverCoins ?? 0) - prevCoins).clamp(0, 100000);
-
-        final next = _LocalChestLedger(
-          day: today,
-          localBonus: 0,
-          dailyClaimed: chest == null ? true : alreadyDaily,
-          topicClaims: topicKey == null
-              ? (existing?.topicClaims ?? const {})
-              : Set.unmodifiable({
-                  ...(existing?.topicClaims ?? const <String>{}),
-                  topicKey,
-                }),
-        );
-        await _store.write(_key(user), next.toJson());
+        final gained = jInt(json['diamonds']);
+        _serverBalance = jInt(json['balance'], _serverBalance ?? 0);
+        final boost = jDate(json['xpBoostUntil']);
+        if (boost != null) _xpBoostUntil = boost;
+        if (chest == null) {
+          _dailyClaimed = true;
+        } else {
+          _topicClaims = Set.unmodifiable({
+            ..._topicClaims,
+            '${chest.subjectId}/${chest.topicId}',
+          });
+        }
+        _persistCache(userId);
         notifyListeners();
-        return serverDelta;
+        return gained;
       });
 
   @override
-  Future<bool> repair({required int day}) async => false;
-}
+  Future<int> claimGoal({
+    required int day,
+    required int Function() dailySolved,
+  }) =>
+      _serial((userId) async {
+        if (_goalClaimed) return 0;
+        final key = newIdempotencyKey();
+        final json = await _client.post(
+          ApiConstants.rewardsChestGoalClaim,
+          auth: true,
+          headers: {'Idempotency-Key': key},
+        );
+        if (_disposed || _auth.currentUser?.id != userId || json == null) {
+          return 0;
+        }
+        final gained = jInt(json['diamonds']);
+        _serverBalance = jInt(json['balance'], _serverBalance ?? 0);
+        final boost = jDate(json['xpBoostUntil']);
+        if (boost != null) _xpBoostUntil = boost;
+        _goalClaimed = true;
+        _persistCache(userId);
+        notifyListeners();
+        return gained;
+      });
 
-class _LocalChestLedger {
-  const _LocalChestLedger({
-    required this.day,
-    required this.localBonus,
-    required this.dailyClaimed,
-    required this.topicClaims,
-  });
+  @override
+  Future<bool> repair({required int day}) => _serial((userId) async {
+        final targetDay = _repairableDay ?? day;
+        if (targetDay <= 0) return false;
+        final key = newIdempotencyKey();
+        try {
+          final json = await _client.post(
+            ApiConstants.rewardsStreakRepair,
+            auth: true,
+            headers: {'Idempotency-Key': key},
+            body: {'dayOrdinal': targetDay},
+          );
+          if (_disposed || _auth.currentUser?.id != userId || json == null) {
+            return false;
+          }
+          _serverStreak = jInt(json['streak'], _serverStreak ?? 0);
+          _serverLongestStreak =
+              jInt(json['longestStreak'], _serverLongestStreak ?? 0);
+          _serverBalance = jInt(json['balance'], _serverBalance ?? 0);
+          _repairableDay = null;
+          _repairedStreak = 0;
+          _repairs = Set.unmodifiable({..._repairs, targetDay});
+          final user = _auth.currentUser;
+          if (user != null) {
+            _auth.updateGamificationStats(
+              xpPoints: user.xpPoints,
+              streakDays: _serverStreak!,
+            );
+          }
+          _persistCache(userId);
+          notifyListeners();
+          return true;
+        } on ApiException catch (e) {
+          if (e.status == 400 || e.status == 402 || e.status == 409) {
+            return false;
+          }
+          rethrow;
+        }
+      });
 
-  final int day;
-  final int localBonus;
-  final bool dailyClaimed;
-  final Set<String> topicClaims;
+  @override
+  Future<bool> purchase(ShopItem item) => _serial((userId) async {
+        final code = switch (item) {
+          ShopItem.streakFreeze => 'STREAK_FREEZE',
+          ShopItem.xpBoost => 'XP_BOOST',
+          ShopItem.hint => 'HINT',
+        };
+        final key = newIdempotencyKey();
+        try {
+          final json = await _client.post(
+            ApiConstants.shopPurchase,
+            auth: true,
+            headers: {'Idempotency-Key': key},
+            body: {
+              'item': code,
+              'idempotencyKey': key,
+            },
+          );
+          if (_disposed || _auth.currentUser?.id != userId || json == null) {
+            return false;
+          }
+          _serverBalance = jInt(json['balance'], _serverBalance ?? 0);
+          _freezeCount = jInt(json['freezeCount'], _freezeCount);
+          _hintCount = jInt(json['hintCount'], _hintCount);
+          final boost = jDate(json['xpBoostUntil']);
+          if (boost != null) _xpBoostUntil = boost;
+          _persistCache(userId);
+          notifyListeners();
+          return true;
+        } on ApiException catch (e) {
+          if (e.status == 402 || e.status == 409) return false;
+          rethrow;
+        }
+      });
 
-  Map<String, dynamic> toJson() => {
-        'day': day,
-        'localBonus': localBonus,
-        'dailyClaimed': dailyClaimed,
-        'topics': topicClaims.toList(),
-      };
-
-  factory _LocalChestLedger.fromJson(Map<dynamic, dynamic> json) {
-    return _LocalChestLedger(
-      day: (json['day'] as num?)?.toInt() ?? 0,
-      localBonus: (json['localBonus'] as num?)?.toInt() ?? 0,
-      dailyClaimed: json['dailyClaimed'] as bool? ?? false,
-      topicClaims: Set.unmodifiable(
-        ((json['topics'] as List?) ?? const []).cast<String>(),
-      ),
-    );
+  @override
+  Future<bool> consumeHint() async {
+    // Server hints require an attemptId and questionId; see consumeHintForQuestion.
+    return _hintCount > 0;
   }
+
+  Future<HintConsumeResult?> consumeHintForQuestion({
+    required String attemptId,
+    required String questionId,
+    String? idempotencyKey,
+  }) =>
+      _serial((userId) async {
+        final key = idempotencyKey ?? newIdempotencyKey();
+        final json = await _client.post(
+          ApiConstants.shopHintsConsume,
+          auth: true,
+          body: {
+            'attemptId': attemptId,
+            'questionId': questionId,
+            'idempotencyKey': key,
+          },
+        );
+        if (_disposed || _auth.currentUser?.id != userId || json == null) {
+          return null;
+        }
+        _hintCount = jInt(json['hintCount'], _hintCount);
+        _persistCache(userId);
+        notifyListeners();
+        return HintConsumeResult(
+          questionId: jStr(json['questionId']) ?? questionId,
+          eliminatedLabels: jStrings(json['eliminatedLabels']),
+          hintCount: _hintCount,
+        );
+      });
+
+  @override
+  Future<bool> spendForEnergyRefill({
+    required bool Function() canRefill,
+    required Future<void> Function() refill,
+  }) =>
+      _serial((userId) async {
+        if (!canRefill()) return false;
+        try {
+          await refill();
+          await refreshDiamonds();
+          return true;
+        } on ApiException catch (e) {
+          if (e.status == 402 || e.status == 409) return false;
+          rethrow;
+        }
+      });
+
+  Future<int> claimAdDiamonds(String nonce) async {
+    if (!_auth.isAuthenticated) return 0;
+    final json = await _client.post(
+      ApiConstants.rewardsAdsClaim,
+      auth: true,
+      body: {'nonce': nonce},
+    );
+    if (json == null || _disposed) return 0;
+    final gained = jInt(json['diamonds']);
+    _serverBalance = jInt(json['balance'], _serverBalance ?? 0);
+    _adsRemainingToday = jInt(json['adsRemainingToday'], _adsRemainingToday);
+    _persistCache(_auth.currentUser?.id);
+    notifyListeners();
+    return gained;
+  }
+
+  Future<List<Map<String, dynamic>>> fetchWalletTransactions({
+    int page = 0,
+    int size = 30,
+  }) async {
+    final list = await _client.getList(
+      ApiConstants.walletTransactions,
+      auth: true,
+      query: {'page': '$page', 'size': '$size'},
+    );
+    return [for (final item in list) if (jMap(item) != null) jMap(item)!];
+  }
+
+  /// Ensures Baku clock helper import is available if extended later.
+  static DateTime bakuNow() => BakuClock.now();
 }

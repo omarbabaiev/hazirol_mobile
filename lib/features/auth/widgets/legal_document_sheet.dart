@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:hazirol_mobile/core/network/api_constants.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/network/json_read.dart';
 import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
-import 'package:phosphor_icons/phosphor_icons.dart';
 
 /// Shows Hazır Ol's Terms of Use (`TERMS`) or Privacy Policy (`PRIVACY`) in a
 /// modal bottom sheet, loading published content from the API when connected.
@@ -42,6 +43,7 @@ class _LegalDocumentSheetState extends State<_LegalDocumentSheet> {
   String? _resolvedTitle;
   String? _content;
   bool _loadedOnce = false;
+  bool _summary = false;
 
   @override
   void didChangeDependencies() {
@@ -52,11 +54,13 @@ class _LegalDocumentSheetState extends State<_LegalDocumentSheet> {
   }
 
   Future<void> _load() async {
+    _summary = false;
     final auth = AppScope.of(context).authRepository;
     if (auth is! ApiAuthRepository) {
       setState(() {
         _loading = false;
         _resolvedTitle = widget.title;
+        _summary = true;
         _content = _fallbackSummary(widget.type);
       });
       return;
@@ -77,6 +81,7 @@ class _LegalDocumentSheetState extends State<_LegalDocumentSheet> {
         _resolvedTitle = (fetchedTitle == null || fetchedTitle.isEmpty)
             ? widget.title
             : fetchedTitle;
+        _summary = fetchedContent == null || fetchedContent.isEmpty;
         _content = (fetchedContent == null || fetchedContent.isEmpty)
             ? _fallbackSummary(widget.type)
             : _stripMarkup(fetchedContent);
@@ -87,6 +92,7 @@ class _LegalDocumentSheetState extends State<_LegalDocumentSheet> {
         setState(() {
           _loading = false;
           _resolvedTitle = widget.title;
+          _summary = true;
           _content = _fallbackSummary(widget.type);
         });
       } else {
@@ -107,7 +113,7 @@ class _LegalDocumentSheetState extends State<_LegalDocumentSheet> {
   static String _fallbackSummary(String type) {
     return switch (type) {
       'PRIVACY' =>
-        'Hazır Ol hesab məlumatlarını (ad, e-poçt və tədris irəliləyişi) yalnız təlim təcrübəni qorumaq və cihazlar arasında sinxronizasiya etmək üçün emal edir.',
+        'Hesaba daxil olmaq üçün qeydiyyat məlumatların emal edilir. Məşq nəticələrin bu cihazda saxlanır.',
       _ =>
         'Hazır Ol platformasından istifadə edərkən imtahan hazırlığı materiallarından şəxsi tədris məqsədləri üçün istifadə etməyə və hesab təhlükəsizliyini qorumağa razılıq verirsən.',
     };
@@ -165,18 +171,12 @@ class _LegalDocumentSheetState extends State<_LegalDocumentSheet> {
               const SizedBox(height: AppSpacing.md),
               Row(
                 children: [
+                  const IziCloseButton(),
+                  const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Text(
                       _resolvedTitle ?? widget.title,
                       style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Bağla',
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: PhosphorIcon(
-                      PhosphorIconsBold.x,
-                      color: palette.muted,
                     ),
                   ),
                 ],
@@ -184,7 +184,7 @@ class _LegalDocumentSheetState extends State<_LegalDocumentSheet> {
               const SizedBox(height: AppSpacing.sm),
               Expanded(
                 child: _loading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? const IziTextBlockSkeleton()
                     : _error != null
                         ? Center(
                             child: Column(
@@ -208,13 +208,25 @@ class _LegalDocumentSheetState extends State<_LegalDocumentSheet> {
                           )
                         : SingleChildScrollView(
                             controller: scrollController,
-                            child: SelectableText(
-                              _content ?? '',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(height: 1.55),
-                            ),
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (_summary) ...[
+                                    const Text(
+                                        'Qısa xülasə · Tam sənəd yüklənmədi'),
+                                    TextButton(
+                                        onPressed: _load,
+                                        child: const Text(
+                                            'Tam sənədi yenidən yüklə'))
+                                  ],
+                                  SelectableText(
+                                    _content ?? '',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(height: 1.55),
+                                  )
+                                ]),
                           ),
               ),
             ],

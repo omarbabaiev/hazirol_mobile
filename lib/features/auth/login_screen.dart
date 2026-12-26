@@ -1,5 +1,9 @@
+import 'package:hazirol_mobile/features/onboarding/onboarding_flow_screen.dart';
+import 'package:hazirol_mobile/features/auth/register_screen.dart';
+import 'package:hazirol_mobile/data/models/user_session.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_back_button.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
@@ -12,7 +16,20 @@ import 'package:hazirol_mobile/features/auth/widgets/social_auth_buttons.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen(
+      {super.key,
+      this.email = '',
+      this.trackId,
+      this.diagnosticScorePercent,
+      this.dailyGoalQuestions,
+      this.experienceLevel,
+      this.initialXp,
+      this.remindersEnabled});
+  final String email;
+  final String? trackId;
+  final int? diagnosticScorePercent, dailyGoalQuestions, initialXp;
+  final ExperienceLevel? experienceLevel;
+  final bool? remindersEnabled;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -33,6 +50,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
+    _emailController.text = widget.email;
     _termsRecognizer = TapGestureRecognizer()
       ..onTap = () => _openLegal('TERMS', 'İstifadə qaydaları');
     _privacyRecognizer = TapGestureRecognizer()
@@ -157,16 +175,12 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       appBar: AppBar(
         centerTitle: true,
-        leading: IconButton(
-          tooltip: 'Geri',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: PhosphorIcon(PhosphorIconsBold.arrowLeft, color: palette.muted),
-        ),
+        leading: const IziBackButton(),
         title: Text(
           'Məlumatları daxil et',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                 color: palette.muted,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w500,
               ),
         ),
       ),
@@ -186,6 +200,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (MediaQuery.textScalerOf(context).scale(16) > 20)
+                      const Padding(
+                          padding: EdgeInsets.only(bottom: 8),
+                          child: Text('E-poçt və ya istifadəçi adı')),
                     _GroupedCredentialsCard(
                       emailController: _emailController,
                       passwordController: _passwordController,
@@ -216,9 +234,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                 .textTheme
                                 .bodyMedium
                                 ?.copyWith(
-                                  color: palette.error,
+                                  color: palette.brightness == Brightness.dark
+                                      ? palette.error
+                                      : const Color(0xFFC62828),
                                   fontSize: 13,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w400,
                                 ),
                           ),
                         ),
@@ -237,13 +257,18 @@ class _LoginScreenState extends State<LoginScreen> {
                           style: Theme.of(context)
                               .textTheme
                               .bodyMedium
-                              ?.copyWith(color: palette.error),
+                              ?.copyWith(
+                                color: palette.brightness == Brightness.dark
+                                    ? palette.error
+                                    : const Color(0xFFC62828),
+                              ),
                         ),
                       ),
                     ],
                     const SizedBox(height: AppSpacing.lg),
                     TactileButton(
                       label: 'DAXİL OL',
+                      fontWeight: FontWeight.w700,
                       onPressed: _canSubmit ? _submitEmail : null,
                     ),
                     const SizedBox(height: AppSpacing.md),
@@ -264,7 +289,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           style:
                               Theme.of(context).textTheme.labelLarge?.copyWith(
                                     fontSize: 13.5,
-                                    fontWeight: FontWeight.w800,
+                                    fontWeight: FontWeight.w700,
                                     letterSpacing: 0.4,
                                     color: linkColor,
                                   ),
@@ -272,6 +297,29 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.xl),
+                    Center(
+                        child: TextButton(
+                            onPressed: _isBusy
+                                ? null
+                                : () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                        builder: (_) => widget.trackId == null
+                                            ? const OnboardingFlowScreen()
+                                            : RegisterScreen(
+                                                trackId: widget.trackId!,
+                                                dailyGoalQuestions:
+                                                    widget.dailyGoalQuestions,
+                                                diagnosticScorePercent: widget
+                                                    .diagnosticScorePercent,
+                                                initialXp: widget.initialXp,
+                                                experienceLevel:
+                                                    widget.experienceLevel,
+                                                remindersEnabled:
+                                                    widget.remindersEnabled))),
+                            child: const Text(
+                              'Hesab yarat',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ))),
                     const Spacer(),
                     SocialAuthButtons(
                       isBusy: _isBusy,
@@ -280,8 +328,24 @@ class _LoginScreenState extends State<LoginScreen> {
                       googleFirst: true,
                       googleLabel: 'GOOGLE İLƏ DAXİL OL',
                       appleLabel: 'APPLE İLƏ DAXİL OL',
-                      onAppleTap: () => _handleSocial(auth.signInWithApple),
-                      onGoogleTap: () => _handleSocial(auth.signInWithGoogle),
+                      onAppleTap: () => _handleSocial(() =>
+                          auth.signInWithApple(
+                              trackId: widget.trackId,
+                              diagnosticScorePercent:
+                                  widget.diagnosticScorePercent,
+                              dailyGoalQuestions: widget.dailyGoalQuestions,
+                              experienceLevel: widget.experienceLevel,
+                              initialXp: widget.initialXp,
+                              remindersEnabled: widget.remindersEnabled)),
+                      onGoogleTap: () => _handleSocial(() =>
+                          auth.signInWithGoogle(
+                              trackId: widget.trackId,
+                              diagnosticScorePercent:
+                                  widget.diagnosticScorePercent,
+                              dailyGoalQuestions: widget.dailyGoalQuestions,
+                              experienceLevel: widget.experienceLevel,
+                              initialXp: widget.initialXp,
+                              remindersEnabled: widget.remindersEnabled)),
                     ),
                     const SizedBox(height: AppSpacing.lg),
                     Padding(
@@ -298,13 +362,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                   ),
                           children: [
                             const TextSpan(
-                              text: 'Hazır Ol hesabına daxil olmaqla ',
+                              text: 'İzi hesabına daxil olmaqla ',
                             ),
                             TextSpan(
                               text: 'İstifadə qaydaları',
                               style: TextStyle(
                                 color: palette.ink,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w500,
                               ),
                               recognizer: _termsRecognizer,
                             ),
@@ -313,7 +377,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               text: 'Məxfilik siyasəti',
                               style: TextStyle(
                                 color: palette.ink,
-                                fontWeight: FontWeight.w800,
+                                fontWeight: FontWeight.w500,
                               ),
                               recognizer: _privacyRecognizer,
                             ),
@@ -365,7 +429,7 @@ class _GroupedCredentialsCard extends StatelessWidget {
         hasError ? palette.error.withValues(alpha: 0.45) : palette.borderStrong;
     final hintStyle = Theme.of(context).textTheme.bodyLarge?.copyWith(
           color: palette.muted,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w400,
         );
     final inputStyle = Theme.of(context).textTheme.bodyLarge;
 
@@ -435,8 +499,8 @@ class _GroupedCredentialsCard extends StatelessWidget {
                   onPressed: onToggleObscure,
                   icon: PhosphorIcon(
                     obscurePassword
-                        ? PhosphorIconsBold.eyeSlash
-                        : PhosphorIconsBold.eye,
+                        ? PhosphorIconsBold.eye
+                        : PhosphorIconsBold.eyeSlash,
                     size: 22,
                     color: accentColor,
                   ),

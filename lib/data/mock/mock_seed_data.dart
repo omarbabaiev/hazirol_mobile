@@ -63,8 +63,8 @@ abstract final class MockSeedData {
       code: 'MAGISTRATURA',
       name: 'Magistratura',
       subtitle: 'Məntiq, İnformatika və Xarici dil üzrə sürətli hazırlıq',
-      accentKey: 'informatics',
-      iconKey: 'cpu',
+      accentKey: 'general',
+      iconKey: 'graduation',
       ordinal: 1,
     );
 
@@ -111,31 +111,31 @@ abstract final class MockSeedData {
       Question(
         id: 'diag_mag_1',
         hint: 'Yanaşı ədədləri bir-birindən çıx. Fərqlər necə dəyişir?',
-        prompt: 'Ardıcıllığı tamamla: 2, 6, 12, 20, 30, ?',
+        prompt: 'Ardıcıllığı tamamla: 3, 8, 15, 24, 35, ?',
         options: [
           AnswerOption(id: 'A', text: '36'),
           AnswerOption(id: 'B', text: '40'),
-          AnswerOption(id: 'C', text: '42'),
-          AnswerOption(id: 'D', text: '44'),
-          AnswerOption(id: 'E', text: '48'),
+          AnswerOption(id: 'C', text: '48'),
+          AnswerOption(id: 'D', text: '50'),
+          AnswerOption(id: 'E', text: '52'),
         ],
         correctOptionId: 'C',
         explanation:
-            'Fərqlər +4, +6, +8, +10 şəklində artır. Növbəti addım +12-dir, ona görə 30 + 12 = 42.',
+            'Fərqlər +5, +7, +9, +11 şəklində artır. Növbəti addım +13-dür, ona görə 35 + 13 = 48.',
       ),
       Question(
         id: 'diag_mag_2',
-        hint: '8, 4, 2 və 1 ədədlərindən hansıları toplasan, 13 alınar?',
-        prompt: '13 onluq ədədinin ikilik say sistemində yazılışı hansıdır?',
+        hint: '8, 4, 2 və 1 ədədlərindən hansıları toplasan, 12 alınar?',
+        prompt: '12 onluq ədədinin ikilik say sistemində yazılışı hansıdır?',
         options: [
           AnswerOption(id: 'A', text: '1011'),
-          AnswerOption(id: 'B', text: '1101'),
+          AnswerOption(id: 'B', text: '1100'),
           AnswerOption(id: 'C', text: '1110'),
           AnswerOption(id: 'D', text: '1001'),
           AnswerOption(id: 'E', text: '1111'),
         ],
         correctOptionId: 'B',
-        explanation: '13 = 8 + 4 + 0 + 1 olduğu üçün ikilik sistemdə 1101 yazılır.',
+        explanation: '12 = 8 + 4 + 0 + 0 olduğu üçün ikilik sistemdə 1100 yazılır.',
       ),
       Question(
         id: 'diag_mag_3',
@@ -354,6 +354,8 @@ abstract final class MockSeedData {
           questions: [
             Question(
               id: 'inf_t1_q1_1',
+              hint:
+                  '13-ü 8, 4, 2 və 1-dən hansılarının cəmi kimi yaza bilərsən?',
               prompt:
                   '13 onluq ədədinin ikilik say sistemində yazılışı hansıdır?',
               options: [
@@ -369,6 +371,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t1_q1_2',
+              hint:
+                  'Sağdan sola mərtəbə qiymətləri 1, 2, 4, 8, 16-dır. Yalnız 1 yazılanları topla.',
               prompt:
                   'İkilik say sistemindəki 10110 ədədi onluq sistemdə neçəyə bərabərdir?',
               options: [
@@ -384,6 +388,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t1_q1_3',
+              hint:
+                  'İkili ölçü sistemində kilobayta keçmək üçün bayt sayını 2¹⁰-a böl.',
               prompt: '1024 bayt neçə kilobayta (KB) bərabərdir?',
               options: [
                 AnswerOption(id: 'A', text: '1 KB'),
@@ -398,6 +404,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t1_q1_4',
+              hint:
+                  'Bir baytda 256 fərqli qiymət saxlamaq olur. 2-nin hansı qüvvəti 256 edir?',
               prompt: '1 bayt neçə bitdən ibarətdir?',
               options: [
                 AnswerOption(id: 'A', text: '2 bit'),
@@ -412,6 +420,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t1_q1_5',
+              hint:
+                  'Rəqəmlər sıfırdan başlayır və hər biri sistemin əsasından kiçikdir.',
               prompt: 'İkilik say sistemində hansı rəqəmlərdən istifadə olunur?',
               options: [
                 AnswerOption(id: 'A', text: '1 və 2'),
@@ -434,6 +444,8 @@ abstract final class MockSeedData {
           questions: [
             Question(
               id: 'inf_t1_q2_1',
+              hint:
+                  'Onaltılıq sistemdə 9-dan sonra gələn ilk simvolu düşün.',
               prompt:
                   'Onaltılıq say sistemində "A" simvolu onluq sistemdə hansı ədədi bildirir?',
               options: [
@@ -449,6 +461,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t1_q2_2',
+              hint:
+                  'F onluq sistemdə 15-dir. Soldakı rəqəmin mərtəbə qiymətini nəzərə al.',
               prompt:
                   'Onaltılıq say sistemindəki FF ədədi onluq sistemdə neçədir?',
               options: [
@@ -463,6 +477,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t1_q2_3',
+              hint:
+                  '0-dan 7-yə qədər neçə müxtəlif rəqəm var?',
               prompt: 'Səkkizlik say sisteminin əsası neçədir?',
               options: [
                 AnswerOption(id: 'A', text: '2'),
@@ -477,6 +493,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t1_q2_4',
+              hint:
+                  'İkili ölçü sistemində hər növbəti vahid əvvəlkindən 2¹⁰ dəfə böyükdür.',
               prompt: '1 meqabayt (MB) neçə kilobayta (KB) bərabərdir?',
               options: [
                 AnswerOption(id: 'A', text: '512 KB'),
@@ -490,6 +508,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t1_q2_5',
+              hint:
+                  'Dörd bitin hamısı 1-dir. Onaltılıq sistemin ən böyük rəqəmini düşün.',
               prompt:
                   'İkilik 1111 ədədi onaltılıq say sistemində hansı simvolla ifadə olunur?',
               options: [
@@ -521,6 +541,8 @@ abstract final class MockSeedData {
           questions: [
             Question(
               id: 'inf_t2_q1_1',
+              hint:
+                  '“Bəli” və “xeyr” oxlarının çıxdığı, təpəsi yuxarı baxan dördbucaqlını xatırla.',
               prompt: 'Blok-sxemdə şərt bloku hansı həndəsi fiqurla göstərilir?',
               options: [
                 AnswerOption(id: 'A', text: 'Düzbucaqlı'),
@@ -535,6 +557,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t2_q1_2',
+              hint:
+                  'Eyni əmrin iki fərqli cür başa düşülməsinə hansı xassə mane olur?',
               prompt:
                   'Alqoritmin hər bir addımının dəqiq və birmənalı olması onun hansı xassəsidir?',
               options: [
@@ -550,6 +574,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t2_q1_3',
+              hint:
+                  'Eyni əmri yüz dəfə yazmamaq üçün hansı quruluşdan istifadə edərdin?',
               prompt:
                   'Proqramlaşdırmada dövr operatoru (for / while) nə üçün işlədilir?',
               options: [
@@ -566,6 +592,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t2_q1_4',
+              hint:
+                  'İkinci əmrdə əvvəl sağ tərəfi x-in əvvəlki qiyməti ilə hesabla.',
               prompt:
                   '"x = 5; x = x + 3; print(x)" əmrləri icra olunduqda ekrana nə çıxar?',
               options: [
@@ -581,6 +609,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t2_q1_5',
+              hint:
+                  'Ortadakı elementə baxıb hansı yarını kənarlaşdıracağını necə bilirsən?',
               prompt:
                   'İkili axtarış (Binary Search) alqoritminin işləməsi üçün siyahı necə olmalıdır?',
               options: [
@@ -613,6 +643,8 @@ abstract final class MockSeedData {
           questions: [
             Question(
               id: 'inf_t3_q1_1',
+              hint:
+                  'Sətri tanıdan açarın qiyməti təkrarlana və ya boş qala bilməz.',
               prompt:
                   'Relasiya verilənlər bazasında cədvəldəki hər sətri unikal tanıdan açar necə adlanır?',
               options: [
@@ -628,6 +660,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t3_q1_2',
+              hint:
+                  'Məlumatı dəyişmədən lazım olan sütunları seçən əmri düşün.',
               prompt:
                   'SQL-də cədvəldən məlumat oxumaq üçün hansı əsas əmr işlədilir?',
               options: [
@@ -643,6 +677,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t3_q1_3',
+              hint:
+                  'HTTP-nin qorunan formasında “secure” sözünü hansı hərf bildirir?',
               prompt:
                   'Veb səhifələrin şifrələnmiş və təhlükəsiz ötürülməsi üçün hansı protokol istifadə edilir?',
               options: [
@@ -658,6 +694,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t3_q1_4',
+              hint:
+                  'Xidmətin ingiliscə adında “domain” və “name” sözləri var.',
               prompt:
                   'Domen adlarını (məsələn, hazirol.az) IP ünvanlara çevirən xidmət hansıdır?',
               options: [
@@ -673,6 +711,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'inf_t3_q1_5',
+              hint:
+                  '“Local” sözünün hansı ölçüdə ərazini ifadə etdiyini düşün.',
               prompt: 'LAN (Local Area Network) hansı tip şəbəkədir?',
               options: [
                 AnswerOption(id: 'A', text: 'Qlobal şəbəkə'),
@@ -707,6 +747,8 @@ abstract final class MockSeedData {
           questions: [
             Question(
               id: 'log_t1_q1_1',
+              hint:
+                  'Qonşu hədlərin fərqlərini yaz. Hər dəfə fərq nə qədər artır?',
               prompt: 'Ardıcıllığı tamamla: 2, 6, 12, 20, 30, ?',
               options: [
                 AnswerOption(id: 'A', text: '38'),
@@ -721,6 +763,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'log_t1_q1_2',
+              hint:
+                  'Hər həddi əvvəlkinə böl. Alınan nisbəti son həddə tətbiq et.',
               prompt: 'Ardıcıllığı tamamla: 3, 6, 12, 24, 48, ?',
               options: [
                 AnswerOption(id: 'A', text: '72'),
@@ -734,6 +778,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'log_t1_q1_3',
+              hint:
+                  '5 və 8-dən 13 necə alınır? Eyni qaydanı son iki həddə tətbiq et.',
               prompt:
                   'Fibonaççi ardıcıllığında növbəti hədd hansıdır? 1, 1, 2, 3, 5, 8, 13, ?',
               options: [
@@ -749,6 +795,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'log_t1_q1_4',
+              hint:
+                  'Hər addımda çıxılan ədədləri sırala. Növbəti çıxılanı tap.',
               prompt:
                   'Sual işarəsinin yerinə hansı ədəd uyğundur? 100, 95, 85, 70, 50, ?',
               options: [
@@ -764,6 +812,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'log_t1_q1_5',
+              hint:
+                  'Hər həddin kvadrat kökünü tap və alınan sıranı davam etdir.',
               prompt: 'Ardıcıllığı tap: 4, 9, 16, 25, 36, ?',
               options: [
                 AnswerOption(id: 'A', text: '42'),
@@ -795,6 +845,8 @@ abstract final class MockSeedData {
           questions: [
             Question(
               id: 'log_t2_q1_1',
+              hint:
+                  'Ümumi qaydanı Elvinin daxil olduğu qrupa tətbiq et.',
               prompt:
                   '"Bütün proqramçılar məntiq bilir. Elvin proqramçıdır." Bu ifadələrdən hansı mütləq doğrudur?',
               options: [
@@ -810,6 +862,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'log_t2_q1_2',
+              hint:
+                  'Üç adı boy sırasına düz. Əli ortada olacaq.',
               prompt:
                   'Əli Vəlidən hündürdür, Səməd isə Əlidən hündürdür. Onlardan boyca ən qısası kimdir?',
               options: [
@@ -825,6 +879,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'log_t2_q1_3',
+              hint:
+                  'Hər iki nümunədə eyni hərfin hansı rəqəmə uyğun gəldiyini yoxla.',
               prompt: 'ATA = 121 və TAT = 212 olarsa, AAT nəyə bərabərdir?',
               options: [
                 AnswerOption(id: 'A', text: '112'),
@@ -839,6 +895,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'log_t2_q1_4',
+              hint:
+                  'Saatın üzünü 12 bərabər hissəyə böl. 12 ilə 3 arasında neçə hissə var?',
               prompt:
                   'Saat tam 15:00 olduqda saat və dəqiqə əqrəbləri arasındakı kiçik bucaq neçə dərəcədir?',
               options: [
@@ -854,6 +912,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'log_t2_q1_5',
+              hint:
+                  'İki sıra nömrəsini toplayanda Aynuru neçə dəfə sayırsan?',
               prompt:
                   'Bir sırada Aynur öndən 5-ci, arxadan isə 7-cidir. Sırada cəmi neçə nəfər var?',
               options: [
@@ -886,6 +946,8 @@ abstract final class MockSeedData {
           questions: [
             Question(
               id: 'log_t3_q1_1',
+              hint:
+                  'Birinci cütdə peşə ilə iş yeri arasındakı əlaqəyə bax.',
               prompt: 'Həkim : Xəstəxana :: Müəllim : ?',
               options: [
                 AnswerOption(id: 'A', text: 'Dəftər'),
@@ -900,6 +962,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'log_t3_q1_2',
+              hint:
+                  'Səhifələr kitabı təşkil edir. Binanın təkrarlanan hissələrini düşün.',
               prompt: 'Kitab : Səhifə :: Bina : ?',
               options: [
                 AnswerOption(id: 'A', text: 'Mərtəbə'),
@@ -914,6 +978,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'log_t3_q1_3',
+              hint:
+                  'Fiqurlardan hansının həcmi var?',
               prompt: 'Məntiqi cəhətdən fərqli olanı tap:',
               options: [
                 AnswerOption(id: 'A', text: 'Üçbucaq'),
@@ -928,6 +994,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'log_t3_q1_4',
+              hint:
+                  'Alətlə onun gördüyü iş arasındakı əlaqəni tap.',
               prompt: 'Qələm : Yazmaq :: Qayçı : ?',
               options: [
                 AnswerOption(id: 'A', text: 'Kağız'),
@@ -942,6 +1010,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'log_t3_q1_5',
+              hint:
+                  'Spidometr sürəti ölçür. İkinci cüt üçün də ölçü cihazı axtar.',
               prompt: 'Sürət : Spidometr :: Temperatur : ?',
               options: [
                 AnswerOption(id: 'A', text: 'Barometr'),
@@ -1250,6 +1320,8 @@ abstract final class MockSeedData {
           questions: [
             Question(
               id: 'eng_t1_q1_1',
+              hint:
+                  '“Every Saturday” vərdiş bildirir. Mübtədanın üçüncü şəxs tək olduğunu nəzərə al.',
               prompt:
                   'Düzgün variantı seç: "She ___ to the library every Saturday."',
               options: [
@@ -1265,6 +1337,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'eng_t1_q1_2',
+              hint:
+                  'Telefon zəng çalanda yemək hazırlamaq hələ davam edirdi.',
               prompt:
                   'Cümləni tamamla: "While I ___ dinner, the phone rang."',
               options: [
@@ -1280,6 +1354,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'eng_t1_q1_3',
+              hint:
+                  '2018 hərəkətin başlanğıcını göstərir. Hansı sözönü bu mənanı verir?',
               prompt:
                   'Düzgün önlüyü seç: "They have lived in Baku ___ 2018."',
               options: [
@@ -1295,6 +1371,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'eng_t1_q1_4',
+              hint:
+                  '“Yesterday” keçmişə aiddir. Məktub hərəkətin təsirinə məruz qalır.',
               prompt: 'Məchul növü seç: "The letter ___ yesterday."',
               options: [
                 AnswerOption(id: 'A', text: 'sent'),
@@ -1309,6 +1387,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'eng_t1_q1_5',
+              hint:
+                  'Sabaha aid real şərtin nəticəsini hansı gələcək zaman forması bildirir?',
               prompt:
                   'Şərt cümləsini tamamla: "If it rains tomorrow, we ___ at home."',
               options: [
@@ -1341,6 +1421,8 @@ abstract final class MockSeedData {
           questions: [
             Question(
               id: 'eng_t2_q1_1',
+              hint:
+                  '“Water is essential for life” cümləsində suyun rolunu düşün.',
               prompt: '"Essential" sözünün sinonimi hansıdır?',
               options: [
                 AnswerOption(id: 'A', text: 'Optional'),
@@ -1355,6 +1437,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'eng_t2_q1_2',
+              hint:
+                  'Bir şey qıt olmayanda onun miqdarı necə ola bilər?',
               prompt: '"Scarce" (qıt, nadir) sözünün antonimi hansıdır?',
               options: [
                 AnswerOption(id: 'A', text: 'Rare'),
@@ -1369,6 +1453,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'eng_t2_q1_3',
+              hint:
+                  'Görüş əvvəl bu günə, sonra isə gələn həftəyə təyin olunub. Nə dəyişib?',
               prompt: '"To postpone a meeting" ifadəsinin mənası nədir?',
               options: [
                 AnswerOption(id: 'A', text: 'Görüşü daha erkənə çəkmək'),
@@ -1383,6 +1469,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'eng_t2_q1_4',
+              hint:
+                  '“Take an interest ___ something” ifadəsindəki sözönünü xatırla.',
               prompt:
                   'Düzgün sözönünü seç: "He is interested ___ artificial intelligence."',
               options: [
@@ -1397,6 +1485,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'eng_t2_q1_5',
+              hint:
+                  '“Rely on someone” ifadəsi həmin insana münasibətini necə göstərir?',
               prompt: '"Reliable" sözü hansı xüsusiyyəti ifadə edir?',
               options: [
                 AnswerOption(id: 'A', text: 'Etibarlı və sözünə güvənilən'),
@@ -1428,6 +1518,8 @@ abstract final class MockSeedData {
           questions: [
             Question(
               id: 'eng_t3_q1_1',
+              hint:
+                  '“Students” sayıla bilən cəm isimdir. Həm feli, həm də miqdar sözünü yoxla.',
               prompt: 'Qrammatik cəhətdən düzgün cümləni seç:',
               options: [
                 AnswerOption(
@@ -1447,6 +1539,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'eng_t3_q1_2',
+              hint:
+                  'Qaydanın məcburi olduğunu bildirən modal feli axtar.',
               prompt:
                   'Düzgün modal feli seç: "You ___ wear a seatbelt while driving."',
               options: [
@@ -1462,6 +1556,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'eng_t3_q1_3',
+              hint:
+                  '“Than” müqayisə bildirir. “Easy” sözünün sonundakı y necə dəyişir?',
               prompt:
                   'Müqayisə dərəcəsini seç: "This exam is ___ than the previous one."',
               options: [
@@ -1477,6 +1573,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'eng_t3_q1_4',
+              hint:
+                  'Hərəkətin necə icra edildiyini bildirən sözü tap.',
               prompt: 'Hansı söz zərfdir (adverb)?',
               options: [
                 AnswerOption(id: 'A', text: 'quick'),
@@ -1491,6 +1589,8 @@ abstract final class MockSeedData {
             ),
             Question(
               id: 'eng_t3_q1_5',
+              hint:
+                  'Əvəzlik “book” sözünə aiddir. Cansız əşyalar üçün hansı forma işlənir?',
               prompt:
                   'Düzgün nisbi əvəzliyi seç: "The book ___ you gave me is great."',
               options: [

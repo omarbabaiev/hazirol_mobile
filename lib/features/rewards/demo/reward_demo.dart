@@ -1,3 +1,5 @@
+import 'package:hazirol_mobile/core/design_system/widgets/chest_hold_hint.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/reveal_action.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -7,9 +9,9 @@ import 'package:hazirol_mobile/core/design_system/widgets/reward_motion.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 import 'demo_session.dart';
-import 'highlight_player.dart';
-import 'highlights.dart';
-import 'reward_art.dart';
+import '../highlight_player.dart';
+import '../highlights.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/reward_art.dart';
 
 part 'reward_stage.dart';
 
@@ -22,11 +24,11 @@ class RewardDemo extends StatelessWidget {
     if (chest != null) {
       steps.addAll([
         step(Scene.chest, chest),
-        step(Scene.coins),
+        step(Scene.diamonds),
         if (chest.bonus) step(Scene.bonus)
       ]);
     } else if (scene != null) {
-      if (scene == Scene.coins || scene == Scene.bonus) {
+      if (scene == Scene.diamonds || scene == Scene.bonus) {
         session.open(-1, Chest.gold, Duration.zero);
       } else if (scene == Scene.xp || scene == Scene.level) {
         session.perfectTest();
@@ -46,7 +48,7 @@ class RewardDemo extends StatelessWidget {
         padding: const EdgeInsets.only(top: 26, bottom: 10),
         child: Text(text,
             style: theme.textTheme.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w800)));
+                ?.copyWith(fontWeight: FontWeight.w500)));
     return Scaffold(
       appBar: AppBar(title: const Text('Mükafat demosu')),
       body: SafeArea(
@@ -78,7 +80,7 @@ class RewardDemo extends StatelessWidget {
                                         style: TextStyle(
                                             color: Colors.white,
                                             fontSize: 21,
-                                            fontWeight: FontWeight.w900)),
+                                            fontWeight: FontWeight.w500)),
                                     SizedBox(height: 6),
                                     Text('10/10 nəticə · 30 günlük seriya',
                                         style: TextStyle(
@@ -96,7 +98,7 @@ class RewardDemo extends StatelessWidget {
                           ])),
                       const SizedBox(height: 12),
                       const Text(
-                          'Sınaq rejimi · Hesabındakı xallar və sikkələr dəyişmir.',
+                          'Sınaq rejimi · Hesabındakı xallar və almazlar dəyişmir.',
                           textAlign: TextAlign.center),
                       heading('Animasiya kolleksiyaları'),
                       for (final group in Collection.values)
@@ -104,7 +106,7 @@ class RewardDemo extends StatelessWidget {
                           label: group.label,
                           detail:
                               '${HighlightItem.samples(group).length} animasiya',
-                          art: Icon(group.icon, color: group.color, size: 32),
+                          art: group.icon(size: 32),
                           onTap: () => Navigator.push(
                               context,
                               MaterialPageRoute<void>(
@@ -115,7 +117,7 @@ class RewardDemo extends StatelessWidget {
                         _Tile(
                             label: '${chest.label} sandıq',
                             detail:
-                                '${chest.coins} sikkə${chest.bonus ? "  ·  15 dəq ×2 XP" : ""}',
+                                '${chest.diamonds} almaz${chest.bonus ? "  ·  15 dəq ×2 XP" : ""}',
                             onTap: () => _show(context, chest: chest),
                             art: CustomPaint(
                                 size: const Size.square(64),
@@ -171,7 +173,7 @@ class _Tile extends StatelessWidget {
                           children: [
                         Text(label,
                             style: const TextStyle(
-                                fontWeight: FontWeight.w800, fontSize: 16)),
+                                fontWeight: FontWeight.w500, fontSize: 16)),
                         if (detail != null)
                           Text(detail!,
                               style: Theme.of(context).textTheme.bodyMedium),
@@ -325,7 +327,7 @@ class _QuizSampleState extends State<_QuizSample> {
                             Text('Ardıcıl $run düzgün cavab!',
                                 style: TextStyle(
                                     color: scene.color,
-                                    fontWeight: FontWeight.bold)),
+                                    fontWeight: FontWeight.w500)),
                           ])))
                   : null),
           Text('Düzgün cavab seriyası · $run', textAlign: TextAlign.center),

@@ -1,3 +1,4 @@
+import 'exam_bank.dart';
 import 'package:hazirol_mobile/data/mock/mock_seed_data.dart';
 import 'package:hazirol_mobile/data/models/question.dart';
 import 'package:hazirol_mobile/data/models/quiz_result.dart';
@@ -6,6 +7,8 @@ import 'package:hazirol_mobile/data/repositories/quiz_repository.dart';
 class MockQuizRepository implements QuizRepository {
   @override
   Future<List<Question>> getQuestions(String quizId) async {
+    final extra = ExamBank.drills[quizId];
+    if (extra != null) return extra.questions;
     for (final topic in MockSeedData.topics) {
       for (final quiz in topic.quizzes) {
         if (quiz.id == quizId) {

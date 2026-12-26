@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_back_button.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
@@ -30,7 +31,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Future<void> _submit() async {
     if (_isBusy) return;
     final email = _emailController.text.trim();
-    if (!email.contains('@') || !email.contains('.')) {
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
       setState(() => _error = 'Düzgün e-poçt ünvanı yaz');
       return;
     }
@@ -67,24 +68,27 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
-          tooltip: 'Geri',
-          onPressed: () => Navigator.of(context).pop(),
-          icon: const PhosphorIcon(PhosphorIconsBold.caretLeft),
-        ),
+        leading: const IziBackButton(),
       ),
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xl,
-            AppSpacing.sm,
-            AppSpacing.xl,
-            AppSpacing.xxl,
-          ),
-          child: _sent
-              ? Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.xl,
+              AppSpacing.sm,
+              AppSpacing.xl,
+              AppSpacing.xxl,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: (constraints.maxHeight - AppSpacing.sm - AppSpacing.xxl)
+                    .clamp(0.0, double.infinity),
+              ),
+              child: _sent
+                  ? Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
                     Container(
                       width: 80,
                       height: 80,
@@ -105,7 +109,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     ),
                     const SizedBox(height: AppSpacing.sm),
                     Text(
-                      'Bərpa təlimatını e-poçtuna göndərdik. Yenidən giriş edib davam edə bilərsən.',
+                      'Bərpa təlimatını e-poçtuna göndərdik. Məktub görünməsə, spam qovluğunu da yoxla.',
                       textAlign: TextAlign.center,
                       style: Theme.of(context)
                           .textTheme
@@ -115,6 +119,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                     const SizedBox(height: AppSpacing.xxl),
                     TactileButton(
                       label: 'Girişə qayıt',
+                      fontWeight: FontWeight.w700,
                       onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
@@ -142,16 +147,22 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       prefixIcon: PhosphorIconsDuotone.envelope,
                       keyboardType: TextInputType.emailAddress,
                       errorText: _error,
+                      onChanged: (_) {
+                        if (_error != null) setState(() => _error = null);
+                      },
                       onSubmitted: (_) => _submit(),
                     ),
                     const SizedBox(height: AppSpacing.xxl),
                     TactileButton(
                       label: 'Bərpa linki göndər',
+                      fontWeight: FontWeight.w700,
                       icon: PhosphorIconsBold.key,
                       onPressed: _isBusy ? null : _submit,
                     ),
                   ],
                 ),
+            ),
+          ),
         ),
       ),
     );

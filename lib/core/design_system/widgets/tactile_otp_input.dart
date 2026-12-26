@@ -50,54 +50,61 @@ class _TactileOtpInputState extends State<TactileOtpInput> {
     final palette = context.palette;
     final code = widget.controller.text;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _focusNode.requestFocus(),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              for (var i = 0; i < widget.length; i++)
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      left: i == 0 ? 0 : 4,
-                      right: i == widget.length - 1 ? 0 : 4,
+    return Semantics(
+      label: 'Təsdiq kodu',
+      value: code,
+      textField: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _focusNode.requestFocus(),
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            ExcludeSemantics(
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  for (var i = 0; i < widget.length; i++)
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          left: i == 0 ? 0 : 4,
+                          right: i == widget.length - 1 ? 0 : 4,
+                        ),
+                        child: _DigitBox(
+                          digit: i < code.length ? code[i] : '',
+                          isActive: _focusNode.hasFocus &&
+                              (i == code.length ||
+                                  (code.length == widget.length &&
+                                      i == widget.length - 1)),
+                          palette: palette,
+                        ),
+                      ),
                     ),
-                    child: _DigitBox(
-                      digit: i < code.length ? code[i] : '',
-                      isActive: _focusNode.hasFocus &&
-                          (i == code.length ||
-                              (code.length == widget.length &&
-                                  i == widget.length - 1)),
-                      palette: palette,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          Opacity(
-            opacity: 0,
-            child: TextField(
-              controller: widget.controller,
-              focusNode: _focusNode,
-              keyboardType: TextInputType.number,
-              autofillHints: const [AutofillHints.oneTimeCode],
-              inputFormatters: [
-                FilteringTextInputFormatter.digitsOnly,
-                LengthLimitingTextInputFormatter(widget.length),
-              ],
-              onChanged: (value) {
-                widget.onChanged?.call(value);
-                if (value.length == widget.length) {
-                  widget.onCompleted?.call(value);
-                }
-              },
+                ],
+              ),
             ),
-          ),
-        ],
+            Opacity(
+              opacity: 0,
+              child: TextField(
+                controller: widget.controller,
+                focusNode: _focusNode,
+                keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(widget.length),
+                ],
+                onChanged: (value) {
+                  widget.onChanged?.call(value);
+                  if (value.length == widget.length) {
+                    widget.onCompleted?.call(value);
+                  }
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -122,8 +129,10 @@ class _DigitBox extends StatelessWidget {
         : (filled ? palette.primary.withValues(alpha: 0.55) : palette.borderStrong);
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 120),
-      height: 56,
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 120),
+      constraints: const BoxConstraints(minHeight: 56),
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: filled ? palette.primaryTint : palette.surface,

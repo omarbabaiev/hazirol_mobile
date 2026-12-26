@@ -2,21 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reward_motion.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 
-enum Chest {
-  wood('Taxta', 10, Color(0xffdf7739), Color(0xff743523), Sfx.chestOpen),
-  silver('Gümüş', 25, Color(0xffafdafa), Color(0xff385b92), Sfx.star2),
-  gold('Qızıl', 50, Color(0xffffb712), Color(0xffb14a14), Sfx.coinCollect),
-  epic('Epik', 100, Color(0xffac69ff), Color(0xff4a1c96), Sfx.xpGain),
-  legendary(
-      'Əfsanəvi', 200, Color(0xff26c8ff), Color(0xff133a9c), Sfx.lessonPerfect);
-
-  const Chest(this.label, this.coins, this.light, this.dark, this.sound);
-  final String label;
-  final int coins;
-  final Color light, dark;
-  final Sfx sound;
-  bool get bonus => this == gold || this == epic || this == legendary;
-}
+import 'package:hazirol_mobile/core/design_system/widgets/reward_art.dart';
+export 'package:hazirol_mobile/core/design_system/widgets/reward_art.dart'
+    show Chest;
 
 enum Scene {
   stars('Test nəticəsi', Color(0xff005daa), Sfx.lessonComplete),
@@ -29,7 +17,8 @@ enum Scene {
   level('Səviyyə artımı', Color(0xff2760cc), Sfx.star3, RewardMotion.level),
   rank('Rütbə artımı', Color(0xff6730be), Sfx.iziWhistle, RewardMotion.rankUp),
   chest('Sandıq', Color(0xff233374), Sfx.chestOpen),
-  coins('Sikkələr', Color(0xffa9530b), Sfx.coinCollect, RewardMotion.coin),
+  diamonds(
+      'Almazlar', Color(0xffa9530b), Sfx.diamondCollect, RewardMotion.diamond),
   bonus('İkiqat XP', Color(0xff6127a9), Sfx.xpGain),
   five('5 düzgün cavab', Color(0xffce4c19), Sfx.combo5, RewardMotion.comboFive),
   ten('10 düzgün cavab', Color(0xffb53c21), Sfx.streakFire,
@@ -48,10 +37,10 @@ StepData step(Scene scene, [Chest? chest]) => (scene: scene, chest: chest);
 
 /// A single preview run. No account, storage, network or production wallet.
 class DemoSession {
-  DemoSession({this.startXp = 300, this.initialCoins = 120});
-  final int startXp, initialCoins;
+  DemoSession({this.startXp = 300, this.initialDiamonds = 120});
+  final int startXp, initialDiamonds;
   int earnedXp = 0;
-  int coins = 0;
+  int diamonds = 0;
   Duration bonusEnd = Duration.zero;
   final _opened = <int>{};
   final _correct = <int>{};
@@ -77,7 +66,7 @@ class DemoSession {
 
   void open(int index, Chest chest, Duration now) {
     if (!_opened.add(index)) return;
-    coins += chest.coins;
+    diamonds += chest.diamonds;
     if (chest.bonus) {
       bonusEnd = now + remaining(now) + const Duration(minutes: 15);
     }
@@ -91,7 +80,7 @@ class DemoSession {
     }
     final before = level(startXp);
     final levels = [for (int l = before + 1; l <= currentLevel; l++) l];
-    coins += levels.where((l) => l % 5 != 0).length * 5;
+    diamonds += levels.where((l) => l % 5 != 0).length * 5;
     return [
       step(Scene.stars),
       step(Scene.xp),
@@ -105,7 +94,7 @@ class DemoSession {
         if (l % 5 == 0) step(Scene.chest, Chest.gold),
       step(Scene.chest, Chest.epic),
       step(Scene.chest, Chest.legendary),
-      step(Scene.coins),
+      step(Scene.diamonds),
       step(Scene.bonus)
     ];
   }

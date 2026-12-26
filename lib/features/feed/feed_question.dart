@@ -1,3 +1,6 @@
+import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
@@ -15,15 +18,24 @@ class _FeedQuestionState extends State<FeedQuestion> {
   static const correct = 2;
   int? selected;
   bool checked = false;
-  bool rewarded = false;
-  bool showReward = false;
+  int reward = 0;
 
-  void check() {
+  Future<void> check() async {
+    if (checked || selected == null) return;
     setState(() {
       checked = true;
-      showReward = selected == correct && !rewarded;
-      if (showReward) rewarded = true;
+      reward = 0;
     });
+    final progress = AppScope.maybeOf(context)?.progressRepository;
+    if (selected != correct || progress is! LocalProgressRepository) return;
+    try {
+      final credited = await progress.claimFeedXp();
+      if (mounted && checked && credited) {
+        setState(() => reward = progress.lastFeedGain);
+      }
+    } catch (_) {
+      if (mounted) showIziNotice(context, 'Xal saxlanmadı. Yenidən cəhd et.');
+    }
   }
 
   OptionCardState optionState(int index) {
@@ -47,6 +59,7 @@ class _FeedQuestionState extends State<FeedQuestion> {
               labelId: 'ABCD'[i],
               text: answers[i],
               state: optionState(i),
+              selected: selected == i,
               onTap: checked ? null : () => setState(() => selected = i),
             )),
       const SizedBox(height: 12),
@@ -57,32 +70,38 @@ class _FeedQuestionState extends State<FeedQuestion> {
         TweenAnimationBuilder<double>(
           tween: Tween(begin: 0.75, end: 1),
           curve: Curves.easeOutBack,
-          duration: const Duration(milliseconds: 380),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 380),
           builder: (_, scale, child) =>
               Transform.scale(scale: scale, child: child),
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-                color: right ? p.successTint : p.errorTint,
-                borderRadius: BorderRadius.circular(16)),
-            child: Row(children: [
-              Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    Text(right ? 'Əla, düzdür!' : 'Doğru cavab 5-dir',
-                        style: Theme.of(context).textTheme.titleMedium),
-                    const Text('x = (16 − 6) ÷ 2 = 5'),
-                  ])),
-              if (showReward)
-                const Chip(
-                    label: Text('+5 XP',
-                        style: TextStyle(
-                            color: AppColors.lightText,
-                            fontWeight: FontWeight.bold)),
-                    backgroundColor: AppColors.primary,
-                    side: BorderSide.none),
-            ]),
+          child: Semantics(
+            container: true,
+            liveRegion: true,
+            child: Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                  color: right ? p.successTint : p.errorTint,
+                  borderRadius: BorderRadius.circular(16)),
+              child: Row(children: [
+                Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Text(right ? 'Əla, düzdür!' : 'Doğru cavab 5-dir',
+                          style: Theme.of(context).textTheme.titleMedium),
+                      const Text('x = (16 − 6) ÷ 2 = 5'),
+                    ])),
+                if (reward > 0)
+                  Chip(
+                      label: Text('+$reward XP',
+                          style: const TextStyle(
+                              color: AppColors.lightText,
+                              fontWeight: FontWeight.w500)),
+                      backgroundColor: AppColors.primary,
+                      side: BorderSide.none),
+              ]),
+            ),
           ),
         ),
         TextButton(
@@ -112,11 +131,11 @@ class FeedQuestionPrompt extends StatelessWidget {
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Riyaziyyat · Orta',
               style:
-                  TextStyle(color: p.questionInk, fontWeight: FontWeight.w600)),
+                  TextStyle(color: p.questionInk, fontWeight: FontWeight.w400)),
           const SizedBox(height: 6),
           Text('2x + 6 = 16 olarsa, x neçədir?',
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: p.questionInk, fontWeight: FontWeight.w700)),
+                  color: p.questionInk, fontWeight: FontWeight.w500)),
         ])),
         Image.asset('assets/images/mascot_fox_study.png',
             width: 76, height: 76),

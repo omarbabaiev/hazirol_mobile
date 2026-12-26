@@ -1,13 +1,14 @@
+import 'package:hazirol_mobile/features/onboarding/onboarding_controller.dart';
+import 'package:hazirol_mobile/data/mock/mock_auth_repository.dart';
+import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:flutter/material.dart';
-import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/mascot_speech_header.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/features/auth/login_screen.dart';
 import 'package:hazirol_mobile/features/onboarding/onboarding_flow_screen.dart';
-import 'package:phosphor_icons/phosphor_icons.dart';
 
 class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
@@ -27,8 +28,12 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final deps = AppScope.maybeOf(context);
+    final auth = deps?.authRepository;
+    final resume = auth is MockAuthRepository &&
+        deps?.profileStore.read<Map>(OnboardingController.draftKey)?['track'] !=
+            null;
     final palette = context.palette;
-    final deps = AppScope.of(context);
     final isDark = palette.brightness == Brightness.dark;
 
     return Scaffold(
@@ -42,38 +47,6 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
           ),
           child: Column(
             children: [
-              Align(
-                alignment: Alignment.centerRight,
-                child: Semantics(
-                  button: true,
-                  label: isDark ? 'İşıqlı tema' : 'Tünd tema',
-                  child: InkWell(
-                    key: const Key('welcome_theme_toggle'),
-                    onTap: () =>
-                        deps.themeController.toggle(palette.brightness),
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: palette.surface,
-                        borderRadius: BorderRadius.circular(AppRadius.md),
-                        border: Border.all(
-                          color: palette.borderStrong,
-                          width: 1.5,
-                        ),
-                      ),
-                      child: PhosphorIcon(
-                        isDark
-                            ? PhosphorIconsDuotone.sun
-                            : PhosphorIconsDuotone.moon,
-                        size: 20,
-                        color: palette.ink,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
               Expanded(
                 child: Center(
                   child: SingleChildScrollView(
@@ -82,10 +55,24 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const MascotCenterStage(
+                        MascotCenterStage(
                           mascotSize: 168,
-                          message:
-                              'Salam, mən İziyəm!\nGəl, üç qısa sualla sənə uyğun öyrənmə yolunu tapaq.',
+                          spans: [
+                            const TextSpan(text: 'Salam, mən '),
+                            TextSpan(
+                              text: 'İzi',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: isDark
+                                    ? AppColors.iziOrange
+                                    : const Color(0xFF9C4900),
+                              ),
+                            ),
+                            const TextSpan(
+                              text:
+                                  '\nGəl, üç qısa sualla sənə uyğun öyrənmə yolunu tapaq.',
+                            ),
+                          ],
                         ),
                         const SizedBox(height: AppSpacing.lg),
                         Text(
@@ -105,8 +92,16 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                   ),
                 ),
               ),
+              if (auth is MockAuthRepository && auth.hasGuest)
+                TextButton(
+                    onPressed: auth.resumeGuest,
+                    child: const Text(
+                      'Qonaq kimi davam et',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    )),
               TactileButton(
-                label: 'BAŞLA',
+                label: resume ? 'QALDIĞIN YERDƏN DAVAM ET' : 'BAŞLA',
+                fontWeight: FontWeight.w700,
                 onPressed: () {
                   Navigator.of(context).push(
                     MaterialPageRoute<void>(
@@ -118,6 +113,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
               const SizedBox(height: AppSpacing.md),
               TactileButton(
                 label: 'ARTIQ HESABIM VAR',
+                fontWeight: FontWeight.w700,
                 variant: TactileButtonVariant.neutral,
                 foregroundColor:
                     isDark ? palette.primary : AppColors.secondaryDark,

@@ -4,15 +4,47 @@ import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/data/repositories/leaderboard_repository.dart';
 import 'package:hazirol_mobile/features/leaderboard/weekly_changes.dart';
-import 'package:hazirol_mobile/features/rewards/demo/highlights.dart';
+import 'package:hazirol_mobile/features/rewards/highlights.dart';
 
 import 'package:hazirol_mobile/features/leaderboard/league_header.dart';
 
 void main() {
+  testWidgets('Climb shows the real weekly scores and account league',
+      (tester) async {
+    final changes = WeeklyChanges(MemoryKeyValueStore())..select('u');
+    final monday = DateTime.utc(2026, 12, 14);
+    for (final rank in [9, 6]) {
+      changes.observe(
+          'u',
+          LeaderboardBoardData(
+              period: LeaderboardPeriod.weekly,
+              since: monday,
+              myPosition: rank,
+              myXp: 127,
+              entries: const [
+                LeaderboardEntry(id: 'b', name: 'Nigar', position: 7, xp: 118),
+                LeaderboardEntry(id: 'c', name: 'Emil', position: 20, xp: 4),
+              ]),
+          monday,
+          leagueXp: 520);
+    }
+    await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark(),
+        home: WeeklyCelebration(changes: changes, child: const Scaffold())));
+    await tester.pumpAndSettle();
+    expect(find.text('Nigar'), findsOneWidget);
+    expect(find.text('Emil'), findsNothing);
+    expect(find.text('127 XP'), findsOneWidget);
+    expect(find.text('118 XP'), findsOneWidget);
+    expect(find.text('#6'), findsOneWidget);
+    expect(
+        tester.widget<LeagueCup>(find.byType(LeagueCup)).league, League.gold);
+  });
+
   testWidgets('League progress changes at a threshold and ends at İzi',
       (tester) async {
     Widget page(int xp) => MaterialApp(
-        theme: AppTheme.light(useGoogleFonts: false),
+        theme: AppTheme.dark(),
         home: Scaffold(body: LeagueHeader(xp: xp, onNewWeek: () {})));
     await tester.pumpWidget(page(480));
     await tester.pumpAndSettle();
@@ -70,7 +102,7 @@ void main() {
       (tester) async {
     final changes = WeeklyChanges(MemoryKeyValueStore())..select('a');
     Widget root(bool enabled) => MaterialApp(
-        theme: AppTheme.light(useGoogleFonts: false),
+        theme: AppTheme.dark(),
         home: WeeklyCelebration(
             changes: changes,
             enabled: enabled,
@@ -83,7 +115,7 @@ void main() {
     await tester.pumpWidget(root(true));
     await tester.pumpAndSettle();
     expect(find.text('Qızıl liqası'), findsOneWidget);
-    await tester.tap(find.text('Bitir'));
+    await tester.tap(find.text('Keç'));
     await tester.pumpAndSettle();
     expect(find.text('Test'), findsOneWidget);
     expect(changes.hasPending, isFalse);

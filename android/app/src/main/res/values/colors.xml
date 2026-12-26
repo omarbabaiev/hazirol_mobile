@@ -2,4 +2,12 @@
 <resources>
     <color name="splash_background">#FF8D22</color>
     <bool name="splash_light_background">true</bool>
+
+    <color name="izi_notification_accent">#FF8D22</color>
+    <color name="izi_notif_card_bg">#FFFBF4</color>
+    <color name="izi_notif_card_border">#E5D5BF</color>
+    <color name="izi_notif_title">#263238</color>
+    <color name="izi_notif_body">#5E6B74</color>
+    <color name="izi_notif_badge_bg">#FFE8CE</color>
+    <color name="izi_notif_badge_text">#843700</color>
 </resources>
