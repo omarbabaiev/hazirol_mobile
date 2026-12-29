@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/core/baku_clock.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
@@ -14,6 +15,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/star_rating_row.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/data/models/topic.dart';
+import 'package:hazirol_mobile/features/topics/widgets/duo_path_decor.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
 Route<T> lessonFadeRoute<T>(WidgetBuilder builder) => PageRouteBuilder<T>(
@@ -521,35 +523,27 @@ class _QuizPickerSheet extends StatefulWidget {
 }
 
 class _QuizPickerSheetState extends State<_QuizPickerSheet> {
-  late int _selectedIndex = () {
-    final next = widget.topic.nextQuiz;
-    if (next != null) return widget.topic.quizzes.indexOf(next);
-    final idx = widget.topic.quizzes.indexWhere((q) => q.isAccessible);
-    return idx >= 0 ? idx : 0;
-  }();
+  late QuizSummary? _selected = widget.topic.nextQuiz ??
+      widget.topic.quizzes.where((quiz) => quiz.isAccessible).firstOrNull ??
+      widget.topic.quizzes.firstOrNull;
+  bool _showRules = false;
+
+  void _select(QuizSummary quiz) {
+    if (quiz == _selected) return;
+    AppHaptics.select();
+    Sfx.uiOptionSelect.play();
+    setState(() => _selected = quiz);
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final accent = widget.accent;
-    final accentInk = accent.inkFor(palette.brightness);
-    final isDark = palette.brightness == Brightness.dark;
     final topic = widget.topic;
-    final quizzes = topic.quizzes;
-    final safeIndex =
-        quizzes.isEmpty ? 0 : _selectedIndex.clamp(0, quizzes.length - 1);
-    final selectedQuiz = quizzes.isEmpty ? null : quizzes[safeIndex];
-    final canStart = selectedQuiz != null && selectedQuiz.isAccessible;
-    final passedCount = topic.passedCount;
-    final progressValue =
-        quizzes.isEmpty ? 0.0 : (passedCount / quizzes.length).clamp(0.0, 1.0);
-    final earnedStarsTotal =
-        quizzes.fold<int>(0, (sum, q) => sum + q.earnedStars);
-    final maxStarsTotal = quizzes.length * 3;
-    final allDone = quizzes.isNotEmpty && passedCount >= quizzes.length;
-    final textTheme = Theme.of(context).textTheme;
-    final narrow = MediaQuery.sizeOf(context).width < 360;
-    final largeText = MediaQuery.textScalerOf(context).scale(16) > 22;
+    final accent = widget.accent;
+    final selected = _selected;
+    final locked = selected != null && !selected.isAccessible;
+    final retry = selected?.isAttempted ?? false;
+    final text = Theme.of(context).textTheme;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -557,283 +551,129 @@ class _QuizPickerSheetState extends State<_QuizPickerSheet> {
       children: [
         Flexible(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.xl,
-              AppSpacing.sm + 2,
-              AppSpacing.xl,
-              AppSpacing.md,
-            ),
             child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Center(
-                  child: Container(
-                    width: 48,
-                    height: 5,
-                    decoration: BoxDecoration(
-                      color: palette.borderStrong,
-                      borderRadius: BorderRadius.circular(AppRadius.pill),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'MÖVZU ${topic.ordinal}',
-                            style: textTheme.labelLarge?.copyWith(
-                              color: accentInk,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.0,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            topic.title,
-                            style: textTheme.headlineSmall?.copyWith(
-                              fontSize: 23,
-                              fontWeight: FontWeight.w800,
-                              height: 1.15,
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Container(
-                      width: narrow ? 48 : 54,
-                      height: narrow ? 48 : 54,
-                      decoration: BoxDecoration(
-                        color: Color.alphaBlend(
-                          accent.primary.withValues(alpha: isDark ? 0.14 : 0.1),
-                          palette.canvas,
-                        ),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: accent.primary.withValues(alpha: 0.25),
-                          width: 1.5,
-                        ),
-                      ),
-                      alignment: Alignment.center,
-                      child: HazirolMascot(
-                        size: narrow ? 40 : 46,
-                        mood: topic.isCompleted || allDone
-                            ? MascotMood.proud
-                            : MascotMood.reading,
-                        accent: accent,
-                        showShadowPad: false,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.md,
-                    vertical: AppSpacing.sm + 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: palette.canvas,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    border: Border.all(color: palette.border, width: 1),
+                _TopicHeader(topic: topic, accent: accent),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    AppSpacing.sm,
+                    AppSpacing.xl,
+                    AppSpacing.xl,
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Wrap(
-                        spacing: AppSpacing.sm,
-                        runSpacing: 4,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            topic.progressLabel,
-                            style: textTheme.labelLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13.5,
-                              color: palette.ink,
-                            ),
+                      if (selected == null)
+                        Padding(
+                          padding: const EdgeInsets.only(top: AppSpacing.md),
+                          child: Text(
+                            'Bu mövzu üçün hələ dərs əlavə edilməyib.',
+                            textAlign: TextAlign.center,
+                            style:
+                                text.bodyLarge?.copyWith(color: palette.muted),
                           ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const AppSvgIcon(
-                                AppIconAssets.starFilled,
-                                size: 14,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '$earnedStarsTotal/$maxStarsTotal',
-                                style: textTheme.labelMedium?.copyWith(
-                                  color: isDark
-                                      ? AppColors.xp
-                                      : const Color(0xFF8A5A00),
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12.5,
+                        )
+                      else ...[
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: AppSpacing.sm,
+                          children: [
+                            Text('Dərslər',
+                                style: text.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                )),
+                            Semantics(
+                              expanded: _showRules,
+                              child: TextButton.icon(
+                                style: TextButton.styleFrom(
+                                  foregroundColor:
+                                      accent.inkFor(palette.brightness),
+                                  padding: EdgeInsets.zero,
+                                  minimumSize: const Size(48, 48),
                                 ),
+                                onPressed: () {
+                                  AppHaptics.select();
+                                  setState(() => _showRules = !_showRules);
+                                },
+                                icon: PhosphorIcon(
+                                  _showRules
+                                      ? PhosphorIconsBold.caretUp
+                                      : PhosphorIconsBold.info,
+                                  size: 18,
+                                  color: accent.inkFor(palette.brightness),
+                                ),
+                                label: const Text('XP və ulduzlar'),
                               ),
-                            ],
+                            ),
+                          ],
+                        ),
+                        AnimatedSize(
+                          alignment: Alignment.topCenter,
+                          curve: Curves.easeOutCubic,
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 180),
+                          child: _showRules
+                              ? const _LessonRules()
+                              : const SizedBox.shrink(),
+                        ),
+                        for (final (index, quiz) in topic.quizzes.indexed) ...[
+                          SizedBox(
+                              height:
+                                  index == 0 ? AppSpacing.xs : AppSpacing.md),
+                          _QuizOptionTile(
+                            index: index,
+                            quiz: quiz,
+                            accent: accent,
+                            selected: selected == quiz,
+                            onTap: () => _select(quiz),
                           ),
                         ],
-                      ),
-                      const SizedBox(height: 8),
-                      ChunkyProgressBar(
-                        value: progressValue,
-                        height: 8,
-                        color: allDone ? palette.success : accent.primary,
-                        trackColor: palette.border,
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 4,
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: const [
-                          _RuleNote(
-                            svgAsset: AppIconAssets.xpBolt,
-                            label: 'İlk düzgün +10 XP/gün',
-                          ),
-                          _RuleNote(
-                            svgAsset: AppIconAssets.starFilled,
-                            label: '50 · 70 · 90%',
-                          ),
-                        ],
-                      ),
+                      ],
                     ],
                   ),
                 ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  'DƏRSLƏR',
-                  style: textTheme.labelLarge?.copyWith(
-                    color: palette.muted,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.0,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                for (var i = 0; i < quizzes.length; i++) ...[
-                  if (i > 0) const SizedBox(height: AppSpacing.sm),
-                  _QuizOptionTile(
-                    index: i,
-                    quiz: quizzes[i],
-                    accent: accent,
-                    selected: i == safeIndex,
-                    stackTrailing: narrow && largeText,
-                    onTap: () {
-                      AppHaptics.select();
-                      setState(() => _selectedIndex = i);
-                    },
-                  ),
-                ],
-                if (quizzes.isEmpty)
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(AppSpacing.lg),
-                    decoration: BoxDecoration(
-                      color: palette.canvas,
-                      borderRadius: BorderRadius.circular(AppRadius.md),
-                      border: Border.all(color: palette.border, width: 1.5),
-                    ),
-                    child: Text(
-                      'Bu mövzu üçün hələ dərs əlavə edilməyib.',
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: palette.muted,
-                      ),
-                    ),
-                  ),
-                if (!canStart &&
-                    selectedQuiz?.denyReason != null &&
-                    selectedQuiz!.denyReason!.isNotEmpty) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
-                      vertical: AppSpacing.sm + 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: palette.errorTint,
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                      border: Border.all(
-                        color: palette.error.withValues(alpha: 0.45),
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const AppSvgIcon(AppIconAssets.nodeLock, size: 16),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            selectedQuiz.denyReason!,
-                            style: textTheme.bodySmall?.copyWith(
-                              color: isDark
-                                  ? const Color(0xFFFFB4B4)
-                                  : const Color(0xFF9F1D1D),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
               ],
             ),
           ),
         ),
-        Container(
-          width: double.infinity,
-          decoration: BoxDecoration(
-            color: palette.surface,
-            border: Border(
-              top: BorderSide(color: palette.border, width: 1.5),
-            ),
+        Divider(color: palette.border, thickness: 2, height: 2),
+        SafeArea(
+          top: false,
+          minimum: const EdgeInsets.fromLTRB(
+            AppSpacing.xl,
+            AppSpacing.lg,
+            AppSpacing.xl,
+            AppSpacing.lg,
           ),
-          child: SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(
-                AppSpacing.xl,
-                AppSpacing.sm + 2,
-                AppSpacing.xl,
-                AppSpacing.md,
-              ),
-              child: TactileButton(
-                height: 50,
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.7,
-                label: !canStart && selectedQuiz != null
+          child: TactileButton(
+            label: selected == null
+                ? 'Bağla'
+                : locked
                     ? 'Hazırkı plana daxil deyil'
-                    : (selectedQuiz?.isAttempted == true
+                    : retry
                         ? 'Yenidən başla'
-                        : 'Testə başla'),
-                icon: !canStart && selectedQuiz != null
-                    ? null
+                        : 'Testə başla',
+            fontWeight: FontWeight.w600,
+            letterSpacing: 0.7,
+            icon: selected == null || locked
+                ? null
+                : retry
+                    ? PhosphorIconsBold.arrowCounterClockwise
                     : PhosphorIconsFill.play,
-                svgAsset: !canStart && selectedQuiz != null
-                    ? AppIconAssets.nodeLock
-                    : null,
-                backgroundColor: accent.primary,
-                shadowColor: accent.shadow,
-                onPressed: !canStart
-                    ? null
-                    : () => Navigator.of(context).pop(selectedQuiz),
-              ),
-            ),
+            svgAsset: locked ? AppIconAssets.nodeLock : null,
+            backgroundColor: accent.primary,
+            shadowColor: accent.shadow,
+            onPressed: locked
+                ? null
+                : () {
+                    if (ModalRoute.isCurrentOf(context) == true) {
+                      Navigator.of(context).pop(selected);
+                    }
+                  },
           ),
         ),
       ],
@@ -841,34 +681,229 @@ class _QuizPickerSheetState extends State<_QuizPickerSheet> {
   }
 }
 
-class _RuleNote extends StatelessWidget {
-  const _RuleNote({
-    required this.svgAsset,
-    required this.label,
-  });
+class _TopicHeader extends StatelessWidget {
+  const _TopicHeader({required this.topic, required this.accent});
 
-  final String svgAsset;
-  final String label;
+  MascotMood _greeting(BuildContext context) {
+    final deps = AppScope.maybeOf(context);
+    final user = deps?.authRepository.currentUser;
+    if (deps == null || user == null) return MascotMood.reading;
+    final wallet = deps.rewards.state;
+    final recent = wallet.practiceDays;
+    final mood = MascotMood.studyGreeting(
+      hour: BakuClock.now().hour,
+      returningAfterBreak: recent.isNotEmpty &&
+          !recent.contains(wallet.day) &&
+          !recent.contains(wallet.day - 1),
+      goalReached: deps.progressRepository.getDailySolvedCount() >=
+          wallet.goalFor(user.dailyGoalQuestions),
+    );
+    return mood == MascotMood.happy ? MascotMood.reading : mood;
+  }
+
+  final Topic topic;
+  final SubjectAccent accent;
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AppSvgIcon(svgAsset, size: 13),
-        const SizedBox(width: 4),
-        Flexible(
-          child: Text(
-            label,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                  color: palette.muted,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w700,
-                ),
-          ),
+    final text = Theme.of(context).textTheme;
+    final ink = AppColors.onAccent(accent.primary);
+    final count = topic.quizzes.length;
+    final passed = topic.passedCount;
+    final complete = count > 0 && passed == count;
+    final mood = complete ? MascotMood.proud : _greeting(context);
+    final stars = topic.quizzes.fold<int>(0, (sum, q) => sum + q.earnedStars);
+    final largeText = MediaQuery.textScalerOf(context).scale(16) > 21;
+    final size = largeText
+        ? 52.0
+        : MediaQuery.sizeOf(context).width < 360
+            ? 68.0
+            : 92.0;
+    final title = Semantics(
+      header: true,
+      child: Text(
+        topic.title,
+        style: text.headlineSmall?.copyWith(
+          color: ink,
+          fontSize: 24,
+          height: 1.12,
+          fontWeight: FontWeight.w600,
         ),
-      ],
+      ),
+    );
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.xl,
+        AppSpacing.md,
+        AppSpacing.xl,
+        AppSpacing.xl,
+      ),
+      decoration: BoxDecoration(
+        color: accent.primary,
+        border: Border(bottom: BorderSide(color: accent.shadow, width: 4)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Container(
+              width: 48,
+              height: 5,
+              decoration: BoxDecoration(
+                color: ink.withValues(alpha: 0.42),
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'MÖVZU ${topic.ordinal}',
+                      style: text.labelLarge?.copyWith(
+                        color: ink,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                    if (!largeText) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      title,
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  SizedBox.square(
+                    dimension: size,
+                    child: HazirolMascot(
+                      size: size,
+                      showShadowPad: false,
+                      mood: mood,
+                    ),
+                  ),
+                  const Positioned(
+                    top: 0,
+                    left: -6,
+                    child: PhosphorIcon(PhosphorIconsFill.starFour,
+                        size: 16, color: Colors.white),
+                  ),
+                  const Positioned(
+                    right: -3,
+                    top: 24,
+                    child: PhosphorIcon(PhosphorIconsFill.starFour,
+                        size: 11, color: Colors.white),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          if (largeText) title,
+          if (count > 0) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  topic.progressLabel,
+                  style: text.labelLarge
+                      ?.copyWith(color: ink, fontWeight: FontWeight.w600),
+                ),
+                Semantics(
+                  label: '$stars/${count * 3} ulduz',
+                  excludeSemantics: true,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const AppSvgIcon(AppIconAssets.starFilled, size: 20),
+                      const SizedBox(width: AppSpacing.xs),
+                      Flexible(
+                        child: Text(
+                          '$stars/${count * 3}',
+                          style: text.titleMedium?.copyWith(
+                              color: ink, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            ChunkyProgressBar(
+              value: passed / count,
+              height: 13,
+              color: ink,
+              trackColor: ink == Colors.white
+                  ? accent.shadow
+                  : Colors.white.withValues(alpha: 0.42),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LessonRules extends StatelessWidget {
+  const _LessonRules();
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      decoration: BoxDecoration(
+        color: context.palette.canvas,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const AppSvgIcon(AppIconAssets.xpBolt, size: 24),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'Hər sualı gün ərzində ilk dəfə düzgün cavablandıranda 10 XP qazanırsan.',
+                  style: text.bodyMedium,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            alignment: WrapAlignment.spaceAround,
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.sm,
+            children: [
+              for (final (index, score) in [50, 70, 90].indexed)
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    StarRatingRow(earned: index + 1, size: 16, spacing: 1),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text('$score%', style: text.labelLarge),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }
@@ -880,7 +915,6 @@ class _QuizOptionTile extends StatefulWidget {
     required this.accent,
     required this.selected,
     required this.onTap,
-    this.stackTrailing = false,
   });
 
   final int index;
@@ -888,151 +922,70 @@ class _QuizOptionTile extends StatefulWidget {
   final SubjectAccent accent;
   final bool selected;
   final VoidCallback onTap;
-  final bool stackTrailing;
 
   @override
   State<_QuizOptionTile> createState() => _QuizOptionTileState();
 }
 
 class _QuizOptionTileState extends State<_QuizOptionTile> {
-  static const double _lip = 4;
+  static const _lip = 4.0;
   bool _pressed = false;
+  bool _focused = false;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
-    final isDark = palette.brightness == Brightness.dark;
+    final text = Theme.of(context).textTheme;
     final quiz = widget.quiz;
-    final selected = widget.selected;
     final locked = !quiz.isAccessible;
     final passed = quiz.earnedStars > 0;
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    final pressOffset = _pressed && !reduce ? _lip : 0.0;
-    final bottomLip = _lip - pressOffset;
-
-    final Color bg;
-    final Color border;
-    final Color lipColor;
-    if (locked) {
-      bg = palette.surface;
-      border = selected ? palette.borderStrong : palette.border;
-      lipColor = palette.border;
-    } else if (selected) {
-      bg = Color.alphaBlend(
-        widget.accent.primary.withValues(alpha: isDark ? 0.16 : 0.12),
-        palette.surfaceElevated,
-      );
-      border = widget.accent.primary;
-      lipColor = widget.accent.shadow;
-    } else if (passed) {
-      bg = Color.alphaBlend(
-        palette.success.withValues(alpha: isDark ? 0.08 : 0.07),
-        palette.canvas,
-      );
-      border = palette.success.withValues(alpha: 0.55);
-      lipColor = palette.successShadow.withValues(alpha: 0.72);
-    } else {
-      bg = palette.canvas;
-      border = palette.borderStrong;
-      lipColor = palette.borderStrong;
-    }
-
-    final Color badgeBg;
-    final Color badgeLip;
-    final Widget badgeChild;
-    if (locked) {
-      badgeBg = palette.border;
-      badgeLip = palette.canvas;
-      badgeChild = const AppSvgIcon(AppIconAssets.nodeLock, size: 18);
-    } else if (passed) {
-      badgeBg = palette.success;
-      badgeLip = palette.successShadow;
-      badgeChild = const Icon(
-        Icons.check_rounded,
-        size: 24,
-        color: Color(0xFF123400),
-      );
-    } else if (selected) {
-      badgeBg = widget.accent.primary;
-      badgeLip = widget.accent.shadow;
-      badgeChild = Text(
-        '${widget.index + 1}',
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: AppColors.onAccent(widget.accent.primary),
-              fontWeight: FontWeight.w800,
-              fontSize: 17,
-            ),
-      );
-    } else {
-      badgeBg = palette.surfaceElevated;
-      badgeLip = palette.borderStrong;
-      badgeChild = Text(
-        '${widget.index + 1}',
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: palette.ink,
-              fontWeight: FontWeight.w800,
-              fontSize: 17,
-            ),
-      );
-    }
-
+    final active = widget.selected && !locked;
+    final accent = widget.accent;
+    final highlight = accent.inkFor(palette.brightness);
+    final edge = active
+        ? Color.lerp(accent.primary, highlight, .4)!
+        : widget.selected
+            ? palette.muted
+            : palette.borderStrong;
+    final face = active
+        ? Color.alphaBlend(
+            accent.primary.withValues(alpha: .16), palette.surface)
+        : palette.surface;
+    final muted =
+        active ? Color.lerp(palette.muted, palette.ink, .30)! : palette.muted;
+    final lip = _pressed ? 0.0 : _lip;
     final score = quiz.bestScorePercent;
-    final (Color scoreBg, Color scoreInk) = switch (quiz.earnedStars) {
-      >= 3 => (
-          palette.primaryTint,
-          isDark ? AppColors.xp : const Color(0xFF8A5A00),
-        ),
-      >= 1 => (
-          palette.successTint,
-          isDark ? const Color(0xFF9DF25D) : const Color(0xFF255D03),
-        ),
-      _ => (
-          palette.warningTint,
-          isDark ? const Color(0xFFFFB966) : const Color(0xFF843700),
-        ),
-    };
-
-    final radius = BorderRadius.circular(18);
-    final textTheme = Theme.of(context).textTheme;
-    final trailing = Wrap(
-      spacing: 6,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
+    final result = Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
         StarRatingRow(
           earned: quiz.earnedStars,
-          size: 15,
-          spacing: 2,
+          size: 19,
+          spacing: 1,
+          emptyColor:
+              active ? Color.lerp(face, highlight, .38) : palette.borderStrong,
         ),
-        if (locked)
-          const AppSvgIcon(AppIconAssets.nodeLock, size: 14)
-        else if (score != null)
-          Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 7,
-              vertical: 2,
-            ),
-            decoration: BoxDecoration(
-              color: scoreBg,
-              borderRadius: BorderRadius.circular(AppRadius.pill),
-            ),
-            child: Text(
-              '$score%',
-              style: textTheme.labelMedium?.copyWith(
-                color: scoreInk,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-              ),
+        if (score != null) ...[
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            '$score%',
+            style: text.labelLarge?.copyWith(
+              color: passed ? palette.success : palette.questionInk,
+              fontWeight: FontWeight.w600,
+              height: 1.1,
             ),
           ),
+        ],
       ],
     );
 
     return Semantics(
       button: true,
-      enabled: !locked,
-      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      selected: widget.selected,
+      hint: locked ? 'Kilidlidir. Səbəbini göstər' : null,
       child: FocusableActionDetector(
+        onShowFocusHighlight: (value) => setState(() => _focused = value),
         actions: {
           ActivateIntent: CallbackAction<ActivateIntent>(
             onInvoke: (_) {
@@ -1047,119 +1000,139 @@ class _QuizOptionTileState extends State<_QuizOptionTile> {
           onTapUp: (_) => setState(() => _pressed = false),
           onTapCancel: () => setState(() => _pressed = false),
           onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: reduce ? Duration.zero : const Duration(milliseconds: 75),
-          curve: Curves.easeOut,
-          margin: EdgeInsets.only(top: pressOffset, bottom: bottomLip),
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppSpacing.md,
-            vertical: AppSpacing.sm + 2,
-          ),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: radius,
-            border: Border.all(color: border, width: 2),
-            boxShadow: bottomLip > 0
-                ? [
-                    BoxShadow(
-                      color: lipColor,
-                      offset: Offset(0, bottomLip),
-                      blurRadius: 0,
-                    ),
-                  ]
-                : null,
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: badgeBg,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: badgeLip,
-                      offset: const Offset(0, 2.5),
-                      blurRadius: 0,
-                    ),
-                  ],
-                ),
-                alignment: Alignment.center,
-                child: badgeChild,
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      quiz.title,
-                      style: textTheme.titleMedium?.copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                        height: 1.2,
-                        color: locked ? palette.muted : palette.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${quiz.questionCount} sual · ~${quiz.estimatedMinutes} dəq',
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: palette.muted,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    if (widget.stackTrailing) ...[
-                      const SizedBox(height: 6),
-                      trailing,
-                    ],
-                  ],
-                ),
-              ),
-              if (!widget.stackTrailing) ...[
-                const SizedBox(width: AppSpacing.sm),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    StarRatingRow(
-                      earned: quiz.earnedStars,
-                      size: 15,
-                      spacing: 2,
-                    ),
-                    if (locked) ...[
-                      const SizedBox(height: 4),
-                      const AppSvgIcon(AppIconAssets.nodeLock, size: 14),
-                    ] else if (score != null) ...[
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: scoreBg,
-                          borderRadius: BorderRadius.circular(AppRadius.pill),
-                        ),
-                        child: Text(
-                          '$score%',
-                          style: textTheme.labelMedium?.copyWith(
-                            color: scoreInk,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 85),
+            curve: Curves.easeOut,
+            margin: EdgeInsets.only(top: _lip - lip, bottom: lip),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: face,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border:
+                  Border.all(color: _focused ? palette.ink : edge, width: 2),
+              boxShadow: [
+                BoxShadow(
+                    color: active ? accent.shadow : edge,
+                    offset: Offset(0, lip)),
               ],
-            ],
+            ),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final stack = constraints.maxWidth < 290 ||
+                    MediaQuery.textScalerOf(context).scale(16) > 20;
+                return Row(
+                  children: [
+                    _LessonNode(
+                      number: widget.index + 1,
+                      locked: locked,
+                      passed: passed,
+                      accent: active ? accent : null,
+                    ),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            quiz.title,
+                            style: text.titleMedium?.copyWith(
+                              color: locked ? muted : palette.ink,
+                              fontWeight: FontWeight.w600,
+                              height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            '${quiz.questionCount} sual · ~${quiz.estimatedMinutes}\u00a0dəq',
+                            style: text.bodyMedium?.copyWith(
+                              color: muted,
+                              fontWeight: FontWeight.w500,
+                              height: 1.25,
+                            ),
+                          ),
+                          if (stack) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            result,
+                          ],
+                          if (locked &&
+                              widget.selected &&
+                              (quiz.denyReason?.trim().isNotEmpty ??
+                                  false)) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(quiz.denyReason!,
+                                  style: text.bodyMedium),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (!stack) ...[
+                      const SizedBox(width: AppSpacing.sm),
+                      result,
+                    ],
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),
+    );
+  }
+}
+
+class _LessonNode extends StatelessWidget {
+  const _LessonNode({
+    required this.number,
+    required this.locked,
+    required this.passed,
+    required this.accent,
+  });
+
+  final int number;
+  final bool locked;
+  final bool passed;
+  final SubjectAccent? accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final done = passed && !locked;
+    final face =
+        done ? palette.success : accent?.primary ?? palette.borderStrong;
+    final lip = done ? palette.successShadow : accent?.shadow ?? palette.border;
+
+    return Container(
+      width: 48,
+      height: 40,
+      margin: const EdgeInsets.only(bottom: 5),
+      decoration: BoxDecoration(
+        color: face,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        boxShadow: [BoxShadow(color: lip, offset: const Offset(0, 5))],
+      ),
+      child: CustomPaint(
+        painter: const PathNodeGlossPainter(),
+        child: Center(
+          child: locked
+              ? const AppSvgIcon(AppIconAssets.nodeLock, size: 22)
+              : done
+                  ? const AppSvgIcon(AppIconAssets.nodeCheck, size: 22)
+                  : FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '$number',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              color: AppColors.onAccent(face),
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ),
+        ),
       ),
     );
   }

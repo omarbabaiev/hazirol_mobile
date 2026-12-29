@@ -10,7 +10,7 @@ import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
 import 'package:hazirol_mobile/data/models/daily_records.dart';
 import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 import 'package:hazirol_mobile/features/achievements/achievement_store.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
 
 import 'profile_typography.dart';
 
@@ -328,10 +328,8 @@ class _PersonalRecordsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: p.canvas,
       appBar: AppBar(
-        title: Text(
-          'Şəxsi rekordlar',
-          style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
-        ),
+        title: const FittedBox(
+            fit: BoxFit.scaleDown, child: Text('Şəxsi rekordlar')),
         centerTitle: true,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(2),
@@ -621,19 +619,12 @@ class _RecordDetail extends StatelessWidget {
   final String heroTag;
 
   Future<void> _share(BuildContext context) async {
-    final box = context.findRenderObject() as RenderBox;
-    try {
-      await Share.share(
-        'İzi • ${r.title} · ${r.date}\n${r.message}',
-        sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
-      );
-    } catch (_) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Paylaşmaq mümkün olmadı.')),
-        );
-      }
-    }
+    await showIziShare(context,
+        heading: 'Rekordu paylaş',
+        title: r.title,
+        detail: '${r.date}\n${r.message}',
+        art: _Badge(r, 128, heroTag: 'share-$heroTag'),
+        message: 'HazırOl • ${r.title} · ${r.date}\n${r.message}');
   }
 
   @override
@@ -644,7 +635,9 @@ class _RecordDetail extends StatelessWidget {
       appBar: AppBar(
         backgroundColor: r.bg,
         foregroundColor: Colors.white,
-        title: Text(r.title),
+        title: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(r.title, style: const TextStyle(color: Colors.white))),
         centerTitle: true,
         leading: const IziCloseButton(),
         actions: [

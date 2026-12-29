@@ -1,13 +1,19 @@
+import 'weekly_record.dart';
+import 'package:hazirol_mobile/features/quiz/widgets/izi_reaction.dart';
+import 'package:hazirol_mobile/features/rewards/xp_boost_badge.dart';
+import 'package:hazirol_mobile/data/api/api_quiz_repository.dart';
+import 'package:hazirol_mobile/features/quiz/resume_attempt.dart';
 import 'package:hazirol_mobile/data/models/study_preferences.dart';
 import 'package:hazirol_mobile/features/achievements/medals.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
+import 'package:hazirol_mobile/features/energy/quiz_energy_options.dart';
 import 'package:hazirol_mobile/features/energy/energy_charge.dart';
 import 'package:hazirol_mobile/features/energy/energy_controller.dart';
 import 'result_reveal.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
-import 'package:hazirol_mobile/core/design_system/app_icons.dart';
+import 'package:hazirol_mobile/features/quiz/widgets/question_header.dart';
 import 'package:hazirol_mobile/features/quiz/widgets/question_feedback_actions.dart';
 import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 import 'package:hazirol_mobile/features/shop/shop_screen.dart';
@@ -16,11 +22,12 @@ import 'package:hazirol_mobile/data/models/topic.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:hazirol_mobile/features/leaderboard/weekly_changes.dart';
 import 'dart:async';
+import 'package:hazirol_mobile/core/app_logger.dart';
 
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_back_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/izi_exit_dialog.dart';
+import 'package:hazirol_mobile/features/quiz/widgets/quiz_exit_sheet.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
 import 'package:hazirol_mobile/data/api/api_energy_controller.dart';
@@ -52,18 +59,22 @@ class QuizScreen extends StatefulWidget {
     super.key,
     required this.quizId,
     required this.topicId,
+    this.topicTitle,
     required this.subject,
     required this.quizTitle,
     this.practiceIds = const {},
     this.isSpacedReview = false,
     this.previousMistakes = const {},
     this.sessionLoader,
+    this.energyPromptShown = false,
   });
 
+  final bool energyPromptShown;
   final Set<String> practiceIds;
   final bool isSpacedReview;
   final String quizId;
   final String topicId;
+  final String? topicTitle;
   final Subject subject;
   final String quizTitle;
   final Set<String> previousMistakes;
@@ -80,6 +91,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
   int? _previousStars;
   int? _previousBest;
   bool _firstTest = false;
+  WeeklyBaseline? _weeklyBaseline;
   bool _saveFailed = false;
   bool _openingHint = false;
   final Set<String> _revealedHints = {};
@@ -91,15 +103,60 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
   int? _initialCompletedTopics;
   Subject? _initialSubject;
   bool _navigatedToResult = false;
-  bool _isExitDialogOpen = false;
+  QuizExitRoute? _exitSheet;
   bool _isExiting = false;
   String? _lastDisplayedError;
 
-  bool get _usesEnergy => widget.practiceIds.isEmpty && !widget.isSpacedReview;
+  bool get _isRetake => (_previousStars ?? 0) > 0 || (_previousBest ?? 0) > 0;
+
+  bool get _isMockExam =>
+      widget.sessionLoader != null || (_controller?.remainingSeconds != null);
+
+  bool get _usesEnergy =>
+      widget.practiceIds.isEmpty &&
+      !widget.isSpacedReview &&
+      !_isMockExam &&
+      !_isRetake;
 
   final _energyBadge = GlobalKey();
   Future<int>? _pendingBonus;
   bool _charging = false;
+  bool _entryChecked = false;
+  bool _showingEntrySheet = false;
+
+  Future<void> _checkEntryEnergy(QuizController controller) async {
+    if (!mounted ||
+        ModalRoute.of(context)?.isCurrent != true ||
+        controller.hasProgress ||
+        controller.isCompleted) {
+      return;
+    }
+    final energy = AppScope.of(context).energy;
+    final state = energy.state;
+    if (state.isFull ||
+        state.current > 10 ||
+        (widget.energyPromptShown && state.hasEnergy)) {
+      return;
+    }
+
+    _showingEntrySheet = true;
+    controller.setForeground(false);
+    try {
+      await showLowEnergySheet(context);
+      if (mounted &&
+          energy.state.isEmpty &&
+          ModalRoute.isCurrentOf(context) == true) {
+        await Navigator.of(context).maybePop();
+      }
+    } finally {
+      _showingEntrySheet = false;
+      final lifecycle = WidgetsBinding.instance.lifecycleState;
+      if (mounted) {
+        controller.setForeground(
+            lifecycle == null || lifecycle == AppLifecycleState.resumed);
+      }
+    }
+  }
 
   Future<void> _showBonus(Future<int> award) async {
     _charging = true;
@@ -148,15 +205,14 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
     final wasRetry = controller.isInRetryPhase;
     controller.checkAnswer();
     if (!_usesEnergy || wasRetry || !controller.isChecked) return;
+    _energyWrite = AppScope.of(context).energy.consume(1).then<void>((_) {},
+        onError: (Object _) {
+      if (mounted) showIziNotice(context, 'Enerji yenilənmədi.');
+    });
     if (controller.isCurrentCorrect &&
         controller.currentRun > 0 &&
         controller.currentRun % EnergyController.streakLength == 0) {
       _pendingBonus = AppScope.of(context).energy.grantStreakBonus();
-    } else if (!controller.isCurrentCorrect) {
-      _energyWrite = AppScope.of(context).energy.consume(1).then<void>((_) {},
-          onError: (Object _) {
-        if (mounted) showIziNotice(context, 'Enerji yenilənmədi.');
-      });
     }
   }
 
@@ -169,7 +225,8 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _controller?.setForeground(state == AppLifecycleState.resumed);
+    _controller?.setForeground(
+        !_showingEntrySheet && state == AppLifecycleState.resumed);
     if (state == AppLifecycleState.resumed) {
       _controller?.syncTimer();
     }
@@ -182,6 +239,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
       final deps = AppScope.of(context);
       _account = deps.authRepository.currentUser?.accountKey;
       if (_account != null) _savedMedals = deps.achievements.medals(_account!);
+      _weeklyBaseline = WeeklyBaseline.capture(deps.progressRepository);
       _goalBeforeStart = deps.progressRepository.getDailySolvedCount();
       _xpBeforeStart = deps.authRepository.currentUser?.xpPoints;
       final progress = deps.progressRepository.getQuizProgress(widget.quizId);
@@ -269,6 +327,16 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
   void _onControllerChanged() {
     final controller = _controller;
     if (controller == null) return;
+    if (!_entryChecked &&
+        _usesEnergy &&
+        widget.sessionLoader == null &&
+        !controller.isLoading &&
+        controller.currentQuestion != null &&
+        controller.remainingSeconds == null) {
+      _entryChecked = true;
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _checkEntryEnergy(controller));
+    }
     final err = controller.errorMessage;
     if (err != null &&
         err != _lastDisplayedError &&
@@ -286,16 +354,15 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
     if (_navigatedToResult) return;
     final result = controller.result;
     if (controller.isCompleted && result != null && controller.isServerGraded) {
-      if (_isExitDialogOpen && mounted) {
+      if (_exitSheet?.isCurrent == true) {
         Navigator.of(context, rootNavigator: true).pop(false);
-        _isExitDialogOpen = false;
       }
       _openResult(result);
     }
   }
 
   Future<void> _handleExit() async {
-    if (_isExiting || _isExitDialogOpen) return;
+    if (_isExiting || _exitSheet != null || _navigatedToResult) return;
     final controller = _controller;
     if (controller == null ||
         !controller.hasProgress ||
@@ -305,23 +372,31 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
       return;
     }
 
-    _isExitDialogOpen = true;
-    final shouldLeave = await showIziExitDialog(
+    final sheet = QuizExitRoute(
       context,
-      title: 'Testdən çıxmaq istəyirsən?',
-      stayLabel: 'Davam et',
       message: controller.isServerGraded
-          ? 'Cavabların saxlanacaq. Sonra qaldığın yerdən davam edə bilərsən.'
-          : 'İndi çıxsan, bu testdə verdiyin cavablar saxlanmayacaq.',
+          ? controller.remainingSeconds == null
+              ? 'Cavabların saxlanılıb. Sonra qaldığın yerdən davam edə bilərsən.'
+              : 'Sınaqdan çıxsan da, vaxt işləməyə davam edəcək.'
+          : 'İndi çıxsan, bu testdə verdiyin cavablar itəcək.',
     );
-    _isExitDialogOpen = false;
+    setState(() => _exitSheet = sheet);
+    Sfx.progressBreak.play();
+    final leave = await Navigator.of(context, rootNavigator: true).push(sheet);
+    if (!mounted) return;
+    Sfx.progressBreak.stop();
+    if (_navigatedToResult || controller.isCompleted) return;
 
-    if (shouldLeave == true && mounted) {
-      _isExiting = true;
+    if (leave == true) {
+      setState(() => _isExiting = true);
       await controller
           .saveProgressOnExit()
           .timeout(const Duration(seconds: 3), onTimeout: () {});
-      if (mounted) Navigator.of(context).pop();
+      if (mounted && !_navigatedToResult) Navigator.of(context).pop();
+    } else {
+      Sfx.progressRestore.play();
+      await sheet.completed;
+      if (mounted) setState(() => _exitSheet = null);
     }
   }
 
@@ -512,8 +587,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
       final check = await controller.submitAndCheck();
       if (!mounted || check == null || wasRetry || !_usesEnergy) return;
       final energy = deps.energy;
-      if (!check.isCorrect &&
-          energy is ApiEnergyController &&
+      if (energy is ApiEnergyController &&
           attemptId != null &&
           question != null) {
         _energyWrite = energy
@@ -626,9 +700,13 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
       }
     }
     if (_accountChanged(deps)) return;
-    if (deps.rewards is ApiRewardRepository) {
-      unawaited((deps.rewards as ApiRewardRepository).refreshDiamonds());
-    }
+    final rewardRefresh = deps.rewards is ApiRewardRepository
+        ? (deps.rewards as ApiRewardRepository)
+            .refreshDiamonds()
+            .timeout(const Duration(seconds: 2))
+            .catchError((Object e) =>
+                logIgnoredError('quiz_screen.refresh_diamonds', e))
+        : null;
     final local = deps.progressRepository;
     final practice = widget.practiceIds.isNotEmpty;
     final xpGain = practice
@@ -650,6 +728,9 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
         finishedSubject =
             topics.isNotEmpty && topics.every((t) => t.isCompleted);
       } catch (_) {/* The saved result remains available offline. */}
+    }
+    if (rewardRefresh != null) {
+      await rewardRefresh;
     }
     if (_accountChanged(deps)) {
       return;
@@ -754,14 +835,19 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
       gain = CourseGain(topic.title, topic.passedCount - 1, topic.passedCount,
           topic.quizzes.length, 'test');
     }
+    final multiplier = local is LocalProgressRepository
+        ? local.multiplierFor(result.attemptId)
+        : 1;
     final details = WeeklyCelebration(
         changes: deps.weeklyChanges,
         child: QuizResultScreen(
           result: result,
           xpGain: xpGain,
-          xpMultiplier: local is LocalProgressRepository
-              ? local.multiplierFor(result.attemptId)
-              : 1,
+          xpMultiplier: multiplier,
+          weeklyRecord:
+              practice || !deps.studyPreferences.enabled(StudyOption.results)
+                  ? null
+                  : _weeklyBaseline?.highlight(local),
           previousBest: practice ? null : _previousBest,
           firstTest: _firstTest && !practice,
           topic: topic,
@@ -788,6 +874,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
               result: result,
               subject: widget.subject,
               xp: xpGain,
+              xpMultiplier: multiplier,
               gain: deps.studyPreferences.enabled(StudyOption.courseProgress)
                   ? gain
                   : null,
@@ -885,6 +972,26 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
               return const IziQuizSkeleton();
             }
 
+            if (controller.allAnswersLocked) {
+              return SafeArea(
+                  child: Center(
+                      child: SingleChildScrollView(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text('Bütün sualları cavablandırmısan.',
+                      style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 16),
+                  TactileButton(
+                      label: 'Nəticəyə bax',
+                      onPressed: controller.isSubmitting
+                          ? null
+                          : _handleAutoFinishRetry),
+                  TextButton(
+                      onPressed: controller.isSubmitting ? null : _handleExit,
+                      child: const Text('Geri qayıt')),
+                ]),
+              )));
+            }
             final question = controller.currentQuestion;
             if (question == null) {
               return SafeArea(
@@ -900,7 +1007,20 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                         padding: const EdgeInsets.all(AppSpacing.xl),
                         child:
                             Column(mainAxisSize: MainAxisSize.min, children: [
-                          LoadStateIllustration(error: controller.loadError),
+                          if (controller.loadError
+                              case AttemptConflict(:final attempt))
+                            ResumeAttemptCard(
+                                attempt: attempt,
+                                topicTitle: widget.topicId == attempt.topicId
+                                    ? widget.topicTitle
+                                    : null,
+                                replace: true,
+                                onAbandoned: controller.load,
+                                subject: widget.subject.id == attempt.subjectId
+                                    ? widget.subject
+                                    : null)
+                          else
+                            LoadStateIllustration(error: controller.loadError),
                           Text(
                             controller.errorMessage ??
                                 'Bu test üçün sual tapılmadı.',
@@ -921,7 +1041,8 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
               );
             }
 
-            final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
+            final textScaler = MediaQuery.textScalerOf(context);
+            final largeText = textScaler.scale(16) > 20;
             final separateRetryLabel = controller.isInRetryPhase && largeText;
             final retryLabel =
                 controller.retryingBlank ? 'Təkrar' : 'Səhv təkrarı';
@@ -943,16 +1064,16 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                     onPressed: controller.isSubmitting ? null : _handleContinue,
                   )
                 : TactileButton(
-                    label: (controller.finishFailed ||
-                                controller.isTimeExpired) &&
-                            !controller.isCompleted
-                        ? 'NƏTİCƏYƏ BAX (YENİDƏN YOXLA)'
-                        : controller.isServerGraded &&
-                                !controller.isUntimedServerLesson
-                            ? (controller.isLastQuestion
-                                ? 'NƏTİCƏYƏ BAX'
-                                : 'DAVAM ET')
-                            : 'YOXLA',
+                    label:
+                        (controller.finishFailed || controller.isTimeExpired) &&
+                                !controller.isCompleted
+                            ? 'NƏTİCƏYƏ BAX (YENİDƏN YOXLA)'
+                            : controller.isServerGraded &&
+                                    !controller.isUntimedServerLesson
+                                ? (controller.isLastQuestion
+                                    ? 'NƏTİCƏYƏ BAX'
+                                    : 'DAVAM ET')
+                                : 'NÖVBƏTİ',
                     backgroundColor: accent.primary,
                     shadowColor: accent.shadow,
                     fontSize: FeedbackBannerSheet.buttonFontSize,
@@ -980,23 +1101,18 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                     (!controller.isServerGraded &&
                         (question.hint?.trim().isNotEmpty ?? false)));
             final hintRevealed = _revealedHints.contains(question.id);
-            final leadingAction = canShowHint && !hintRevealed
+            final eliminated = _eliminatedOptions[question.id];
+            final hintText = eliminated == null
+                ? question.hint
+                : eliminated.length == 1
+                    ? '${eliminated.single} variantı yanlışdır.'
+                    : '${eliminated.join(', ')} variantları yanlışdır.';
+            final hintButton = canShowHint && !hintRevealed
                 ? ListenableBuilder(
                     listenable: rewards,
-                    builder: (context, _) => TactileButton(
+                    builder: (context, _) => QuestionHintButton(
                       label: 'İpucu (${rewards.state.hintCount})',
-                      svgAsset: AppIconAssets.hintBulb,
-                      variant: TactileButtonVariant.neutral,
-                      foregroundColor: palette.primary,
-                      isExpanded: largeText,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.md + 2,
-                        vertical: AppSpacing.sm,
-                      ),
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.2,
-                      onPressed: _openingHint
+                      onPressed: _openingHint || controller.isSubmitting
                           ? null
                           : () => _openHint(rewards, question),
                     ),
@@ -1005,10 +1121,14 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
             final content = QuizDockLayout(
               isChecked: controller.isChecked,
               actionButton: actionButton,
-              leadingAction: leadingAction,
               feedback: controller.isChecked
                   ? FeedbackBannerSheet(
                       key: const ValueKey('feedback_banner'),
+                      reaction: AppScope.of(context)
+                              .studyPreferences
+                              .enabled(StudyOption.checkpoints)
+                          ? IziReaction.forAnswer(controller)
+                          : null,
                       run: controller.currentRun,
                       skipped: controller.skipped,
                       isCorrect: controller.isCurrentCorrect,
@@ -1029,231 +1149,248 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                   : null,
               body: Column(
                 children: [
-                SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(
-                      AppSpacing.lg,
-                      AppSpacing.md,
-                      AppSpacing.xl,
-                      AppSpacing.md,
-                    ),
-                    child: Row(
-                      children: [
-                        IziCloseButton(
-                          onPressed: _handleExit,
-                          tooltip: 'Testdən çıx',
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: _timedStep != null
-                              ? SizedBox(
-                                  height: 38,
+                  SafeArea(
+                    bottom: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        AppSpacing.lg,
+                        AppSpacing.md,
+                        AppSpacing.xl,
+                        AppSpacing.md,
+                      ),
+                      child: Row(
+                        children: [
+                          IziCloseButton(
+                            onPressed: _handleExit,
+                            tooltip: 'Testdən çıx',
+                          ),
+                          const SizedBox(width: AppSpacing.sm),
+                          ListenableBuilder(
+                              listenable: rewards,
+                              builder: (_, __) => ConstrainedBox(
+                                  constraints:
+                                      const BoxConstraints(maxWidth: 88),
                                   child: FittedBox(
                                       fit: BoxFit.scaleDown,
-                                      child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            IgnorePointer(
-                                                child: HazirolMascot(
-                                                    size: 38,
-                                                    mood: _timedStep!.mood,
-                                                    showShadowPad: false)),
-                                            Text('${_timedStep!.count} cavab!',
-                                                style: Theme.of(context)
-                                                    .textTheme
-                                                    .titleMedium),
-                                          ])))
-                              : ChunkyProgressBar(
-                                  value: controller.progress,
-                                  color: AppColors.iziOrange,
-                                  burstTrigger: controller.progressBurstCount,
-                                  streakLabel: controller.currentRun >= 2
-                                      ? '${controller.currentRun} ardıcıl'
-                                      : null,
-                                ),
-                        ),
-                        if (controller.remainingSeconds != null) ...[
-                          const SizedBox(width: AppSpacing.sm),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: AppSpacing.sm + 2,
-                              vertical: 6,
+                                      child: XpBoostBadge(rewards.state)))),
+                          Expanded(
+                            child: _timedStep != null && _exitSheet == null
+                                ? SizedBox(
+                                    height: 38,
+                                    child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              IgnorePointer(
+                                                  child: HazirolMascot(
+                                                      size: 38,
+                                                      mood: _timedStep!.mood,
+                                                      showShadowPad: false)),
+                                              Text(
+                                                  '${_timedStep!.count} cavab!',
+                                                  style: Theme.of(context)
+                                                      .textTheme
+                                                      .titleMedium),
+                                            ])))
+                                : ChunkyProgressBar(
+                                    value: controller.progress,
+                                    height:
+                                        textScaler.scale(13).clamp(13.0, 26.0) +
+                                            8,
+                                    label: controller.isInRetryPhase
+                                        ? null
+                                        : '${controller.currentIndex + 1}/${controller.questions.length}',
+                                    labelStyle: Theme.of(context)
+                                        .textTheme
+                                        .labelLarge
+                                        ?.copyWith(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                          height: 1,
+                                        ),
+                                    fillBuilder: _exitSheet?.wrapFill,
+                                    color: AppColors.iziOrange,
+                                    burstTrigger: controller.progressBurstCount,
+                                    streakLabel: controller.currentRun >= 2
+                                        ? '${controller.currentRun} ardıcıl'
+                                        : null,
+                                  ),
+                          ),
+                          if (controller.remainingSeconds != null) ...[
+                            const SizedBox(width: AppSpacing.sm),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm + 2,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: (controller.remainingSeconds ?? 0) <= 60
+                                    ? palette.errorTint
+                                    : palette.surfaceElevated,
+                                borderRadius:
+                                    BorderRadius.circular(AppRadius.pill),
+                              ),
+                              child: Text(
+                                _formatCountdown(controller.remainingSeconds!),
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .labelLarge
+                                    ?.copyWith(
+                                      color:
+                                          (controller.remainingSeconds ?? 0) <=
+                                                  60
+                                              ? (palette.brightness ==
+                                                      Brightness.dark
+                                                  ? palette.error
+                                                  : const Color(0xFFC62828))
+                                              : palette.ink,
+                                      fontSize: 12,
+                                    ),
+                              ),
                             ),
-                            decoration: BoxDecoration(
-                              color: (controller.remainingSeconds ?? 0) <= 60
-                                  ? palette.errorTint
-                                  : palette.surfaceElevated,
-                              borderRadius:
-                                  BorderRadius.circular(AppRadius.pill),
+                          ],
+                          if (_usesEnergy) ...[
+                            const SizedBox(width: AppSpacing.xs),
+                            ListenableBuilder(
+                              listenable: AppScope.of(context).energy,
+                              builder: (context, _) {
+                                final energyState =
+                                    AppScope.of(context).energy.state;
+                                return EnergyTopBarBadge(
+                                  key: _energyBadge,
+                                  buttonKey: const Key('quiz_energy_button'),
+                                  compact: true,
+                                  current: energyState.current,
+                                  max: energyState.max,
+                                  showDot: false,
+                                  onTap: () => showEnergyScreen(context),
+                                );
+                              },
                             ),
-                            child: Text(
-                              _formatCountdown(controller.remainingSeconds!),
+                          ],
+                          if (controller.isInRetryPhase &&
+                              !separateRetryLabel) ...[
+                            const SizedBox(width: AppSpacing.sm),
+                            Text(
+                              retryLabel,
                               style: Theme.of(context)
                                   .textTheme
                                   .labelLarge
                                   ?.copyWith(
-                                    color: (controller.remainingSeconds ?? 0) <=
-                                            60
-                                        ? (palette.brightness == Brightness.dark
-                                            ? palette.error
-                                            : const Color(0xFFC62828))
-                                        : palette.ink,
-                                    fontSize: 12,
+                                    color: palette.questionInk,
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 13,
                                   ),
                             ),
-                          ),
+                          ],
                         ],
-                        if (_usesEnergy) ...[
-                          const SizedBox(width: AppSpacing.xs),
-                          ListenableBuilder(
-                            listenable: AppScope.of(context).energy,
-                            builder: (context, _) {
-                              final energyState =
-                                  AppScope.of(context).energy.state;
-                              return EnergyTopBarBadge(
-                                key: _energyBadge,
-                                buttonKey: const Key('quiz_energy_button'),
-                                compact: true,
-                                current: energyState.current,
-                                max: energyState.max,
-                                showDot: false,
-                                onTap: () => showEnergyScreen(context),
-                              );
-                            },
-                          ),
-                        ],
-                        if (!separateRetryLabel) ...[
-                          const SizedBox(width: AppSpacing.sm),
-                          Text(
-                            controller.isInRetryPhase
-                                ? retryLabel
-                                : '${controller.currentIndex + 1}/${controller.questions.length}',
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelLarge
-                                ?.copyWith(
-                                  color: palette.questionInk,
-                                  fontWeight: FontWeight.w500,
-                                  fontSize: 13,
-                                ),
-                          ),
-                        ],
-                      ],
+                      ),
                     ),
                   ),
-                ),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : questionSlideTransitionDuration,
-                    transitionBuilder: questionSlideTransition,
-                    layoutBuilder: (current, previous) => ClipRect(
-                      child: Stack(fit: StackFit.expand, children: [
-                        for (final old in previous) IgnorePointer(child: old),
-                        if (current != null) current,
-                      ]),
-                    ),
-                    // Each turn owns its scroll position, including a repeated retry.
-                    child: SingleChildScrollView(
-                      key: ValueKey((question.id, controller.retryTurn)),
-                      primary: false,
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.xl,
-                        AppSpacing.sm,
-                        AppSpacing.xl,
-                        AppSpacing.xl,
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : questionSlideTransitionDuration,
+                      transitionBuilder: questionSlideTransition,
+                      layoutBuilder: (current, previous) => ClipRect(
+                        child: Stack(fit: StackFit.expand, children: [
+                          for (final old in previous) IgnorePointer(child: old),
+                          if (current != null) current,
+                        ]),
                       ),
-                      child: Column(
-                        key: ValueKey<String>(question.id),
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (separateRetryLabel)
-                            Text(retryLabel,
-                                style: Theme.of(context).textTheme.titleMedium),
-                          if (controller.isInRetryPhase) ...[
-                            Text(
-                                controller.retryRemaining == 0
-                                    ? 'Təkrarı tamamladın!'
-                                    : 'Bir də sına! ${controller.retryRemaining} sual qalıb.',
-                                style: Theme.of(context).textTheme.titleSmall),
-                            const SizedBox(height: AppSpacing.sm),
-                          ],
-                          Text(
-                            widget.quizTitle,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelLarge
-                                ?.copyWith(
-                                  color: accent.inkFor(palette.brightness),
-                                  fontSize: 13,
-                                ),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Text(question.prompt,
-                              style: largeText
-                                  ? Theme.of(context).textTheme.titleMedium
-                                  : Theme.of(context).textTheme.titleLarge),
-                          if (question.imageUrl?.trim().isNotEmpty == true) ...[
-                            const SizedBox(height: AppSpacing.md),
-                            NetworkImageView(
-                                url: question.imageUrl!,
-                                maxHeight: 220,
-                                semanticLabel: 'Sual şəkli'),
-                          ],
-                          if (canShowHint &&
-                              hintRevealed &&
-                              (question.hint?.trim().isNotEmpty ?? false))
-                            Container(
-                              width: double.infinity,
-                              margin: const EdgeInsets.only(top: AppSpacing.sm),
-                              padding: const EdgeInsets.all(AppSpacing.md),
-                              decoration: BoxDecoration(
-                                color: palette.questionBackground,
-                                borderRadius:
-                                    BorderRadius.circular(AppRadius.md),
-                              ),
-                              child: Text(question.hint!,
-                                  style: TextStyle(color: palette.questionInk)),
+                      // Each turn owns its scroll position, including a repeated retry.
+                      child: SingleChildScrollView(
+                        key: ValueKey((question.id, controller.retryTurn)),
+                        primary: false,
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.xl,
+                          0,
+                          AppSpacing.xl,
+                          AppSpacing.xl,
+                        ),
+                        child: Column(
+                          key: ValueKey<String>(question.id),
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (separateRetryLabel)
+                              Text(retryLabel,
+                                  style:
+                                      Theme.of(context).textTheme.titleMedium),
+                            if (controller.isInRetryPhase) ...[
+                              Text(
+                                  controller.retryRemaining == 0
+                                      ? 'Təkrarı tamamladın!'
+                                      : 'Bir də sına! ${controller.retryRemaining} sual qalıb.',
+                                  style:
+                                      Theme.of(context).textTheme.titleSmall),
+                              const SizedBox(height: AppSpacing.sm),
+                            ],
+                            QuestionHeader(
+                              topic: widget.topicTitle ?? widget.quizTitle,
+                              prompt: question.prompt,
                             ),
-                          const SizedBox(height: AppSpacing.md),
-                          for (var i = 0; i < question.options.length; i++) ...[
-                            if (i > 0)
-                              const SizedBox(height: AppSpacing.sm + 2),
-                            TactileOptionCard(
-                              labelId: question.options[i].id,
-                              text: question.options[i].text,
-                              imageUrl: question.options[i].imageUrl,
-                              accentColor: AppColors.iziOrange,
-                              selected: controller.selectedOptionId ==
+                            if (question.imageUrl?.trim().isNotEmpty ==
+                                true) ...[
+                              const SizedBox(height: AppSpacing.md),
+                              NetworkImageView(
+                                  url: question.imageUrl!,
+                                  maxHeight: 220,
+                                  semanticLabel: 'Sual şəkli'),
+                            ],
+                            if (hintButton != null) ...[
+                              const SizedBox(height: AppSpacing.sm),
+                              hintButton,
+                              const SizedBox(height: AppSpacing.sm),
+                            ] else ...[
+                              if (canShowHint &&
+                                  hintRevealed &&
+                                  hintText != null) ...[
+                                const SizedBox(height: AppSpacing.md),
+                                QuestionHint(hintText),
+                              ],
+                              const SizedBox(height: AppSpacing.md),
+                            ],
+                            for (var i = 0;
+                                i < question.options.length;
+                                i++) ...[
+                              if (i > 0)
+                                const SizedBox(height: AppSpacing.sm + 2),
+                              TactileOptionCard(
+                                labelId: question.options[i].id,
+                                text: question.options[i].text,
+                                imageUrl: question.options[i].imageUrl,
+                                accentColor: AppColors.iziOrange,
+                                selected: controller.selectedOptionId ==
+                                    question.options[i].id,
+                                state: _optionStateFor(
+                                  question,
                                   question.options[i].id,
-                              state: _optionStateFor(
-                                question,
-                                question.options[i].id,
+                                ),
+                                onTap: controller.isChecked ||
+                                        controller.isSubmitting ||
+                                        (_eliminatedOptions[question.id]
+                                                ?.contains(
+                                                    question.options[i].id) ??
+                                            false)
+                                    ? null
+                                    : () => controller
+                                        .selectOption(question.options[i].id),
                               ),
-                              onTap: controller.isChecked ||
-                                      controller.isSubmitting ||
-                                      (_eliminatedOptions[question.id]?.contains(
-                                              question.options[i].id) ??
-                                          false)
-                                  ? null
-                                  : () => controller
-                                      .selectOption(question.options[i].id),
-                            ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
             );
             return Stack(
               fit: StackFit.expand,
               children: [
-                content,
+                AbsorbPointer(absorbing: _isExiting, child: content),
                 if (controller.isCurrentCorrect &&
                     AppScope.of(context)
                         .studyPreferences

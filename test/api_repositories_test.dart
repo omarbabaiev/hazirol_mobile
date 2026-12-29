@@ -10,9 +10,16 @@ import 'package:firebase_core_platform_interface/firebase_core_platform_interfac
     show MethodChannelFirebase;
 // ignore: depend_on_referenced_packages
 import 'package:firebase_core_platform_interface/test.dart';
-import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show MethodChannel, MissingPluginException;
+import 'package:flutter/services.dart'
+    show
+        JSONMethodCodec,
+        MethodCall,
+        MethodChannel,
+        MissingPluginException,
+        SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/app/hazirol_app.dart';
@@ -36,6 +43,8 @@ import 'package:hazirol_mobile/data/mock/local_reward_repository.dart';
 import 'package:hazirol_mobile/data/mock/mock_catalog_repository.dart';
 import 'package:hazirol_mobile/data/mock/mock_leaderboard_repository.dart';
 import 'package:hazirol_mobile/data/mock/mock_quiz_repository.dart';
+import 'package:hazirol_mobile/data/models/question.dart';
+import 'package:hazirol_mobile/data/models/quiz_result.dart';
 import 'package:hazirol_mobile/data/models/topic.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/data/repositories/leaderboard_repository.dart';
@@ -44,6 +53,7 @@ import 'package:hazirol_mobile/features/profile/avatar/avatar_editor.dart';
 import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
 import 'package:hazirol_mobile/features/profile/avatar/avatar_view.dart';
 import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
+import 'package:hazirol_mobile/features/profile/profile_invite.dart';
 import 'package:hazirol_mobile/features/quiz/quiz_controller.dart';
 import 'package:hazirol_mobile/features/subjects/subjects_controller.dart';
 import 'package:http/http.dart' as http;
@@ -97,6 +107,7 @@ void main() {
     messenger.setMockMethodCallHandler(channel, (call) async {
       messagingCalls.add(call.method);
       return switch (call.method) {
+        'Messaging#setAutoInitEnabled' => {'isAutoInitEnabled': true},
         'Messaging#getAPNSToken' => {'token': apnsReady ? 'apns' : null},
         'Messaging#getToken' => {'token': 'fcm'},
         _ => throw MissingPluginException(call.method),
@@ -120,7 +131,10 @@ void main() {
 
     final sync = auth.syncPushToken();
     await tester.pump();
-    expect(messagingCalls, ['Messaging#getAPNSToken']);
+    expect(messagingCalls, [
+      'Messaging#setAutoInitEnabled',
+      'Messaging#getAPNSToken',
+    ]);
     expect(registrations, isEmpty);
 
     apnsReady = true;
@@ -193,6 +207,7 @@ void main() {
       'attemptsHistory': ApiConstants.attemptsHistory,
       'attemptsInProgress': ApiConstants.attemptsInProgress,
       'attempt': ApiConstants.attempt(x),
+      'attemptAbandon': ApiConstants.attemptAbandon(x),
       'attemptFinish': ApiConstants.attemptFinish(x),
       'attemptResult': ApiConstants.attemptResult(x),
       'attemptProgress': ApiConstants.attemptProgress(x),
@@ -238,11 +253,9 @@ void main() {
       'gamificationMedals': ApiConstants.gamificationMedals,
       'gamificationXpHistory': ApiConstants.gamificationXpHistory,
       'checkIn': ApiConstants.checkIn,
-      'leaderboardDaily': ApiConstants.leaderboardDaily,
-      'leaderboardWeekly': ApiConstants.leaderboardWeekly,
-      'leaderboardMonthly': ApiConstants.leaderboardMonthly,
-      'leaderboardYearly': ApiConstants.leaderboardYearly,
-      'leaderboardAllTime': ApiConstants.leaderboardAllTime,
+      'leaguesCurrent': ApiConstants.leaguesCurrent,
+      'leagueResultAcknowledge': ApiConstants.leagueResultAcknowledge(x),
+      'leagueResultsHistory': ApiConstants.leagueResultsHistory,
       'publicProfile': ApiConstants.publicProfile(x),
       'entitlementsAccess': ApiConstants.entitlementsAccess,
       'billingDiamonds': ApiConstants.billingDiamonds,
@@ -743,26 +756,32 @@ void main() {
           });
         }
 
-        if (path == ApiConstants.leaderboardWeekly && method == 'GET') {
+        if (path == ApiConstants.leaguesCurrent && method == 'GET') {
           return jsonRes({
-            'period': 'WEEKLY',
+            'weekId': '2026-W53',
+            'status': 'ACTIVE',
+            'tier': 'BRONZE',
+            'promotionZoneSize': 15,
+            'demotionZoneSize': 0,
             'entries': [
               {
                 'position': 1,
                 'userId': '99999999-9999-9999-9999-999999999991',
                 'displayName': 'Tural Əliyev',
-                'xp': 220,
-                'rankLabel': 'Gold I',
+                'weeklyXp': 220,
+                'zone': 'PROMOTION',
+                'isMe': false,
               },
               {
                 'position': 2,
                 'userId': '11111111-1111-1111-1111-111111111111',
                 'displayName': 'aysel_m',
-                'xp': 85,
-                'rankLabel': 'Bronze I',
+                'weeklyXp': 85,
+                'zone': 'PROMOTION',
+                'isMe': true,
               },
             ],
-            'me': {'eligible': true, 'position': 2, 'xp': 85},
+            'me': {'eligible': true, 'tier': 'BRONZE', 'position': 2, 'weeklyXp': 85},
           });
         }
 
@@ -870,7 +889,7 @@ void main() {
       // JWT full name override keeps ad+soyad instead of username handle:
       final meEntry = board.entries.firstWhere((e) => e.isCurrentUser);
       expect(meEntry.name, 'Aysel Məmmədova');
-      expect(meEntry.rankLabel, 'Bronze I');
+      expect(meEntry.rankTier, 'BRONZE');
 
       await auth.logout();
       expect(auth.isAuthenticated, isFalse);
@@ -981,11 +1000,14 @@ void main() {
       await tester.tap(find.text('BAŞLA: +20 XP'));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(const Key('quiz_start_with_energy')));
+      await tester.pumpAndSettle();
+
       // Question 1: untimed server lesson checks immediately via check:true
       expect(find.text('1/2'), findsOneWidget);
       await tester.tap(find.text('B'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('YOXLA'));
+      await tester.tap(find.text('NÖVBƏTİ'));
       await tester.pumpAndSettle();
       expect(find.text('Hər addım 2 dəfə artır.'), findsOneWidget);
       await tester.tap(find.text('DAVAM ET'));
@@ -995,7 +1017,7 @@ void main() {
       expect(find.text('2/2'), findsOneWidget);
       await tester.tap(find.text('A'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('YOXLA'));
+      await tester.tap(find.text('NÖVBƏTİ'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('DAVAM ET'));
       await tester.pumpAndSettle();
@@ -1004,7 +1026,7 @@ void main() {
       expect(find.text('Səhv təkrarı'), findsOneWidget);
       await tester.tap(find.text('B'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('YOXLA'));
+      await tester.tap(find.text('NÖVBƏTİ'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('NƏTİCƏYƏ BAX'));
       await tester.pumpAndSettle();
@@ -1762,7 +1784,10 @@ void main() {
         if (path == ApiConstants.notificationPreferences &&
             req.method == 'PUT') {
           final body = jsonDecode(req.body) as Map<String, dynamic>;
-          lastStudyPref = body['study'] as bool?;
+          if (body.containsKey('study')) {
+            expect(body.keys, ['study']);
+            lastStudyPref = body['study'] as bool?;
+          }
           return jsonRes({'streak': lastStudyPref, 'study': lastStudyPref});
         }
         if (path == ApiConstants.notificationPreferences &&
@@ -1800,6 +1825,10 @@ void main() {
         password: 'Password123',
       );
       await auth.updateRemindersEnabled(false);
+      expect(lastStudyPref, isNull);
+      await auth.updateStudyPush(true);
+      expect(lastStudyPref, isTrue);
+      await auth.updateStudyPush(false);
       expect(lastStudyPref, isFalse);
       expect(auth.currentUser?.remindersEnabled, isFalse);
 
@@ -1916,6 +1945,8 @@ void main() {
       Map<String, dynamic>? storedServerAvatar =
           initialServerAvatar.toBackendJson();
       var storedServerFileId = remoteInitialFileId;
+      var failProfile = false;
+      var profileXp = 320;
 
       final mockClient = MockClient((req) async {
         final path = req.url.path;
@@ -1943,10 +1974,16 @@ void main() {
             path == ApiConstants.notificationPreferences) {
           return jsonRes({});
         }
+        if (path == ApiConstants.me) {
+          if (failProfile) return jsonRes({'message': 'offline'}, status: 500);
+          return jsonRes({'id': 'user-avatar-1','name':'Aysel'});
+        }
         if (path == ApiConstants.gamificationProfile) {
           return jsonRes({
             'userId': 'user-avatar-1',
-            'totalXp': 320,
+            'totalXp': profileXp,
+            'rankLabel': 'Gümüş II',
+            'nextThreshold': 400,
             'currentStreak': 5,
             'longestStreak': 8,
             'avatar': storedServerAvatar,
@@ -1999,19 +2036,41 @@ void main() {
         ),
         isNull,
       );
+      profileXp = 340;
+      await auth.refreshProfile();
+      expect(auth.currentUser?.xpPoints, 340);
+      expect(auth.currentUser?.name, 'Aysel');
+      failProfile = true;
+      profileXp = 360;
+      await expectLater(auth.refreshProfile(), throwsA(isA<ApiException>()));
+      expect(auth.currentUser?.xpPoints, 360);
+      failProfile = false;
+      expect(auth.currentRank, (label: 'Gümüş II', threshold: 400));
       expect(auth.currentUser?.avatar, initialServerAvatar);
       expect(auth.currentUser?.profilePhotoFileId, remoteInitialFileId);
       expect(avatars.read('user-avatar-1'), initialServerAvatar);
 
       final edited = initialServerAvatar
-          .withChoice(Feature.glasses, 2)
+          .withChoice(Feature.eyes, 17)
+          .withChoice(Feature.mouth, 16)
+          .withChoice(Feature.beard, 12)
+          .withChoice(Feature.mustache, 13)
+          .withChoice(Feature.hair, 27)
+          .withChoice(Feature.accessory, 18)
+          .withChoice(Feature.glasses, 19)
           .withChoice(Feature.outfit, 4);
       await avatars.save('user-avatar-1', edited);
 
       expect(uploadAttempts, 2);
       expect(lastUpdateUserBody?['profilePhotoFileId'], uploadedFileId);
       expect(lastUpdateUserBody?['avatar']?['version'], 1);
-      expect(lastUpdateUserBody?['avatar']?['glasses'], 2);
+      expect(lastUpdateUserBody?['avatar']?['eyes'], 17);
+      expect(lastUpdateUserBody?['avatar']?['mouth'], 16);
+      expect(lastUpdateUserBody?['avatar']?['beard'], 12);
+      expect(lastUpdateUserBody?['avatar']?['mustache'], 13);
+      expect(lastUpdateUserBody?['avatar']?['hair'], 27);
+      expect(lastUpdateUserBody?['avatar']?['accessory'], 18);
+      expect(lastUpdateUserBody?['avatar']?['glasses'], 19);
       expect(lastUpdateUserBody?['avatar']?['outfit'], 4);
       expect(auth.currentUser?.avatar, edited);
       expect(auth.currentUser?.profilePhotoFileId, uploadedFileId);
@@ -2089,7 +2148,8 @@ void main() {
       expect(auth.currentUser?.avatar, initialStyle);
     });
 
-    test('Leaderboard recognizes the current row when session and row IDs differ',
+    test(
+        'Leaderboard recognizes the current row when session and row IDs differ',
         () async {
       final mockClient = MockClient((req) async {
         if (req.url.path == ApiConstants.login) {
@@ -2100,24 +2160,27 @@ void main() {
             'isVerified': true,
           });
         }
-        if (req.url.path == ApiConstants.leaderboardWeekly) {
+        if (req.url.path == ApiConstants.leaguesCurrent) {
           return jsonRes({
+            'status': 'ACTIVE',
+            'tier': 'GOLD',
             'entries': [
               {
                 'position': 1,
                 'userId': 'leaderboard-user',
                 'displayName': 'Aysel Məmmədova',
-                'xp': 89,
+                'weeklyXp': 89,
                 'streakDays': 2,
               },
               {
                 'position': 1,
                 'userId': 'other-user',
                 'displayName': 'Nigar Həsənova',
-                'xp': 89,
+                'weeklyXp': 89,
               },
             ],
-            'me': {'eligible': true, 'position': 1, 'xp': 89},
+            'pairChallenge': {'enabled': false, 'entranceAnimationEnabled': false},
+            'me': {'eligible': true, 'position': 1, 'weeklyXp': 89},
           });
         }
         return jsonRes({});
@@ -2138,6 +2201,8 @@ void main() {
 
       final board = await leaderboard.getBoard(LeaderboardPeriod.weekly);
       final me = board.entries.where((entry) => entry.isCurrentUser).single;
+      expect(board.pairChallengeEnabled, isFalse);
+      expect(board.pairChallengeAnimationEnabled, isFalse);
       expect(me.id, 'leaderboard-user');
       expect(me.streakDays, 2);
       expect(board.entries, hasLength(2));
@@ -2158,9 +2223,10 @@ void main() {
             'isVerified': true,
           });
         }
-        if (req.url.path == ApiConstants.leaderboardWeekly) {
+        if (req.url.path == ApiConstants.leaguesCurrent) {
           return jsonRes({
-            'period': 'WEEKLY',
+            'status': 'ACTIVE',
+            'tier': 'GOLD',
             'entries': [
               {
                 'position': 1,
@@ -2168,21 +2234,22 @@ void main() {
                 'displayName': 'Tural Əliyev',
                 'photoFileId': 'dddddddd-dddd-dddd-dddd-dddddddddddd',
                 'avatar': competitorAvatar.toBackendJson(),
-                'xp': 500,
-                'rankLabel': 'Gold I',
+                'weeklyXp': 500,
+                'zone': 'PROMOTION',
               },
               {
                 'position': 2,
                 'userId': 'other-2',
                 'displayName': 'Nigar Həsənova',
-                'xp': 300,
-                'rankLabel': 'Silver II',
+                'weeklyXp': 300,
+                'zone': 'PROMOTION',
               },
             ],
             'me': {
               'eligible': true,
+              'tier': 'GOLD',
               'position': 2,
-              'xp': 120,
+              'weeklyXp': 120,
             },
           });
         }
@@ -2267,6 +2334,7 @@ void main() {
     test(
         'New OpenAPI v2 endpoints: energy, shop, hints, social, records, delete account, preferences, extras',
         () async {
+      final energyNow = DateTime.utc(2026, 12, 27, 9);
       final seenCalls = <String>[];
       const u1 = '11111111-1111-1111-1111-111111111111';
       const u2 = '22222222-2222-2222-2222-222222222222';
@@ -2314,7 +2382,8 @@ void main() {
               'refillCostDiamonds': 60,
               'adBonusStep': 5,
               'adsRemainingToday': 3,
-              'secondsUntilFull': 54000,
+              'nextRechargeAt': '2026-12-27T09:03:15Z',
+              'lastRechargeAt': '2026-12-27T09:00:00Z',
             });
           case 'POST /api/v1/energy/claim-daily-free':
             return jsonRes({
@@ -2378,7 +2447,11 @@ void main() {
                 {
                   'id': postId,
                   'type': 'WEEKLY_XP',
-                  'author': {'userId': u2, 'displayName': 'Murad', 'totalXp': 400},
+                  'author': {
+                    'userId': u2,
+                    'displayName': 'Murad',
+                    'totalXp': 400
+                  },
                   'title': '400 XP topladı',
                   'kudosCount': 3,
                   'kudosByMe': false,
@@ -2387,7 +2460,8 @@ void main() {
               'nextCursor': null,
             });
           case 'POST /api/v1/social/posts/$postId/kudos':
-            return jsonRes({'postId': postId, 'kudosByMe': true, 'kudosCount': 4});
+            return jsonRes(
+                {'postId': postId, 'kudosByMe': true, 'kudosCount': 4});
           case 'POST /api/v1/social/users/$u2/follow':
             return jsonRes({
               'userId': u2,
@@ -2405,7 +2479,9 @@ void main() {
               'medals': ['firstTest'],
             });
           case 'GET /api/v1/gamification/medals':
-            return jsonRes({'earned': ['firstTest', 'streak7']});
+            return jsonRes({
+              'earned': ['firstTest', 'streak7']
+            });
           case 'GET /api/v1/mobile/widget-snapshot':
             return jsonRes({
               'dayOrdinal': 20446,
@@ -2437,7 +2513,8 @@ void main() {
 
       final store = MemoryKeyValueStore();
       final auth = ApiAuthRepository(store: store, httpClient: mockClient);
-      await auth.loginWithEmail(email: 'aysel@hazirol.az', password: 'Password123');
+      await auth.loginWithEmail(
+          email: 'aysel@hazirol.az', password: 'Password123');
       expect(auth.currentUser?.followerCount, 12);
       expect(auth.currentUser?.dailyGoalQuestions, 20);
 
@@ -2473,6 +2550,7 @@ void main() {
       expect(hint?.eliminatedLabels, ['B', 'D']);
 
       final energy = ApiEnergyController(
+        now: () => energyNow,
         client: auth.client,
         store: store,
         auth: auth,
@@ -2480,8 +2558,11 @@ void main() {
       );
       await energy.refreshRemote(force: true);
       expect(energy.state.current, 10);
+      expect(energy.timeUntilNext(energy.state),
+          const Duration(minutes: 3, seconds: 15));
       expect(await energy.claimFree(), 5);
-      expect(await energy.consumeForQuestion(attemptId: aId, questionId: qId), isTrue);
+      expect(await energy.consumeForQuestion(attemptId: aId, questionId: qId),
+          isTrue);
       expect(energy.state.current, 14);
       expect(await energy.refillFromServer(), isTrue);
       expect(energy.state.current, 25);
@@ -2503,6 +2584,502 @@ void main() {
       expect(del.deleted, isTrue);
       expect(auth.isAuthenticated, isFalse);
       expect(seenCalls, contains('DELETE /api/v1/users/me'));
+    });
+
+    test(
+        'Daily goal tracking resists stale statistics, sync races, midnight rollover, and syncs rewards/state',
+        () async {
+      // 2026-12-15 00:30 Baku (UTC+4) == 2026-12-14 20:30 UTC
+      var now = DateTime.utc(2026, 12, 14, 20, 30);
+      final bakuDayOrdinal =
+          DateTime.utc(2026, 12, 15).millisecondsSinceEpoch ~/
+              Duration.millisecondsPerDay;
+      final staleSyncGate = Completer<void>();
+      var statsCall = 0;
+      var historyCalls = 0;
+      var rewardDailySolved = 0;
+      var returnNineFromStats = false;
+
+      final mockClient = MockClient((req) async {
+        final path = req.url.path;
+        if (path == ApiConstants.login) {
+          return jsonRes({
+            'accessToken': _makeJwt(sub: 'user-goal'),
+            'refreshToken': 'ref-goal',
+            'status': 'ACTIVE',
+            'isVerified': true,
+          });
+        }
+        if (path == ApiConstants.myTracks) {
+          return jsonRes([
+            {'trackId': '22222222-2222-2222-2222-222222222222', 'active': true},
+          ]);
+        }
+        if (path == ApiConstants.progressStatistics) {
+          statsCall++;
+          if (statsCall == 1) {
+            await staleSyncGate.future;
+            return jsonRes({
+              'days': [
+                {'day': '2026-12-15', 'answeredCount': 0},
+              ],
+            });
+          }
+          if (!returnNineFromStats) {
+            // Backend statistics misses Baku today (only returns UTC day 2026-12-14)
+            return jsonRes({
+              'days': [
+                {'day': '2026-12-14', 'answeredCount': 0},
+              ],
+            });
+          }
+          return jsonRes({
+            'days': [
+              {'day': '2026-12-15', 'answeredCount': 9},
+            ],
+          });
+        }
+        if (path == ApiConstants.attemptsHistory) {
+          historyCalls++;
+          return jsonRes([]);
+        }
+        if (path == ApiConstants.rewardsState) {
+          return jsonRes({
+            'balance': 20,
+            'dayOrdinal': bakuDayOrdinal,
+            'streak': 1,
+            'longestStreak': 1,
+            'dailySolved': rewardDailySolved,
+            'goalForDay': 10,
+            'dailyChest': {'claimed': false, 'available': true, 'diamonds': 10},
+            'goalChest': {'claimed': false, 'available': false, 'diamonds': 15},
+            'topicChests': const [],
+            'practiceDays': [bakuDayOrdinal],
+            'frozenDays': const [],
+            'repairs': const [],
+          });
+        }
+        return jsonRes({});
+      });
+
+      final store = MemoryKeyValueStore();
+      final auth = ApiAuthRepository(
+        store: store,
+        httpClient: mockClient,
+        syncPostLoginWithServer: false,
+      );
+      await auth.loginWithEmail(
+        email: 'aysel@hazirol.az',
+        password: 'Password123',
+      );
+      final progress = ApiProgressRepository(
+        client: auth.client,
+        auth: auth,
+        store: store,
+        now: () => now,
+      );
+      final catalog = ApiCatalogRepository(
+        client: auth.client,
+        auth: auth,
+        progressRepository: progress,
+      );
+      final rewards = ApiRewardRepository(
+        client: auth.client,
+        store: store,
+        auth: auth,
+        catalog: catalog,
+        now: () => now,
+        onDailySolvedSynced: progress.observeRewardDailySolved,
+      );
+
+      // Start an initial sync that stalls before returning 0.
+      final initialSync = progress.syncRemote();
+      await Future<void>.delayed(Duration.zero);
+
+      const q = Question(
+        id: 'q1',
+        prompt: 'Sual',
+        options: [AnswerOption(id: 'A', text: '1')],
+        correctOptionId: 'A',
+        explanation: 'İzah',
+      );
+      final reviewAttempt = QuizAttemptResult(
+        attemptId: 'att-review-1',
+        quizId: 'mistake_replay',
+        topicId: '',
+        subjectId: 'sub-1',
+        quizTitle: 'Səhv təkrarı',
+        answers: const [
+          AnsweredQuestion(
+              question: q, selectedOptionId: 'A', outcome: 'CORRECT'),
+        ],
+        elapsed: const Duration(seconds: 10),
+        serverCorrectCount: 4,
+        serverWrongCount: 1,
+        serverBlankCount: 0,
+        serverScorePercent: 80,
+      );
+
+      await progress.saveQuizResult(reviewAttempt);
+      // Even though statistics returned only 2026-12-14, the 5 solved questions persist
+      // and synthetic review IDs do not inflate completed quiz count.
+      expect(progress.getDailySolvedCount(), 5);
+      expect(progress.getCompletedQuizzesCount(), 0);
+
+      // Duplicate save for the same attemptId does not double count.
+      await progress.saveQuizResult(reviewAttempt);
+      expect(progress.getDailySolvedCount(), 5);
+
+      // Unblock the older pre-quiz sync; it must not overwrite the newer result.
+      staleSyncGate.complete();
+      await initialSync;
+      expect(progress.getDailySolvedCount(), 5);
+
+      // When rewards/state returns a higher server dailySolved (e.g., 7) and goalForDay (10),
+      // both progress and rewards reflect it.
+      rewardDailySolved = 7;
+      await rewards.refreshDiamonds();
+      expect(progress.getDailySolvedCount(), 7);
+      expect(rewards.state.goalFor(20), 10);
+
+      // Lightweight refreshDailySolved updates from /statistics without hitting history.
+      returnNineFromStats = true;
+      final historyBefore = historyCalls;
+      await progress.refreshDailySolved();
+      expect(historyCalls, historyBefore);
+      expect(progress.getDailySolvedCount(), 9);
+
+      // Crossing Baku midnight resets today's count to 0 immediately.
+      now = DateTime.utc(2026, 12, 15, 20, 1); // 2026-12-16 00:01 Baku
+      expect(progress.getDailySolvedCount(), 0);
+
+      rewards.dispose();
+      catalog.dispose();
+      progress.dispose();
+      auth.dispose();
+    });
+
+    test('syncPushTokenValue registers device before posting push token',
+        () async {
+      final calls = <String>[];
+      final store = MemoryKeyValueStore();
+      await store.write('api_access_token', _makeJwt());
+      final auth = ApiAuthRepository(
+        store: store,
+        httpClient: MockClient((req) async {
+          calls.add('${req.method} ${req.url.path}');
+          return http.Response('{}', 200);
+        }),
+      );
+      await auth.waitUntilBootstrapped();
+      await Future<void>.delayed(Duration.zero);
+      calls.clear();
+
+      await auth.syncPushTokenValue('fcm-refreshed-token');
+      expect(calls, [
+        'POST ${ApiConstants.devices}',
+        'POST ${ApiConstants.pushTokens}',
+      ]);
+      expect(auth.cachedFcmToken, 'fcm-refreshed-token');
+      auth.dispose();
+    });
+
+    test('logout removes a token whose registration is still in flight',
+        () async {
+      final store = MemoryKeyValueStore();
+      await store.write('api_access_token', _makeJwt());
+      await store.write('api_refresh_token', 'refresh');
+      final registrationStarted = Completer<void>();
+      final finishRegistration = Completer<void>();
+      final calls = <String>[];
+      final auth = ApiAuthRepository(
+        store: store,
+        httpClient: MockClient((req) async {
+          if (req.url.path == ApiConstants.pushTokens && req.method == 'POST') {
+            calls.add('register');
+            registrationStarted.complete();
+            await finishRegistration.future;
+          } else if (req.url.path == ApiConstants.pushTokens &&
+              req.method == 'DELETE') {
+            calls.add('delete:${req.url.queryParameters['token']}');
+          } else if (req.url.path == ApiConstants.logout) {
+            calls.add('logout');
+          }
+          return http.Response('{}', 200);
+        }),
+      );
+      await auth.waitUntilBootstrapped();
+      final registration = auth.syncPushTokenValue('pending-token');
+      await registrationStarted.future;
+      final logout = auth.logout();
+      await Future<void>.delayed(Duration.zero);
+      expect(calls, ['register']);
+      finishRegistration.complete();
+      await Future.wait([registration, logout]);
+      expect(calls, ['register', 'delete:pending-token', 'logout']);
+      expect(auth.cachedFcmToken, isNull);
+      auth.dispose();
+    });
+
+    testWidgets(
+        'HazirolApp captures /i/<code> referral link and applies it once authenticated',
+        (tester) async {
+      final store = MemoryKeyValueStore();
+      final appliedCodes = <String>[];
+      final releaseSlowRequest = Completer<void>();
+      var walletBalance = 20;
+      final mockClient = MockClient((req) async {
+        final key = '${req.method} ${req.url.path}';
+        switch (key) {
+          case 'POST /api/v1/billing/referral/apply':
+            final body = jsonDecode(req.body) as Map<String, dynamic>;
+            appliedCodes.add(body['code'] as String);
+            if (body['code'] == 'SLOW') await releaseSlowRequest.future;
+            if (body['code'] == 'OFFLINE') return http.Response('{}', 503);
+            walletBalance = 70;
+            return http.Response(
+              jsonEncode({
+                'code': body['code'],
+                'rewardDiamonds': 50,
+                'status': body['code'] == 'WARM99' ? 'PENDING' : 'REWARDED',
+                'requiredTests': 2,
+              }),
+              200,
+            );
+          case 'GET /api/v1/rewards/state':
+            return http.Response(
+              jsonEncode({
+                'balance': walletBalance,
+                'dayOrdinal': 20448,
+                'streak': 1,
+                'practiceDays': <int>[],
+                'frozenDays': <int>[],
+                'repairs': <int>[],
+              }),
+              200,
+            );
+          default:
+            return http.Response('{}', 200);
+        }
+      });
+
+      final accessToken = _makeJwt();
+      await store.write('api_access_token', accessToken);
+      final auth = ApiAuthRepository(
+        store: store,
+        httpClient: mockClient,
+        syncPostLoginWithServer: true,
+      );
+      await auth.waitUntilBootstrapped();
+      final pending = ApiAuthRepository.pendingReferralKey(auth.currentUser!.id);
+      final other = ApiAuthRepository.pendingReferralKey('other');
+      await store.write(other, 'NOT_MINE');
+      final progress = ApiProgressRepository(client: auth.client, auth: auth);
+      final catalog = ApiCatalogRepository(
+        client: auth.client,
+        auth: auth,
+        progressRepository: progress,
+      );
+      final rewards = ApiRewardRepository(
+        client: auth.client,
+        store: store,
+        auth: auth,
+        catalog: catalog,
+      );
+      final extras = ApiExtrasRepository(client: auth.client);
+      final deps = AppDependencies(
+        rewards: rewards,
+        authRepository: auth,
+        catalogRepository: catalog,
+        quizRepository: MockQuizRepository(),
+        progressRepository: progress,
+        themeController: ThemeController(store: store),
+        highlightStore: store,
+        extrasRepository: extras,
+      );
+
+      tester.platformDispatcher.defaultRouteNameTestValue =
+          'https://hazirol.az/i/AYSEL2026';
+      addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
+
+      await tester.pumpWidget(HazirolApp(dependencies: deps));
+      await tester.pumpAndSettle();
+
+      expect(appliedCodes, ['AYSEL2026']);
+      expect(store.read<String>(pending), isNull);
+      expect(rewards.state.balance, 70);
+      expect(
+        find.text('Dəvət qəbul edildi. Cüzdanınıza 50 almaz əlavə olundu.'),
+        findsOneWidget,
+      );
+
+      // Warm-start deep link route via platform pushRouteInformation
+      Future<void> openLink(String code) async {
+        await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'flutter/navigation',
+          const JSONMethodCodec().encodeMethodCall(
+            MethodCall('pushRouteInformation', {
+              'location': 'https://hazirol.az/i/$code',
+            }),
+          ),
+          (_) {},
+        );
+        await tester.pumpAndSettle();
+      }
+
+      await openLink('WARM99');
+      expect(appliedCodes, ['AYSEL2026', 'WARM99']);
+      expect(find.textContaining('Dəvət gözləmədədir.'), findsOneWidget);
+      expect(store.read<String>(pending), isNull);
+
+      // A later link survives completion of the earlier in-flight request.
+      await openLink('SLOW');
+      await openLink('NEXT');
+      expect(store.read<String>(pending), 'NEXT');
+      releaseSlowRequest.complete();
+      await tester.pumpAndSettle();
+      expect(appliedCodes, ['AYSEL2026', 'WARM99', 'SLOW', 'NEXT']);
+      expect(store.read<String>(pending), isNull);
+
+      // Failed attempts stay attached to the authenticated account.
+      await openLink('OFFLINE');
+      expect(store.read<String>(pending), 'OFFLINE');
+      expect(store.read<String>(other), 'NOT_MINE');
+
+      rewards.dispose();
+      catalog.dispose();
+      progress.dispose();
+      auth.dispose();
+    });
+
+    testWidgets('showInvite retries and shows personal invite terms without wallet access',
+        (tester) async {
+      final store = MemoryKeyValueStore();
+      await store.write('api_access_token', _makeJwt());
+      var failReferral = true;
+      var walletRequests = 0;
+      final auth = ApiAuthRepository(
+        store: store,
+        syncPostLoginWithServer: false,
+        httpClient: MockClient((req) async {
+          switch ('${req.method} ${req.url.path}') {
+            case 'GET /api/v1/billing/referral':
+              if (failReferral) return http.Response('{}', 500);
+              return http.Response(
+                jsonEncode({
+                  'code': 'AYSEL2026',
+                  'link': 'https://hazirol.az/i/AYSEL2026',
+                  'rewardDiamonds': 50,
+                  'requiredTests': 3,
+                  'invited': 12,
+                  'rewarded': 7,
+                  'rewardsRemaining': 5,
+                }),
+                200,
+              );
+            case 'GET /api/v1/rewards/state':
+              walletRequests++;
+              return http.Response(
+                jsonEncode({
+                  'balance': 145,
+                  'dayOrdinal': 20448,
+                  'streak': 3,
+                  'practiceDays': <int>[],
+                  'frozenDays': <int>[],
+                  'repairs': <int>[],
+                }),
+                200,
+              );
+            default:
+              return http.Response('{}', 200);
+          }
+        }),
+      );
+      final progress = ApiProgressRepository(client: auth.client, auth: auth);
+      final catalog = ApiCatalogRepository(
+        client: auth.client,
+        auth: auth,
+        progressRepository: progress,
+      );
+      final rewards = ApiRewardRepository(
+        client: auth.client,
+        store: store,
+        auth: auth,
+        catalog: catalog,
+      );
+      final deps = AppDependencies(
+        rewards: rewards,
+        authRepository: auth,
+        catalogRepository: catalog,
+        quizRepository: MockQuizRepository(),
+        progressRepository: progress,
+        themeController: ThemeController(store: store),
+        highlightStore: store,
+        extrasRepository: ApiExtrasRepository(client: auth.client),
+      );
+
+      String? copied;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      await tester.pumpWidget(
+        AppScope(
+          dependencies: deps,
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: ElevatedButton(
+                  onPressed: () => showInvite(context, auth.currentUser!),
+                  child: const Text('Dəvət et'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Dəvət et'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Dəvət linki alınmadı. Yenidən yoxlayın.'),
+        findsOneWidget,
+      );
+      expect(find.text('Kopyala'), findsNothing);
+
+      failReferral = false;
+      await tester.tap(find.text('Yenidən yoxla'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Kod: AYSEL2026'), findsOneWidget);
+      expect(find.textContaining('3 test tamamlamalıdır'), findsOneWidget);
+      expect(find.textContaining('Uyğun dəvətə 50 almaz'), findsOneWidget);
+      expect(find.textContaining('Qalan mükafat sayı: 5'), findsOneWidget);
+      expect(find.textContaining('Dəvət edilənlər: 12'), findsOneWidget);
+      expect(find.textContaining('Mükafat qazandıranlar: 7'), findsOneWidget);
+      expect(find.textContaining('Almaz balansı'), findsNothing);
+      expect(walletRequests, 0);
+
+      await tester.ensureVisible(find.text('Kopyala'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kopyala'));
+      await tester.pumpAndSettle();
+      expect(copied, 'https://hazirol.az/i/AYSEL2026');
+
+      rewards.dispose();
+      catalog.dispose();
+      progress.dispose();
+      auth.dispose();
     });
   });
 }

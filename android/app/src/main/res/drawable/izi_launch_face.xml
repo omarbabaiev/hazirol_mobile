@@ -1,38 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Centre the 720-unit face in the system icon's 192dp circular safe area. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="288dp" android:height="288dp"
-    android:viewportWidth="1260" android:viewportHeight="1260">
-    <group android:translateX="270" android:translateY="270">
-        <group android:name="face" android:pivotX="360" android:pivotY="360">
-            <path android:fillColor="#FFF2D9"
-                android:pathData="M4,468 Q109,401 248,429 Q360,443 487,431 Q615,400 716,468 C561,706 159,706 4,468Z" />
-            <path android:strokeColor="#432029" android:strokeWidth="36" android:strokeLineCap="round"
-                android:pathData="M134,183 Q198,154 271,195 M449,168 Q503,122 586,142" />
-
-            <path android:fillColor="#FFFFFF"
-                android:pathData="M93,328.5 a118,133.5 0,1 0,236 0 a118,133.5 0,1 0,-236 0Z" />
-            <path android:fillColor="#432029"
-                android:pathData="M171.5,333.5 a56.5,85.5 0,1 0,113 0 a56.5,85.5 0,1 0,-113 0Z" />
-            <path android:fillColor="#FFFFFF"
-                android:pathData="M182,290.5 a22,22 0,1 0,44 0 a22,22 0,1 0,-44 0Z" />
-
-            <group android:name="eye" android:pivotX="509" android:pivotY="328">
-                <path android:fillColor="#FFFFFF"
-                    android:pathData="M391,328.5 a118,133.5 0,1 0,236 0 a118,133.5 0,1 0,-236 0Z" />
-                <path android:fillColor="#432029"
-                    android:pathData="M435.5,333.5 a56.5,85.5 0,1 0,113 0 a56.5,85.5 0,1 0,-113 0Z" />
-                <path android:fillColor="#FFFFFF"
-                    android:pathData="M446,290.5 a22,22 0,1 0,44 0 a22,22 0,1 0,-44 0Z" />
-            </group>
-            <path android:name="wink" android:strokeAlpha="0"
-                android:strokeColor="#432029" android:strokeWidth="36" android:strokeLineCap="round"
-                android:pathData="M418,346 Q509,252 600,346" />
-
-            <path android:fillColor="#432029"
-                android:pathData="M302,438 C302,388 418,388 418,438 C418,504 302,504 302,438Z" />
-            <path android:strokeColor="#432029" android:strokeWidth="24" android:strokeLineCap="round"
-                android:pathData="M298,526 Q362,582 451,504" />
-        </group>
-    </group>
-</vector>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="288dp" android:height="288dp"
+        android:gravity="center" android:drawable="@drawable/izi_face" />
+</layer-list>

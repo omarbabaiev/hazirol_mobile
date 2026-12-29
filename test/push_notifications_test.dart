@@ -1,3 +1,4 @@
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -153,7 +154,7 @@ void main() {
     final specifics = Map<String, dynamic>.from(
         args['platformSpecifics'] as Map);
     expect(specifics['sound'], 'izi_notif.caf');
-    expect(specifics['subtitle'], 'İzi • Gündəlik məşq');
+    expect(specifics['subtitle'], 'HazırOl • Gündəlik məşq');
     expect(specifics['categoryIdentifier'], 'izi_reminder');
     final attachments = specifics['attachments'] as List;
     expect(attachments, hasLength(1));
@@ -162,7 +163,7 @@ void main() {
 
   for (final dark in [false, true]) {
     testWidgets(
-        'Notifications preferences screen shows Duo-İzi preview without overflow (dark=$dark)',
+        'Notifications preferences screen allows time changes without preview (dark=$dark)',
         (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 640);
@@ -193,16 +194,9 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Xatırlatmalar'));
-      await tester.pumpAndSettle();
-      expect(find.byType(IziNotificationPreviewCard), findsOneWidget);
-      expect(find.text('İzi ilə məşq vaxtıdır'), findsOneWidget);
-      expect(
-        find.text('Bir az vaxtın var? Gəl, bir sualdan başlayaq.'),
-        findsOneWidget,
-      );
-      expect(find.text('Məşqə başla'), findsOneWidget);
-      expect(find.text('Test bildirişi göndər'), findsOneWidget);
+      expect(find.text('Gündəlik xatırlatmalar'), findsOneWidget);
+      expect(find.byType(IziNotificationPreviewCard), findsNothing);
+      expect(find.text('Test bildirişi göndər'), findsNothing);
 
       await tester.tap(find.text('Dəyiş'));
       await tester.pumpAndSettle();
@@ -212,14 +206,96 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        PushNotificationCoordinator.readReminderTime(store),
+        PushNotificationCoordinator.readReminderTime(store, auth.currentUser!.id),
         (hour: 18, minute: 0),
       );
       expect(find.text('18:00'), findsWidgets);
-      expect(
-        find.textContaining('Hər gün saat 18:00-da'),
-        findsOneWidget,
-      );
     });
   }
+
+  test('iOS skips duplicate foreground notification when OS already presents it',
+      () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    IOSFlutterLocalNotificationsPlugin.registerWith();
+    final flnCalls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(nativeChannel, (call) async => null);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(flnChannel, (call) async {
+      flnCalls.add(call);
+      return null;
+    });
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(nativeChannel, null);
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(flnChannel, null);
+    });
+
+    final auth = ApiAuthRepository(
+      store: MemoryKeyValueStore(),
+      syncPostLoginWithServer: false,
+    );
+    final coordinator = PushNotificationCoordinator(
+      auth,
+      isAndroidOverride: false,
+      isIOSOverride: true,
+    );
+
+    await coordinator.handleForegroundMessage(
+      const RemoteMessage(
+        notification: RemoteNotification(title: 'Dəvət', body: '+50 almaz'),
+      ),
+    );
+    expect(flnCalls.where((c) => c.method == 'show'), isEmpty);
+
+    await coordinator.handleForegroundMessage(
+      const RemoteMessage(
+        data: {'title': 'Xəbərdarlıq', 'body': 'Data-only mesaj'},
+      ),
+    );
+    expect(flnCalls.where((c) => c.method == 'show'), hasLength(1));
+  });
+
+  test('Android routes PRACTICE_REMINDER foreground pushes to reminder channel',
+      () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    final calls = <MethodCall>[];
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(nativeChannel, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(nativeChannel, null);
+    });
+
+    final auth = ApiAuthRepository(
+      store: MemoryKeyValueStore(),
+      syncPostLoginWithServer: false,
+    );
+    final coordinator = PushNotificationCoordinator(
+      auth,
+      isAndroidOverride: true,
+      isIOSOverride: false,
+    );
+
+    await coordinator.handleForegroundMessage(
+      const RemoteMessage(
+        notification: RemoteNotification(
+          title: 'Məşq vaxtıdır',
+          body: 'Gündəlik hədəfə çat!',
+        ),
+        data: {'kind': 'PRACTICE_REMINDER'},
+      ),
+    );
+    final shown = calls.singleWhere((c) => c.method == 'showPushNotification');
+    final args = Map<String, dynamic>.from(shown.arguments as Map);
+    expect(args['isReminder'], isTrue);
+    expect(args['title'], 'Məşq vaxtıdır');
+  });
 }

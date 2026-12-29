@@ -1,7 +1,8 @@
 package com.hazirol.mobile
 
 import android.content.Intent
-import android.graphics.drawable.AnimatedVectorDrawable
+import android.animation.ValueAnimator
+import android.graphics.Matrix
 import android.media.AudioAttributes
 import android.media.SoundPool
 import android.os.Build
@@ -32,7 +33,7 @@ class MainActivity : FlutterActivity() {
             }
             launchView = ImageView(this).apply {
                 setBackgroundColor(getColor(R.color.splash_background))
-                setImageResource(R.drawable.izi_launch_motion)
+                setImageResource(R.drawable.izi_launch_face)
                 scaleType = ImageView.ScaleType.CENTER
                 isClickable = true
                 importantForAccessibility = ImageView.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -47,20 +48,63 @@ class MainActivity : FlutterActivity() {
         super.onFlutterUiDisplayed()
         val splash = launchView ?: return
         launchView = null
-        (splash.drawable as AnimatedVectorDrawable).start()
         val duration = resources.getInteger(R.integer.izi_launch_duration).toLong()
+        val open = splash.drawable
+        val wink = getDrawable(R.drawable.izi_launch_wink_face)
+        val density = resources.displayMetrics.density
+        val matrix = Matrix()
+        splash.scaleType = ImageView.ScaleType.MATRIX
+        ValueAnimator.ofFloat(0f, 1f).apply {
+            this.duration = duration
+            addUpdateListener { animator ->
+                val t = animator.animatedFraction
+                val lift = 4f * t * (1f - t)
+                val frame = if (t in 0.30f..0.66f) wink else open
+                if (splash.drawable !== frame) splash.setImageDrawable(frame)
+                val x = open.intrinsicWidth / 2f
+                val y = open.intrinsicHeight / 2f
+                matrix.setRotate(-5f * lift, x, y)
+                matrix.postTranslate(splash.width / 2f - x, splash.height / 2f - y - 12f * density * lift)
+                splash.imageMatrix = matrix
+            }
+            start()
+        }
         splash.animate().alpha(0f).setStartDelay(duration).setDuration(150)
             .withEndAction { (splash.parent as? ViewGroup)?.removeView(splash) }
     }
 
+    private var cardShare: CardShare? = null
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == CardShare.SAVE_REQUEST && cardShare != null) {
+            cardShare?.finishSave(if (resultCode == RESULT_OK) data?.data else null)
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        cardShare = CardShare(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.hazirol.mobile/widgets")
             .setMethodCallHandler { call, result ->
                 if (call.method == "refresh") {
                     StudyWidget.refresh(applicationContext, call.arguments as Map<*, *>)
                     result.success(null)
                 } else result.notImplemented()
+            }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "izi/app_icon")
+            .setMethodCallHandler { call, result ->
+                try {
+                    when (call.method) {
+                        "setIcon" -> IziLauncher.showActive(this, call.arguments as String)
+                        "scheduleIcons" -> IziLauncher.schedule(this, call.arguments as Map<*, *>)
+                        else -> return@setMethodCallHandler result.notImplemented()
+                    }
+                    result.success(null)
+                } catch (error: RuntimeException) {
+                    result.error("icon", error.message, null)
+                }
             }
         captureLaunchExtras(intent)
         installSoundsChannel(flutterEngine)
@@ -85,7 +129,8 @@ class MainActivity : FlutterActivity() {
         pool = audio
         val samples = mutableMapOf<String, Int>()
         val streams = mutableMapOf<Int, Int>()
-        val pending = mutableSetOf<Int>()
+        // A first play waits for SoundPool decoding before starting its animation.
+        val pending = mutableMapOf<Int, MethodChannel.Result>()
         val pendingLoop = mutableSetOf<Int>()
         fun play(id: Int, loop: Int = 0) {
             streams.remove(id)?.let(audio::stop)
@@ -93,24 +138,26 @@ class MainActivity : FlutterActivity() {
         }
         audio.setOnLoadCompleteListener { _, id, status ->
             val shouldLoop = pendingLoop.remove(id)
-            val shouldPlay = pending.remove(id)
+            val request = pending.remove(id)
             if (status == 0) {
                 if (shouldLoop) play(id, -1)
-                else if (shouldPlay) play(id, 0)
+                else if (request != null) play(id, 0)
             }
+            request?.success(null)
         }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "hazirol/sounds")
             .setMethodCallHandler { call, result ->
                 val path = call.arguments as? String ?: ""
                 when (call.method) {
                     "stopAll" -> {
+                        pending.values.forEach { it.success(null) }
                         pending.clear()
                         pendingLoop.clear()
                         streams.values.forEach(audio::stop)
                         streams.clear()
                     }
                     "stop" -> samples[path]?.let {
-                        pending.remove(it)
+                        pending.remove(it)?.success(null)
                         pendingLoop.remove(it)
                         streams.remove(it)?.let(audio::stop)
                     }
@@ -130,11 +177,15 @@ class MainActivity : FlutterActivity() {
                             val key = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset(path)
                             val sample = assets.openFd(key).use { audio.load(it, 1) }
                             samples[path] = sample
-                            if (isLoop) pendingLoop.add(sample) else pending.add(sample)
+                            if (isLoop) pendingLoop.add(sample)
+                            else if (sample != 0) {
+                                pending[sample] = result
+                                return@setMethodCallHandler
+                            }
                         } else if (id !in pending && id !in pendingLoop) {
                             play(id, if (isLoop) -1 else 0)
                         } else if (isLoop) {
-                            pending.remove(id)
+                            pending.remove(id)?.success(null)
                             pendingLoop.add(id)
                         }
                     }
@@ -182,7 +233,7 @@ class MainActivity : FlutterActivity() {
                     val args = call.arguments as? Map<*, *>
                     val id = (args?.get("id") as? Number)?.toInt()
                         ?: (System.currentTimeMillis() and 0x7FFFFFFF).toInt()
-                    val title = args?.get("title") as? String ?: "Hazır Ol"
+                    val title = args?.get("title") as? String ?: "HazırOl"
                     val body = args?.get("body") as? String ?: ""
                     val payload = args?.get("payload") as? String
                     val isReminder = args?.get("isReminder") as? Boolean ?: false

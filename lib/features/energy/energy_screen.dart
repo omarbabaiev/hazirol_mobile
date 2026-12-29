@@ -14,8 +14,8 @@ import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 import 'package:hazirol_mobile/features/energy/energy_art.dart';
 import 'package:hazirol_mobile/features/energy/energy_charge.dart';
 import 'package:hazirol_mobile/features/energy/energy_controller.dart';
+import 'package:hazirol_mobile/features/energy/quiz_energy_options.dart';
 import 'package:hazirol_mobile/features/shop/diamond_sheet.dart';
-import 'package:hazirol_mobile/features/shop/shop_screen.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
 /// Opens the full-screen Energy screen as a slide-up modal matching [showStreakScreen].
@@ -58,76 +58,15 @@ Future<bool> ensureEnergyToStart(
   bool isPractice = false,
 }) async {
   if (isPractice) return true;
-  final energy = AppScope.of(context).energy;
-  energy.sync();
-  if (energy.state.hasEnergy) return true;
   return showOutOfEnergySheet(context);
 }
 
-/// Shows an İzi-styled modal when energy reaches 0, offering the Energy screen.
-/// Returns `true` if the learner refills energy (> 0) before dismissing.
+/// Dismissing the offers without a refill must not advance the quiz.
 Future<bool> showOutOfEnergySheet(BuildContext context) async {
-  final deps = AppScope.of(context);
-  deps.energy.sync();
-  final openEnergy = await showModalBottomSheet<bool>(
-    context: context,
-    showDragHandle: true,
-    isScrollControlled: true,
-    useSafeArea: true,
-    builder: (ctx) {
-      final p = ctx.palette;
-      final state = deps.energy.state;
-      final remaining = state.timeUntilFull(
-        DateTime.now(),
-        EnergyController.rechargeInterval,
-      );
-      return SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
-          child: Column(
-            key: const Key('out_of_energy_sheet'),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IziCloseHeader(
-                closeButton: IziCloseButton(
-                    onPressed: () => Navigator.of(ctx).pop(false)),
-                child: EnergyMascot(state: state, size: 106),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Enerjin bitdi',
-                textAlign: TextAlign.center,
-                style: Theme.of(ctx).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                state.hasFreeClaim
-                    ? 'Yeni testə davam etmək üçün gündəlik pulsuz +5 enerjini götür və ya almazla tam bərpa et.'
-                    : 'Tam bərpa üçün ${formatEnergyCountdown(remaining)} qalıb. Almazla dərhal bərpa edə bilərsən.',
-                textAlign: TextAlign.center,
-                style: Theme.of(ctx).textTheme.bodyLarge?.copyWith(
-                      color: p.muted,
-                    ),
-              ),
-              const SizedBox(height: 22),
-              TactileButton(
-                key: const Key('out_of_energy_open_button'),
-                label: 'Enerji ekranını aç',
-                backgroundColor: EnergyColors.pink,
-                shadowColor: EnergyColors.pinkDeep,
-                onPressed: () => Navigator.of(ctx).pop(true),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-
-  if (openEnergy == true && context.mounted) {
-    await showEnergyScreen(context);
-  }
-  return deps.energy.state.hasEnergy;
+  final energy = AppScope.of(context).energy;
+  energy.sync();
+  if (energy.state.isEmpty) await showLowEnergySheet(context);
+  return energy.state.hasEnergy;
 }
 
 /// Energy balance and refill options for the current learner.
@@ -207,20 +146,7 @@ class _EnergyScreenState extends State<EnergyScreen> {
       showIziNotice(context, 'Enerjin artıq tam doludur.');
       return;
     }
-    if (rewards is! EnergyRewardRepository) {
-      _showInfoSheet(
-        title: 'Enerjini bərpa et',
-        art: const EnergyBadgeBattery(
-          style: EnergyBadgeStyle.accentEdge,
-          label: '${EnergyController.maxEnergy}',
-          width: 68,
-          height: 48,
-        ),
-        description:
-            'Almazla enerji bərpası bu hesab rejimində tezliklə aktiv olacaq.',
-      );
-      return;
-    }
+    if (rewards is! EnergyRewardRepository) return;
     final cost = energy.state.refillCostDiamonds ?? rewards.energyRefillCost;
     final balance = rewards.state.balance;
     if (balance < cost) {
@@ -250,76 +176,6 @@ class _EnergyScreenState extends State<EnergyScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  void _showSuperInfo() {
-    AppHaptics.light();
-    if (AppScope.of(context).extrasRepository != null) {
-      showPlusDetails(context);
-      return;
-    }
-    _showInfoSheet(
-      title: 'İZİ Plus · Limitsiz enerji',
-      art: const EnergyBadgeBattery(
-        style: EnergyBadgeStyle.superGradient,
-        label: '∞',
-        width: 72,
-        height: 50,
-      ),
-      description:
-          'İstədiyin qədər test həll et, limitsiz enerji və ətraflı izahlarla hazırlaş. Abunəlik tezliklə əlçatan olacaq.',
-    );
-  }
-
-  void _showAdInfo() {
-    AppHaptics.light();
-    _showInfoSheet(
-      title: 'Reklam izlə · +${EnergyController.bonusStep} enerji',
-      art: const EnergyBadgeBattery(
-        style: EnergyBadgeStyle.accentEdge,
-        label: '${EnergyController.bonusStep}',
-        width: 68,
-        height: 48,
-      ),
-      description:
-          'Reklam SDK (AdMob SSV) aktivləşdirildikdən sonra qısa video izləyib +${EnergyController.bonusStep} enerji qazana biləcəksən.',
-    );
-  }
-
-  Future<void> _showInfoSheet({
-    required String title,
-    required Widget art,
-    required String description,
-  }) {
-    return showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (ctx) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IziCloseHeader(child: art),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: Theme.of(ctx).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                description,
-                textAlign: TextAlign.center,
-                style: Theme.of(ctx).textTheme.bodyLarge,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   @override
@@ -364,17 +220,12 @@ class _EnergyScreenState extends State<EnergyScreen> {
           appBar: AppBar(
             centerTitle: true,
             titleSpacing: 0,
-            title: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text('Enerji',
-                  style:
-                      text.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
-            ),
+            title: const FittedBox(fit: BoxFit.scaleDown, child: Text('Enerji')),
             leading: const IziCloseButton(key: Key('energy_close_button')),
             actions: [
               Semantics(
                 button: true,
-                label: '$balance almaz. Mağazanı aç',
+                label: '$balance almaz. Almaz paketlərini aç',
                 child: InkWell(
                   key: const Key('energy_diamonds_badge'),
                   onTap: () => showDiamondSheet(context),
@@ -409,8 +260,6 @@ class _EnergyScreenState extends State<EnergyScreen> {
               final gapMd = compact ? 10.0 : 16.0;
               final gapLg = compact ? 12.0 : 24.0;
               final gapCard = compact ? 8.0 : 14.0;
-              final gapDivider = compact ? 10.0 : 20.0;
-              final gapOffers = compact ? 8.0 : 12.0;
               final bottomPad = state.isFull ? 10.0 : (compact ? 12.0 : 18.0);
               final needsScroll = textScale > 1.2 ||
                   outer.maxHeight < (state.isFull ? 355.0 : 395.0);
@@ -483,69 +332,23 @@ class _EnergyScreenState extends State<EnergyScreen> {
                   highlight: state.hasFreeClaim,
                   claimed: state.freeClaimedToday,
                 ),
-                SizedBox(height: gapCard),
-                _EnergyOptionCard(
-                  key: const Key('energy_refill_card'),
-                  onTap: state.isFull || _busy
-                      ? null
-                      : () => _refillWithDiamonds(deps.energy, rewards),
-                  leading: const EnergyBatteryIcon(
-                      fraction: 1,
-                      width: 44,
-                      height: 29,
-                      fillColor: EnergyColors.pink),
-                  title: 'Enerjini tam bərpa et',
-                  badge: refillCost == null ? 'TEZLİKLƏ' : '$refillCost',
-                  diamonds: refillCost != null,
-                ),
-                SizedBox(height: gapDivider),
-                Row(children: [
-                  Expanded(child: Divider(color: p.border, thickness: 2)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    child: Text('TEZLİKLƏ',
-                        style: text.labelLarge?.copyWith(
-                          color: p.muted,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          letterSpacing: 1,
-                        )),
+                if (rewards is EnergyRewardRepository) ...[
+                  SizedBox(height: gapCard),
+                  _EnergyOptionCard(
+                    key: const Key('energy_refill_card'),
+                    onTap: state.isFull || _busy
+                        ? null
+                        : () => _refillWithDiamonds(deps.energy, rewards),
+                    leading: const EnergyBatteryIcon(
+                        fraction: 1,
+                        width: 44,
+                        height: 29,
+                        fillColor: EnergyColors.pink),
+                    title: 'Enerjini tam bərpa et',
+                    badge: '$refillCost',
+                    diamonds: true,
                   ),
-                  Expanded(child: Divider(color: p.border, thickness: 2)),
-                ]),
-                SizedBox(height: gapOffers),
-                LayoutBuilder(builder: (context, box) {
-                  final ad = _EnergyOptionCard(
-                    key: const Key('energy_watch_ad_card'),
-                    onTap: _showAdInfo,
-                    leading: const PhosphorIcon(PhosphorIconsFill.playCircle,
-                        size: 40, color: AppColors.info),
-                    title: 'Reklam izlə',
-                    subtitle: '+$bonus enerji',
-                  );
-                  final plus = _EnergyOptionCard(
-                    key: const Key('energy_super_card'),
-                    onTap: _showSuperInfo,
-                    leading: const EnergyBadgeBattery(
-                        style: EnergyBadgeStyle.superGradient,
-                        label: '∞',
-                        width: 38,
-                        height: 27),
-                    title: 'İZİ PLUS',
-                    subtitle: 'Limitsiz enerji',
-                    plus: true,
-                  );
-                  if (box.maxWidth <
-                      MediaQuery.textScalerOf(context).scale(326)) {
-                    return Column(
-                        children: [ad, const SizedBox(height: 12), plus]);
-                  }
-                  return Row(children: [
-                    Expanded(child: ad),
-                    const SizedBox(width: 12),
-                    Expanded(child: plus),
-                  ]);
-                }),
+                ],
               ];
 
               if (needsScroll) {
@@ -640,7 +443,6 @@ class _EnergyOptionCard extends StatefulWidget {
     this.highlight = false,
     this.claimed = false,
     this.diamonds = false,
-    this.plus = false,
   });
 
   final Widget leading;
@@ -651,7 +453,6 @@ class _EnergyOptionCard extends StatefulWidget {
   final bool highlight;
   final bool claimed;
   final bool diamonds;
-  final bool plus;
 
   @override
   State<_EnergyOptionCard> createState() => _EnergyOptionCardState();
@@ -665,13 +466,7 @@ class _EnergyOptionCardState extends State<_EnergyOptionCard> {
     final p = context.palette;
     final text = Theme.of(context).textTheme;
     final enabled = widget.onTap != null;
-    final dark = p.brightness == Brightness.dark;
-    final purple = dark ? const Color(0xFFC2ACFF) : const Color(0xFF6337BA);
-    final edge = widget.highlight
-        ? p.primary
-        : widget.plus
-            ? (dark ? const Color(0xFF584A8C) : const Color(0xFFD3C3FF))
-            : p.border;
+    final edge = widget.highlight ? p.primary : p.border;
     final lift = enabled && !_pressed ? 3.0 : 0.0;
     final badge = widget.badge == null
         ? null
@@ -735,12 +530,6 @@ class _EnergyOptionCardState extends State<_EnergyOptionCard> {
             color: widget.highlight
                 ? Color.alphaBlend(p.primary.withValues(alpha: .08), p.surface)
                 : p.surface,
-            gradient: widget.plus
-                ? LinearGradient(
-                    colors: dark
-                        ? const [Color(0xFF362B61), Color(0xFF222E48)]
-                        : const [Color(0xFFEDE4FF), Color(0xFFF0F6FF)])
-                : null,
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: edge, width: 2),
             boxShadow: [
@@ -789,11 +578,7 @@ class _EnergyOptionCardState extends State<_EnergyOptionCard> {
                           height: 1.2,
                           fontSize: badge == null ? 15 : 16,
                           fontWeight: FontWeight.bold,
-                          color: widget.plus
-                              ? purple
-                              : !enabled && widget.diamonds
-                                  ? p.muted
-                                  : p.ink,
+                          color: !enabled && widget.diamonds ? p.muted : p.ink,
                         )),
                     if (widget.subtitle != null) ...[
                       const SizedBox(height: 3),
@@ -801,11 +586,7 @@ class _EnergyOptionCardState extends State<_EnergyOptionCard> {
                           style: text.bodyMedium?.copyWith(
                             color: widget.highlight
                                 ? p.accentFor('general').inkFor(p.brightness)
-                                : widget.plus
-                                    ? (dark
-                                        ? const Color(0xFFD4CEEF)
-                                        : const Color(0xFF615674))
-                                    : p.muted,
+                                : p.muted,
                             fontSize: badge == null ? 13 : 14,
                             height: 1.2,
                             fontWeight: FontWeight.w600,

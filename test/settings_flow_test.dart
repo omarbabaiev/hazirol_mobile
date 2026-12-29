@@ -113,11 +113,19 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     await tapItem(tester, find.text('Bildirişlər'));
+    await tapItem(tester, find.text('Bütün bildirişlər'));
     await tapItem(tester, find.text('Reytinq'));
-    await tapItem(tester, find.text('Bildirişi göstər'));
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    expect(find.text('Söndürülüb'), findsOneWidget);
+    expect(deps.studyPreferences.enabled(StudyOption.rankings), isFalse);
+    await tapItem(tester, find.text('Bütün bildirişlər'));
+    expect(deps.authRepository.currentUser!.remindersEnabled, isTrue);
+    for (final option in StudyPreferences.notificationOptions) {
+      expect(deps.studyPreferences.enabled(option), isTrue);
+    }
+    await tapItem(tester, find.text('Reytinq'));
+    await tapItem(tester, find.text('Gündəlik xatırlatmalar'));
+    expect(deps.authRepository.currentUser!.remindersEnabled, isFalse);
+    await tapItem(tester, find.text('Həftəlik hesabat'));
+    expect(find.text('Bütün bildirişlər'), findsOneWidget);
     final prefs = StudyPreferences(deps.profileStore, deps.authRepository);
     expect(prefs.enabled(StudyOption.checkpoints), isFalse);
     expect(prefs.enabled(StudyOption.rankings), isFalse);
@@ -131,13 +139,7 @@ void main() {
   testWidgets('Light settings and confirmation fit at twice the text size',
       (tester) async {
     await mount(tester, large: true);
-    for (final page in [
-      'Parametrlər',
-      'Profil',
-      'Bildirişlər',
-      'Gündəlik hədəf',
-      'Kurslar'
-    ]) {
+    for (final page in ['Parametrlər', 'Bildirişlər', 'Profil', 'Kurslar']) {
       await tapItem(tester, find.text(page));
       if (page == 'Kurslar') {
         await tapItem(tester, find.byTooltip('Məntiq siyahıdan çıxar'));

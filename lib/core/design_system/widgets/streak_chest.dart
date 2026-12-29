@@ -7,6 +7,7 @@ import 'chest_hold_hint.dart';
 import 'izi_back_button.dart';
 import 'diamond_count.dart';
 import 'reward_art.dart';
+import 'reward_reveal.dart';
 import 'tactile_button.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:flutter/material.dart';
@@ -56,6 +57,18 @@ class StreakChest extends StatefulWidget {
 
 class _StreakChestState extends State<StreakChest>
     with TickerProviderStateMixin {
+  bool _impactPlayed = false;
+  void _impact() {
+    if (_impactPlayed ||
+        _reward.value < .103 ||
+        ModalRoute.isCurrentOf(context) != true) {
+      return;
+    }
+    _impactPlayed = true;
+    Sfx.chestOpen.play();
+    AppHaptics.reward();
+  }
+
   int _holdBeat = 0;
   void _pulseHold() {
     if (_pointer == null || _hold.status != AnimationStatus.forward) return;
@@ -86,7 +99,7 @@ class _StreakChestState extends State<StreakChest>
     _reward = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1650),
-    );
+    )..addListener(_impact);
   }
 
   int _earned = 0;
@@ -160,9 +173,9 @@ class _StreakChestState extends State<StreakChest>
             deps.achievements.recordChestOpened(user.accountKey, chestKey));
       }
       Sfx.preload(Sfx.gemNotes);
-      Sfx.chestOpen.play();
-      AppHaptics.reward();
-      if (!MediaQuery.disableAnimationsOf(context)) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _reward.value = 1;
+      } else {
         await _reward.forward().orCancel;
       }
       if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
@@ -266,6 +279,33 @@ class _StreakChestState extends State<StreakChest>
                     math.sin(math.pi * ((t - .103) / .16).clamp(0.0, 1.0));
                 return Stack(fit: StackFit.expand, children: [
                   CustomPaint(painter: ChestBurst(t, charge, origin, extent)),
+                  if (opened)
+                    Positioned(
+                      top: origin.dy + extent * .41,
+                      left: safe.left + 20,
+                      right: safe.right + 20,
+                      child: RewardSlide(
+                          progress: const Interval(.27, .52).transform(t),
+                          child: Center(
+                              child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                          color: const Color(0x66031c36),
+                                          borderRadius:
+                                              BorderRadius.circular(24)),
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 22, vertical: 7),
+                                        child: Text('+$_earned almaz',
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .headlineSmall
+                                                ?.copyWith(
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Colors.white)),
+                                      ))))),
+                    ),
                   Positioned.fromRect(
                     rect: Rect.fromCenter(
                         center: origin, width: extent, height: extent),
@@ -288,10 +328,29 @@ class _StreakChestState extends State<StreakChest>
                         child: Transform.translate(
                             key: _artKey,
                             offset: Offset(0, 6 * pulse * math.sin(t * 85)),
-                            child: CustomPaint(
-                                key: const Key('chest_art'),
-                                painter:
-                                    RevealChest(kind, hold: charge, open: t))),
+                            child: Stack(
+                              alignment: Alignment.center,
+                              children: [
+                                if (!reduce)
+                                  IgnorePointer(
+                                    child: Opacity(
+                                      opacity: 0.22,
+                                      child: RewardAnimation(
+                                        opened
+                                            ? RewardMotion.chestOpen
+                                            : _pointer != null
+                                                ? RewardMotion.chestPress
+                                                : RewardMotion.chestIdle,
+                                        size: extent,
+                                      ),
+                                    ),
+                                  ),
+                                CustomPaint(
+                                    key: const Key('chest_art'),
+                                    painter: RevealChest(kind,
+                                        hold: charge, open: t)),
+                              ],
+                            )),
                       ),
                     ),
                   ),

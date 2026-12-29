@@ -11,6 +11,7 @@ class QuizSession {
     this.expiresAt,
     this.initialQuestionIndex = 0,
     this.initialAnswers = const {},
+    this.lockedQuestionIds = const {},
   });
 
   final String quizId;
@@ -20,6 +21,10 @@ class QuizSession {
   final DateTime? expiresAt;
   final int initialQuestionIndex;
   final Map<String, String> initialAnswers;
+  final Set<String> lockedQuestionIds;
+  bool get allAnswersLocked =>
+      questions.isNotEmpty &&
+      questions.every((q) => lockedQuestionIds.contains(q.id));
 }
 
 /// Contract for loading questions and managing server exam attempts.

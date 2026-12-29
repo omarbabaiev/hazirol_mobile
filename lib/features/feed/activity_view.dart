@@ -1,0 +1,605 @@
+import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/baku_clock.dart';
+import 'package:hazirol_mobile/core/design_system/app_icons.dart';
+import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_refresh_scroll_view.dart';
+import 'package:hazirol_mobile/data/api/api_social_repository.dart';
+import 'package:hazirol_mobile/features/achievements/achievement_definitions.dart';
+import 'package:hazirol_mobile/features/achievements/medals.dart';
+import 'package:hazirol_mobile/features/achievements/widgets/collection_detail.dart';
+import 'package:hazirol_mobile/features/achievements/widgets/medal_art.dart';
+
+class ApiActivityScreen extends StatefulWidget {
+  const ApiActivityScreen({
+    super.key,
+    required this.social,
+    required this.onRead,
+    required this.onPost,
+    required this.openProfile,
+    required this.avatar,
+  });
+
+  final ApiSocialRepository social;
+  final VoidCallback onRead;
+  final ValueChanged<String> onPost;
+  final ValueChanged<SocialPerson> openProfile;
+  final Widget Function(SocialPerson) avatar;
+
+  @override
+  State<ApiActivityScreen> createState() => _ApiActivityScreenState();
+}
+
+class _ApiActivityScreenState extends State<ApiActivityScreen> {
+  static const _pageSize = 50;
+  List<SocialActivityItem>? _items;
+  int _nextPage = 0;
+  int _request = 0;
+  bool _loading = false;
+  bool _more = false;
+  bool _failed = false;
+  bool _acknowledged = false;
+  bool _marking = false;
+  bool _offerReadAll = false;
+  String? _footerError;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load({bool append = false}) async {
+    if (_marking || (append && (_loading || !_more))) return;
+    final request = ++_request;
+    final page = append ? _nextPage : 0;
+    setState(() {
+      _failed = false;
+      _loading = true;
+      _footerError = null;
+    });
+    late final SocialActivityFeed feed;
+    try {
+      feed = await widget.social.getActivity(page: page, size: _pageSize);
+    } catch (_) {
+      if (!mounted || request != _request) return;
+      setState(() {
+        _loading = false;
+        _failed = _items == null;
+        if (append) _footerError = 'Əvvəlki bildirişlər yüklənmədi.';
+      });
+      if (!_failed && !append) {
+        showIziNotice(context, 'Bildirişlər yenilənmədi.');
+      }
+      return;
+    }
+    if (!mounted || request != _request) return;
+    final byId = {
+      if (append)
+        for (final item in _items!) item.id: item,
+      for (final item in feed.items) item.id: item,
+    };
+    final stalled = append &&
+        feed.items.length >= _pageSize &&
+        byId.length == _items!.length;
+    setState(() {
+      _items = byId.values.toList();
+      _nextPage = page + 1;
+      _loading = false;
+      _more = !stalled && feed.items.length >= _pageSize;
+      if (!append) _acknowledged = false;
+      if (stalled) _footerError = 'Bildiriş siyahısı dəyişdi. Siyahını yenilə.';
+    });
+
+    // /read is global. Only acknowledge automatically after the last
+    // page, when all unread items are present. A server-side read-through
+    // ID is still needed for concurrent arrivals.
+    if (_acknowledged) {
+      // An explicit acknowledgement on a previous page covers the original
+      // snapshot. A later count means new arrivals, not stale local flags.
+      if (feed.unreadCount > 0) {
+        setState(() {
+          _footerError = 'Yeni bildirişlər var. Siyahını yenilə.';
+          _more = false;
+        });
+      }
+      return;
+    }
+    final unread = _items!.where((item) => !item.read);
+    final blocked = widget.social.blockedIds;
+    final hidden = unread.any((item) => blocked.contains(item.actor?.userId));
+    _offerReadAll = feed.unreadCount > 0 && (_more || hidden);
+    if (_more || stalled || hidden) return;
+    if (unread.length != feed.unreadCount) {
+      setState(
+          () => _footerError = 'Bildiriş siyahısı dəyişdi. Siyahını yenilə.');
+      return;
+    }
+    if (feed.unreadCount == 0) {
+      widget.onRead();
+      return;
+    }
+    if (ModalRoute.of(context)?.isCurrent == true) {
+      await _markAllRead();
+    } else {
+      _offerReadAll = feed.unreadCount > 0;
+    }
+  }
+
+  Future<void> _markAllRead() async {
+    if (_loading || _marking) return;
+    setState(() => _marking = true);
+    final onRead = widget.onRead;
+    try {
+      await widget.social.markActivityRead();
+    } catch (_) {
+      if (mounted) {
+        showIziNotice(context, 'Oxunma vəziyyəti yadda saxlanmadı.');
+        setState(() => _offerReadAll = true);
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _marking = false);
+    }
+    if (mounted) {
+      setState(() {
+        _acknowledged = true;
+        _offerReadAll = false;
+      });
+    }
+    onRead();
+  }
+
+  void _openPost(String id) {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    final onPost = widget.onPost;
+    Navigator.of(context).pop();
+    onPost(id);
+  }
+
+  Widget? _footer() {
+    if (_loading && _more) return const IziListSkeleton(rows: 1);
+    if (!_more && _footerError == null && !_offerReadAll) return null;
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(children: [
+        if (_footerError case final error?) ...[
+          Text(error, textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+        ],
+        if (_offerReadAll)
+          TextButton(
+            onPressed: _marking || _loading ? null : _markAllRead,
+            child:
+                const Text('Hamısını oxunmuş say', textAlign: TextAlign.center),
+          ),
+        if (_more || _footerError != null)
+          TactileButton(
+            label: _footerError == null ? 'Daha çox göstər' : 'Yenidən cəhd et',
+            variant: TactileButtonVariant.neutral,
+            onPressed: _marking ? null : () => _load(append: _more),
+          ),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _items;
+    return ActivityScaffold(
+      body: _failed
+          ? Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(children: [
+                  Image.asset('assets/images/izi_map_sleep.png',
+                      height: 100, excludeFromSemantics: true),
+                  const SizedBox(height: 16),
+                  Text('Bildirişlər yüklənmədi',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 20),
+                  TactileButton(label: 'Yenidən cəhd et', onPressed: _load),
+                ]),
+              ),
+            )
+          : items == null
+              ? const IziListSkeleton(rows: 6, padding: EdgeInsets.all(16))
+              : ListenableBuilder(
+                  listenable: widget.social.socialRevision,
+                  builder: (context, _) {
+                    final blocked = widget.social.blockedIds;
+                    return ActivityList(
+                      items: items
+                          .where(
+                              (item) => !blocked.contains(item.actor?.userId))
+                          .toList(),
+                      onRefresh: _load,
+                      avatar: widget.avatar,
+                      openProfile: widget.openProfile,
+                      onPost: _openPost,
+                      acknowledged: _acknowledged,
+                      footer: _footer(),
+                    );
+                  },
+                ),
+    );
+  }
+}
+
+class ActivityScaffold extends StatelessWidget {
+  const ActivityScaffold({super.key, required this.body});
+
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Scaffold(
+      appBar: AppBar(
+        centerTitle: true,
+        title:
+            const FittedBox(fit: BoxFit.scaleDown, child: Text('Bildirişlər')),
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(2),
+          child: Divider(height: 2, thickness: 2, color: p.border),
+        ),
+      ),
+      body: SafeArea(
+        top: false,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: body,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+enum _Period {
+  today('Bu gün'),
+  yesterday('Dünən'),
+  earlier('Daha əvvəl');
+
+  const _Period(this.title);
+  final String title;
+
+  static _Period of(DateTime? instant, DateTime today) {
+    if (instant == null) return earlier;
+    final date = BakuClock.calendar(instant);
+    if (DateUtils.isSameDay(date, today)) return _Period.today;
+    if (DateUtils.isSameDay(date, today.subtract(const Duration(days: 1)))) {
+      return yesterday;
+    }
+    return earlier;
+  }
+}
+
+class ActivityList extends StatelessWidget {
+  const ActivityList({
+    super.key,
+    required this.items,
+    required this.onRefresh,
+    required this.avatar,
+    required this.openProfile,
+    required this.onPost,
+    this.footer,
+    this.acknowledged = false,
+  });
+
+  final ValueChanged<String> onPost;
+  final Widget? footer;
+  final bool acknowledged;
+
+  final List<SocialActivityItem> items;
+  final RefreshCallback onRefresh;
+  final Widget Function(SocialPerson) avatar;
+  final ValueChanged<SocialPerson> openProfile;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = BakuClock.now();
+    final groups = <_Period, List<SocialActivityItem>>{};
+    for (final item in items) {
+      (groups[_Period.of(item.createdAt, now)] ??= []).add(item);
+    }
+    return IziRefreshScrollView(
+      onRefresh: onRefresh,
+      slivers: [
+        if (items.isEmpty && footer == null)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child:
+                Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              Image.asset('assets/images/izi_wink.png',
+                  height: 106, excludeFromSemantics: true),
+              const SizedBox(height: 16),
+              Text('Hələ bildiriş yoxdur',
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineSmall),
+            ]),
+          ),
+        for (final period in _Period.values)
+          if (groups[period] case final group?) ...[
+            SliverToBoxAdapter(child: ActivityHeading(period.title)),
+            SliverList.builder(
+              itemCount: group.length,
+              itemBuilder: (context, i) {
+                final item = group[i];
+                final (title, detail, art, action) = _content(context, item);
+                return ActivityRow(
+                  title: title,
+                  detail: detail,
+                  art: art,
+                  time: _time(item.createdAt, period, now),
+                  unread: !acknowledged && !item.read,
+                  onTap: action,
+                );
+              },
+            ),
+          ],
+        if (footer != null) SliverToBoxAdapter(child: footer),
+        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+      ],
+    );
+  }
+
+  String _time(DateTime? instant, _Period period, DateTime now) {
+    if (instant == null) return '';
+    final date = BakuClock.calendar(instant);
+    if (period == _Period.earlier) {
+      final day = '${date.day}.${date.month.toString().padLeft(2, '0')}';
+      return date.year == now.year ? day : '$day.${date.year}';
+    }
+    return '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+  }
+
+  (String, String, Widget, VoidCallback?) _content(
+      BuildContext context, SocialActivityItem item) {
+    final actor = item.actor;
+    final title = item.title.trim();
+    final postId = item.postId?.trim() ?? '';
+    final VoidCallback? openPost =
+        item.kind == 'KUDOS' && postId.isNotEmpty ? () => onPost(postId) : null;
+    if (actor != null && item.kind != 'MEDAL' && item.kind != 'ACHIEVEMENT') {
+      final name = actor.displayName.trim();
+      final message = title.startsWith('$name ')
+          ? title.substring(name.length).trimLeft()
+          : title;
+      return (
+        name.isEmpty ? title : name,
+        name.isEmpty || message == name ? '' : message,
+        ActivityAvatar(avatar(actor), follow: item.kind == 'FOLLOW'),
+        openPost ?? (actor.userId.isEmpty ? null : () => openProfile(actor)),
+      );
+    }
+    // The activity endpoint supplies a localized title, without a catalog ID.
+    final label = switch (item.kind) {
+      'ACHIEVEMENT' => 'Yeni nailiyyət',
+      'MEDAL' => 'Yeni medal',
+      _ => '',
+    };
+    final name = label.isNotEmpty && title.startsWith('$label:')
+        ? title.substring(label.length + 1).trim()
+        : title;
+    if (item.kind == 'ACHIEVEMENT') {
+      final base = name.replaceFirst(RegExp(r' (I|II|III)$'), '');
+      final spec = AchievementCatalog.all
+          .where((s) =>
+              s.title == base || s.tiers.any((tier) => tier.title == base))
+          .firstOrNull;
+      return (
+        name,
+        label,
+        AppSvgIcon(spec?.svgAsset ?? AppIconAssets.crown, size: 52),
+        spec == null ? null : () => _openReward(context, name, spec: spec),
+      );
+    }
+    if (item.kind == 'MEDAL') {
+      final medal = Medal.values.where((m) => m.title == name).firstOrNull;
+      return (
+        name,
+        label,
+        medal == null
+            ? const AppSvgIcon(AppIconAssets.achLeague, size: 48)
+            : MedalArt(medal, size: 52),
+        medal == null ? null : () => _openReward(context, name, medal: medal),
+      );
+    }
+    return (
+      title,
+      '',
+      const AppSvgIcon(AppIconAssets.feedBell,
+          size: 34, color: AppColors.primary),
+      openPost,
+    );
+  }
+
+  // Show the earned event's catalog requirements without inventing live stats.
+  void _openReward(BuildContext context, String name,
+      {AchievementSpec? spec, Medal? medal}) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (context) => CollectionDetail(
+        category: medal == null ? 'Nailiyyət' : 'Medal',
+        title: name,
+        status: 'Qazanılıb',
+        earned: true,
+        description: spec?.description,
+        accent: medal?.accent ?? spec!.primaryColor,
+        artBuilder: (size, spin) => medal == null
+            ? AppSvgIcon(spec!.svgAsset, size: size)
+            : spin
+                ? SpinningMedal(medal, size: size)
+                : MedalArt(medal, size: size),
+        progress:
+            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(medal == null ? 'Pillələr' : 'Şərtlər',
+              style: Theme.of(context).textTheme.titleLarge),
+          if (medal != null)
+            for (final goal in medal.goals)
+              Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(goal.$3)),
+          if (spec != null)
+            for (final tier in spec.tiers) ...[
+              const SizedBox(height: 14),
+              Text(tier.title, style: Theme.of(context).textTheme.titleMedium),
+              Text(tier.requirement),
+            ],
+        ]),
+      ),
+    ));
+  }
+}
+
+class ActivityHeading extends StatelessWidget {
+  const ActivityHeading(this.title, {super.key});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 6),
+      child: Stack(alignment: Alignment.centerLeft, children: [
+        Divider(color: context.palette.border, thickness: 2),
+        Container(
+          color: context.palette.canvas,
+          padding: const EdgeInsets.only(right: 14),
+          child: Semantics(
+            header: true,
+            child: Text(title,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    )),
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class ActivityAvatar extends StatelessWidget {
+  const ActivityAvatar(this.avatar, {super.key, this.follow = false});
+  final Widget avatar;
+  final bool follow;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(clipBehavior: Clip.none, children: [
+      avatar,
+      Positioned(
+        bottom: -3,
+        right: -4,
+        child: Container(
+          width: 25,
+          height: 25,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: follow ? AppColors.info : const Color(0xFFFF5577),
+            border: Border.all(color: context.palette.canvas, width: 2),
+          ),
+          child: Icon(
+              follow ? Icons.person_add_rounded : Icons.favorite_rounded,
+              size: 14,
+              color: Colors.white),
+        ),
+      ),
+    ]);
+  }
+}
+
+class ActivityRow extends StatelessWidget {
+  const ActivityRow({
+    super.key,
+    required this.art,
+    required this.title,
+    required this.detail,
+    required this.time,
+    required this.unread,
+    this.onTap,
+  });
+
+  final Widget art;
+  final String title, detail, time;
+  final bool unread;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final text = Theme.of(context).textTheme;
+    final stackTime = MediaQuery.textScalerOf(context).scale(14) > 18 ||
+        MediaQuery.sizeOf(context).width < 340;
+    final stamp = Text(time,
+        style: text.bodyMedium?.copyWith(
+          color: unread ? p.questionInk : p.muted,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+        ));
+    return MergeSemantics(
+      child: Material(
+        color: unread ? p.surface : Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+            child: Row(children: [
+              SizedBox.square(dimension: 52, child: Center(child: art)),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                              child: Text(title,
+                                  style: text.titleMedium?.copyWith(
+                                    fontSize: 17,
+                                    height: 1.25,
+                                    fontWeight: FontWeight.w600,
+                                  ))),
+                          if (unread)
+                            Semantics(
+                              label: 'Oxunmamış',
+                              child: Container(
+                                margin: const EdgeInsets.only(left: 8, top: 6),
+                                width: 9,
+                                height: 9,
+                                decoration: const BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: AppColors.iziOrange,
+                                ),
+                              ),
+                            ),
+                          if (!stackTime && time.isNotEmpty) ...[
+                            const SizedBox(width: 8),
+                            stamp,
+                          ],
+                        ]),
+                    if (detail.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(detail,
+                          style: text.bodyMedium?.copyWith(
+                            color: p.muted,
+                            fontWeight: FontWeight.w400,
+                            height: 1.3,
+                          )),
+                    ],
+                    if (stackTime && time.isNotEmpty) stamp,
+                  ],
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}

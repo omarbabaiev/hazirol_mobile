@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/core/design_system/widgets/reward_reveal.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/data/models/topic.dart';
 import 'package:hazirol_mobile/features/topics/widgets/duo_path_decor.dart';
@@ -11,6 +12,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.da
 import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_back_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_panel_skeletons.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_option_card.dart';
 import 'package:hazirol_mobile/data/api/api_catalog_repository.dart';
@@ -95,24 +97,17 @@ class _ApiSubjectMockCup extends StatelessWidget {
     final deps = AppScope.of(context);
     final catalog = deps.catalogRepository;
     if (catalog is! ApiCatalogRepository) return;
+    late final mocksFuture = catalog.getSubjectMocks(subjectId);
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
       builder: (sheet) => FutureBuilder<List<QuizSummary>>(
-        future: catalog.getSubjectMocks(subjectId),
+        future: mocksFuture,
         builder: (ctx, snap) {
           final text = Theme.of(ctx).textTheme;
           final palette = ctx.palette;
-          if (snap.connectionState == ConnectionState.waiting) {
-            return const SafeArea(
-              child: Padding(
-                padding: EdgeInsets.all(32),
-                child: Center(child: CircularProgressIndicator()),
-              ),
-            );
-          }
           if (snap.hasError) {
             return SafeArea(
               child: Padding(
@@ -147,7 +142,9 @@ class _ApiSubjectMockCup extends StatelessWidget {
                   Text('Fənn sınaqları',
                       style: text.headlineSmall, textAlign: TextAlign.center),
                   const SizedBox(height: 12),
-                  if (mocks.isEmpty)
+                  if (snap.connectionState == ConnectionState.waiting)
+                    const IziExamListSkeleton()
+                  else if (mocks.isEmpty)
                     Text(
                       'Bu fənn üzrə hazırda aktiv sınaq mövcud deyil.',
                       textAlign: TextAlign.center,
@@ -388,7 +385,7 @@ class PathExamCup extends StatelessWidget {
                               TactileButton(
                                   svgAsset: AppIconAssets.diamond,
                                   label: missing > 0
-                                      ? 'Almaz al'
+                                      ? 'Pulsuz qazan'
                                       : '${past.isEmpty ? "Başla" : "Yeni sınaq"} · $price almaz',
                                   onPressed: busy
                                       ? null

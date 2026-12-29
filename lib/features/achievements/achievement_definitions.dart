@@ -278,7 +278,7 @@ abstract final class AchievementCatalog {
         AchievementTierSpec(
           level: 3,
           target: 2500,
-          title: 'İzi əfsanəsi',
+          title: 'HazırOl əfsanəsi',
           requirement: '2500 XP toplayıb İzi liqasına çat',
         ),
       ],
@@ -343,7 +343,7 @@ abstract final class AchievementCatalog {
         AchievementTierSpec(
           level: 3,
           target: 15,
-          title: 'İzi təkrarçısı',
+          title: 'HazırOl təkrarçısı',
           requirement: '15 səhvi düzəlt və ya nəticəni yaxşılaşdır',
         ),
       ],

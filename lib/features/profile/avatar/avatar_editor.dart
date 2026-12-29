@@ -26,6 +26,9 @@ enum _Part {
       [Feature.eyes, Feature.mouth]),
   hair('Saç', Icons.content_cut_rounded, [Feature.hairColor, Feature.hair]),
   glasses('Eynək', PhosphorIconsBold.eyeglasses, [Feature.glasses]),
+  accessories('Aksesuarlar', Icons.headphones_rounded, [Feature.accessory]),
+  facialHair('Saqqal və bığ', Icons.face_6_rounded,
+      [Feature.beard, Feature.mustache]),
   details('Detallar', Icons.auto_awesome_rounded, [Feature.detail]),
   background('Fon', Icons.palette_outlined, [Feature.backdrop]);
 
@@ -50,6 +53,7 @@ class _AvatarEditorState extends State<AvatarEditor> {
   late _Section section =
       draft.outfit == 0 ? _Section.avatar : _Section.outfits;
   _Part part = _Part.skin;
+  int faceTab = 0;
   final history = <AvatarStyle>[];
   bool saving = false;
   bool get dirty => widget.initial != draft;
@@ -71,10 +75,16 @@ class _AvatarEditorState extends State<AvatarEditor> {
     final editsHair = feature == Feature.hair || feature == Feature.hairColor;
     if (feature == Feature.top ||
         feature == Feature.shirt ||
+        (feature == Feature.accessory && isHeadAccessory(i)) ||
         (editsHair && (draft.outfit == 1 || wearsScarf(draft.outfit)))) {
       next = next.withChoice(Feature.outfit, 0);
     }
-    if (feature == Feature.eyes && draft[Feature.glasses] == 3) {
+    if (feature == Feature.outfit &&
+        i != 0 &&
+        isHeadAccessory(draft[Feature.accessory])) {
+      next = next.withChoice(Feature.accessory, 0);
+    }
+    if (feature == Feature.eyes && hidesEyes(draft[Feature.glasses])) {
       next = next.withChoice(Feature.glasses, 0);
     }
     if (feature == Feature.hairColor && draft[Feature.hair] == 0) {
@@ -139,11 +149,9 @@ class _AvatarEditorState extends State<AvatarEditor> {
             titleSpacing: 0,
             centerTitle: true,
             title: FittedBox(
+                fit: BoxFit.scaleDown,
                 child: Text('Avatarını yarat',
-                    style: TextStyle(
-                        color: foreground,
-                        fontWeight: FontWeight.w500,
-                        fontSize: 21))),
+                    style: TextStyle(color: foreground))),
             actions: [
               Padding(
                 padding: const EdgeInsets.only(right: 10),
@@ -282,12 +290,12 @@ class _AvatarEditorState extends State<AvatarEditor> {
   }
 
   Widget _panel(AppPalette p, Duration duration) {
+    final paired = section == _Section.avatar &&
+        (part == _Part.expression || part == _Part.facialHair);
     final features = switch (section) {
+      _Section.avatar when paired => [part.features[faceTab]],
       _Section.avatar => part.features,
-      _Section.outfits => [
-          Feature.outfit,
-          if (isNationalOutfit(draft.outfit)) Feature.fabric,
-        ],
+      _Section.outfits => [Feature.outfit],
     };
     return Column(children: [
       Row(children: [
@@ -340,7 +348,10 @@ class _AvatarEditorState extends State<AvatarEditor> {
                                           Scrollable.ensureVisible(ctx,
                                               alignment: .5,
                                               duration: duration);
-                                          setState(() => part = tab);
+                                          setState(() {
+                                            part = tab;
+                                            faceTab = 0;
+                                          });
                                         },
                                         icon: Icon(tab.icon,
                                             size: 26,
@@ -348,15 +359,28 @@ class _AvatarEditorState extends State<AvatarEditor> {
                                                 ? _activeInk(p)
                                                 : p.muted))))),
                     ]))),
+      if (paired)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: SegmentedButton<int>(
+            showSelectedIcon: false,
+            segments: [
+              for (final (i, f) in part.features.indexed)
+                ButtonSegment(value: i, label: Text(f.title)),
+            ],
+            selected: {faceTab},
+            onSelectionChanged: (value) => setState(() => faceTab = value.single),
+          ),
+        ),
       Expanded(
           child: ListView(
               key: ValueKey(
-                  section == _Section.avatar ? part.name : section.name),
+                  paired ? features.single.name : section == _Section.avatar ? part.name : section.name),
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
               children: [
             if (section == _Section.avatar && part == _Part.skin) _looks(p),
             for (final f in features) ...[
-              if (f != Feature.outfit)
+              if (!paired && f != Feature.outfit)
                 Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Text(f.title,
@@ -470,8 +494,16 @@ class _AvatarEditorState extends State<AvatarEditor> {
               else
                 Padding(
                     padding: const EdgeInsets.fromLTRB(3, 4, 3, 0),
-                    child: AvatarView(choice,
-                        portrait: !outfits && f != Feature.top)),
+                    child: f == Feature.top
+                        ? Transform.scale(
+                            scale: 1.55,
+                            alignment: Alignment.bottomCenter,
+                            child: AvatarView(choice))
+                        : AvatarView(choice,
+                            portrait: !outfits &&
+                                f != Feature.hair &&
+                                f != Feature.beard &&
+                                f != Feature.accessory)),
               if (selected)
                 Positioned(
                     top: 2,
@@ -513,7 +545,15 @@ class _AvatarEditorState extends State<AvatarEditor> {
                     width: width,
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       preview,
-                      if (outfits)
+                      if (outfits ||
+                          f == Feature.eyes ||
+                          f == Feature.mouth ||
+                          f == Feature.beard ||
+                          f == Feature.mustache ||
+                          f == Feature.top ||
+                          f == Feature.accessory ||
+                          f == Feature.glasses ||
+                          f == Feature.hair)
                         Padding(
                             padding: const EdgeInsets.only(top: 6),
                             child: Text(label,
@@ -528,7 +568,10 @@ class _AvatarEditorState extends State<AvatarEditor> {
                     ]))));
       }
 
-      final tiles = [for (var i = 0; i < f.count; i++) tile(i)];
+      final tiles = [
+        for (var i = 0; i < f.count; i++)
+          if (f != Feature.detail || (i != 3 && i != 4)) tile(i)
+      ];
       if (strip) {
         return SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -537,7 +580,27 @@ class _AvatarEditorState extends State<AvatarEditor> {
                 Padding(padding: const EdgeInsets.only(right: 10), child: t)
             ]));
       }
-      return Wrap(spacing: 10, runSpacing: 14, children: tiles);
+      Widget grid(List<Widget> items) =>
+          Wrap(spacing: 10, runSpacing: 14, children: items);
+      if (!outfits) return grid(tiles);
+
+      Widget heading(String text) => Padding(
+          padding: const EdgeInsets.only(top: 20, bottom: 12),
+          child: Text(text, style: Theme.of(context).textTheme.titleLarge));
+
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        grid(tiles.sublist(0, chef)),
+        if (isNationalOutfit(draft.outfit)) ...[
+          heading(Feature.fabric.title),
+          _options(Feature.fabric, duration),
+        ],
+        heading('Peşələr'),
+        grid(tiles.sublist(chef, wizard)),
+        heading('Macəra'),
+        grid(tiles.sublist(wizard, cat)),
+        heading('Təbiət'),
+        grid(tiles.sublist(cat)),
+      ]);
     });
   }
 }

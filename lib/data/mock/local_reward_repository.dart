@@ -50,11 +50,15 @@ class _LocalRewards extends RewardState {
     this.freezeArmedDay,
     this.ads = 0,
     this.invited = false,
+    this.outfits = const {},
     this.exams,
+    this.history = const [],
   });
 
   final int? freezeArmedDay;
+  final Set<String> outfits;
   final Map? exams;
+  final List<Map<String, dynamic>> history;
   final int ads;
   final bool invited;
 
@@ -94,7 +98,9 @@ class _LocalRewards extends RewardState {
         day: current,
         ads: day == current ? ads : 0,
         invited: invited,
+        outfits: outfits,
         exams: exams,
+        history: history,
         frozenDays: Set.unmodifiable(frozen),
         freezeCount: remaining,
         freezeArmedDay: remaining == 0 ? null : armedDay,
@@ -118,7 +124,10 @@ class _LocalRewards extends RewardState {
 
   _LocalRewards _update({
     required int delta,
+    String? reason,
+    DateTime? at,
     DemoCredit? credit,
+    Outfit? outfit,
     ExamLedger? ledger,
     int? goal,
     bool daily = false,
@@ -132,7 +141,19 @@ class _LocalRewards extends RewardState {
         day: day,
         streak: repair ? repairedStreak : streak,
         balance: balance + delta,
+        history: delta == 0
+            ? history
+            : [
+                {
+                  'reason': reason!,
+                  'delta': delta,
+                  'balanceAfter': balance + delta,
+                  'createdAt': at!.toUtc().toIso8601String()
+                },
+                ...history.take(199),
+              ],
         ads: ads + (credit == DemoCredit.ad ? 1 : 0),
+        outfits: outfit == null ? outfits : {...outfits, outfit.code},
         exams: ledger?.toJson() ?? exams,
         invited: invited || credit == DemoCredit.invite,
         dailyClaimed: dailyClaimed || daily,
@@ -159,6 +180,7 @@ class _LocalRewards extends RewardState {
   Map<String, dynamic> toJson() => {
         'day': day,
         'ads': ads,
+        'outfits': outfits.toList(),
         if (exams != null) 'unitExamsV1': exams,
         'invited': invited,
         'xpBoostUntil': xpBoostUntil?.toUtc().toIso8601String(),
@@ -171,6 +193,7 @@ class _LocalRewards extends RewardState {
         'goal': claimedGoal,
         'streak': streak,
         'balance': balance,
+        'history': history,
         'dailyClaimed': dailyClaimed,
         'goalClaimed': goalClaimed,
         'topics': topicClaims.toList(),
@@ -182,6 +205,7 @@ class _LocalRewards extends RewardState {
     final freezeCount = json['freezeCount'] as int? ?? 0;
     return _LocalRewards(
       day: json['day'] as int,
+      outfits: Set<String>.from(json['outfits'] as List? ?? const []),
       exams: json['unitExamsV1'] as Map?,
       ads: json['ads'] as int? ?? 0,
       invited: json['invited'] == true,
@@ -198,6 +222,11 @@ class _LocalRewards extends RewardState {
       repairs: Set<int>.from(json['repairs'] ?? const []),
       streak: json['streak'] as int,
       balance: json['balance'] as int,
+      history: [
+        for (final row
+            in (json['history'] as List? ?? const []).whereType<Map>())
+          Map<String, dynamic>.from(row)
+      ],
       dailyClaimed: json['dailyClaimed'] as bool,
       goalClaimed: json['goalClaimed'] == true,
       topicClaims: Set.unmodifiable((json['topics'] as List).cast<String>()),
@@ -209,6 +238,8 @@ class _LocalRewards extends RewardState {
 /// Local, per-account ledger. Credits and their claim markers share one write.
 class LocalRewardRepository extends ChangeNotifier
     implements
+        OutfitShop,
+        WalletHistoryRepository,
         GoalRewardRepository,
         ShopRewardRepository,
         EnergyRewardRepository {
@@ -259,8 +290,12 @@ class LocalRewardRepository extends ChangeNotifier
     if (data == null) return null;
     final pending = data['pendingRefill'];
     if (pending is Map && pending['revision'] == _refillRevision(user)) {
-      return _LocalRewards.fromJson({...data, 'balance': pending['before']},
-          goal: user.dailyGoalQuestions);
+      return _LocalRewards.fromJson({
+        ...data,
+        'balance': pending['before'],
+        if (pending['recorded'] == true)
+          'history': (data['history'] as List).skip(1).toList()
+      }, goal: user.dailyGoalQuestions);
     }
     return _LocalRewards.fromJson(data, goal: user.dailyGoalQuestions);
   }
@@ -301,6 +336,15 @@ class LocalRewardRepository extends ChangeNotifier
     await _store.write(_key(user), next.toJson());
     notifyListeners();
   }
+
+  @override
+  Future<List<Map<String, dynamic>>> fetchWalletTransactions(
+          {int page = 0, int size = 30}) =>
+      _serial((user) async =>
+          (_read(user)?.history ?? const <Map<String, dynamic>>[])
+              .skip(page * size)
+              .take(size)
+              .toList());
 
   @override
   Future<void> refreshDiamonds() async {
@@ -357,7 +401,11 @@ class LocalRewardRepository extends ChangeNotifier
         await _save(
             user,
             current._update(
-                delta: amount(chest), chest: chest, daily: chest == null));
+                delta: amount(chest),
+                at: _now(),
+                reason: chest == null ? 'DAILY_CHEST' : 'TOPIC_CHEST',
+                chest: chest,
+                daily: chest == null));
         return amount(chest);
       });
 
@@ -376,6 +424,8 @@ class LocalRewardRepository extends ChangeNotifier
             user,
             current._update(
                 delta: dailyDiamonds,
+                at: _now(),
+                reason: 'GOAL_CHEST',
                 boostUntil: current._extendBoost(_now()),
                 goal: current.goalFor(user.dailyGoalQuestions)));
         return dailyDiamonds;
@@ -389,7 +439,13 @@ class LocalRewardRepository extends ChangeNotifier
             current.balance < repairCost) {
           return false;
         }
-        await _save(user, current._update(delta: -repairCost, repair: true));
+        await _save(
+            user,
+            current._update(
+                delta: -repairCost,
+                at: _now(),
+                reason: 'STREAK_REPAIR',
+                repair: true));
         return true;
       });
 
@@ -407,8 +463,40 @@ class LocalRewardRepository extends ChangeNotifier
         if (remaining(credit) <= 0) return 0;
         final current = _current(user, _read(user));
         await _save(
-            user, current._update(delta: credit.amount, credit: credit));
+            user,
+            current._update(
+                delta: credit.amount,
+                at: _now(),
+                reason: switch (credit) {
+                  DemoCredit.ad => 'AD_REWARD',
+                  DemoCredit.invite => 'REFERRAL',
+                  _ => 'DEMO_PURCHASE',
+                },
+                credit: credit));
         return credit.amount;
+      });
+
+  @override
+  int priceFor(Outfit outfit) => outfit.localPrice;
+  @override
+  bool owns(Outfit outfit) {
+    final wallet = state;
+    return wallet is _LocalRewards && wallet.outfits.contains(outfit.code);
+  }
+
+  @override
+  Future<bool> unlock(Outfit outfit, int price) => _serial((user) async {
+        final current = _current(user, _read(user));
+        if (current.outfits.contains(outfit.code)) return true;
+        if (price != priceFor(outfit) || current.balance < price) return false;
+        await _save(
+            user,
+            current._update(
+                delta: -price,
+                at: _now(),
+                reason: outfit.furniture ? 'SHOP_ROOM' : 'SHOP_OUTFIT',
+                outfit: outfit));
+        return true;
       });
 
   @override
@@ -424,12 +512,18 @@ class LocalRewardRepository extends ChangeNotifier
         final cost = itemCost(item);
         if (current.balance < cost) return false;
         final next = switch (item) {
-          ShopItem.streakFreeze =>
-            current._update(delta: -cost, buyFreeze: true),
+          ShopItem.streakFreeze => current._update(
+              delta: -cost, at: _now(), reason: 'SHOP_FREEZE', buyFreeze: true),
           ShopItem.xpBoost => current._update(
-              delta: -cost, boostUntil: current._extendBoost(_now())),
-          ShopItem.hint =>
-            current._update(delta: -cost, hints: current.hintCount + 1),
+              delta: -cost,
+              at: _now(),
+              reason: 'SHOP_XP_BOOST',
+              boostUntil: current._extendBoost(_now())),
+          ShopItem.hint => current._update(
+              delta: -cost,
+              at: _now(),
+              reason: 'SHOP_HINT',
+              hints: current.hintCount + 1),
         };
         await _save(user, next);
         return true;
@@ -477,7 +571,12 @@ class LocalRewardRepository extends ChangeNotifier
         final run =
             ExamRun(plan, book.history.length + 1, examTime, charged: cost);
         await _save(
-            user, current._update(delta: -cost, ledger: book.replace(run)));
+            user,
+            current._update(
+                delta: -cost,
+                at: _now(),
+                reason: 'EXAM_PURCHASE',
+                ledger: book.replace(run)));
         return run;
       });
 
@@ -565,10 +664,15 @@ class LocalRewardRepository extends ChangeNotifier
         final current = _current(user, _read(user));
         if (current.balance < energyRefillCost || !canRefill()) return false;
         final revision = _refillRevision(user);
-        final charged = current._update(delta: -energyRefillCost);
+        final charged = current._update(
+            delta: -energyRefillCost, at: _now(), reason: 'ENERGY_REFILL');
         await _store.write(_key(user), {
           ...charged.toJson(),
-          'pendingRefill': {'revision': revision, 'before': current.balance},
+          'pendingRefill': {
+            'recorded': true,
+            'revision': revision,
+            'before': current.balance
+          },
         });
         try {
           if (user.accountKey != _auth.currentUser?.accountKey ||

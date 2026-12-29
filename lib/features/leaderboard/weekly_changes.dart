@@ -1,13 +1,10 @@
 import 'package:hazirol_mobile/data/models/study_preferences.dart';
-import 'package:hazirol_mobile/core/baku_clock.dart';
-import 'dart:async';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/data/repositories/leaderboard_repository.dart';
 import 'package:hazirol_mobile/features/rewards/highlights.dart';
 import 'package:hazirol_mobile/features/rewards/highlight_player.dart';
-import 'league_header.dart';
 
 /// Never infer a weekly win from a mid-week ranking. Only celebrate a
 /// confirmed improvement relative to another observation of the same week.
@@ -17,10 +14,12 @@ class WeeklyChanges extends ChangeNotifier {
   final _pending = <HighlightItem>[];
   String? _scope;
   String? _period;
+  final _seen = <String>{};
   bool get hasPending => _pending.isNotEmpty;
 
   void resetWeek() {
     _period = null;
+    _seen.clear();
     _pending.clear();
   }
 
@@ -28,6 +27,7 @@ class WeeklyChanges extends ChangeNotifier {
     if (_scope == scope) return;
     _scope = scope;
     _period = null;
+    _seen.clear();
     _pending.clear();
   }
 
@@ -35,49 +35,35 @@ class WeeklyChanges extends ChangeNotifier {
       {int? leagueXp}) {
     if (_scope != scope ||
         board.period != LeaderboardPeriod.weekly ||
+        board.status != LeagueBoardStatus.active ||
         !board.eligible) {
       return;
     }
-    final monday = BakuClock.monday(now);
-    final week = board.isMock ? monday : board.since;
-    if (week == null) return;
-    final period = '${board.isMock}:${week.millisecondsSinceEpoch}';
-    if (_period != period) _pending.clear();
-    _period = period;
-    final key =
-        leagueXp == null ? 'weekly_changes:$scope' : 'league_changes:$scope';
-    final previous = store.read<Map>(key);
-    final same = previous?['period'] == period;
-    final self = board.entries.where((e) => e.isCurrentUser).firstOrNull;
-    final xp = leagueXp ?? self?.xp ?? board.myXp;
-    final position = board.myPosition ?? self?.position;
-    final validPosition = position != null && position > 0 ? position : null;
-    final lastXp =
-        (leagueXp != null || same) ? (previous?['xp'] as int?) : null;
-    final best = same ? (previous?['best'] as int?) : null;
-    final improved =
-        best != null && validPosition != null && validPosition < best;
-    if (lastXp != null && League.forXp(xp).index > League.forXp(lastXp).index) {
-      _pending.add(HighlightItem(Highlight.promotion,
-          from: lastXp, to: xp, sample: board.isMock));
+    // These values are supplied by the server. Do not persist inferred ranks
+    // or infer promotions from XP thresholds on the device.
+    final period = board.since?.toUtc().toIso8601String();
+    if (period == null || board.isMock) return;
+    if (_period != period) {
+      _period = period;
+      _pending.clear();
+      _seen.clear();
     }
-    if (improved) {
-      _pending.add(HighlightItem(Highlight.climb,
-          from: best,
-          to: validPosition,
-          board: board,
-          leagueXp: xp,
-          sample: board.isMock));
-      if (best > 3 && validPosition <= 3) {
-        _pending.add(HighlightItem(Highlight.podium,
-            from: best, to: validPosition, sample: board.isMock));
+    final current = board.myPosition;
+    final previous = board.previousPosition;
+    if (current != null &&
+        current > 0 &&
+        previous != null &&
+        previous > current) {
+      final event = '$period:$previous:$current';
+      if (_seen.add(event)) {
+        _pending.add(HighlightItem(Highlight.climb,
+            from: previous, to: current, board: board, leagueXp: leagueXp));
+        if (previous > 3 && current <= 3) {
+          _pending.add(
+              HighlightItem(Highlight.podium, from: previous, to: current));
+        }
       }
     }
-    unawaited(store.write(key, {
-      'period': period,
-      'xp': lastXp != null && lastXp > xp ? lastXp : xp,
-      'best': improved || best == null ? validPosition : best,
-    }));
     if (hasPending) notifyListeners();
   }
 

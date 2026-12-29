@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
 import 'package:hazirol_mobile/data/mock/local_reward_repository.dart';
@@ -32,6 +33,18 @@ void main() {
     await rewards.checkIn();
   });
 
+  test('Wardrobe rejects stale prices and only debits once across reloads',
+      () async {
+    const outfit = Outfit.cap;
+    expect(await rewards.unlock(outfit, 20), isFalse);
+    await rewards.simulateCredit(DemoCredit.royal);
+    final before = rewards.state.balance;
+    expect(await rewards.unlock(outfit, 1), isFalse);
+    await Future.wait([rewards.unlock(outfit, 20), rewards.unlock(outfit, 20)]);
+    now = now.add(const Duration(days: 1));
+    expect(create().owns(outfit), isTrue);
+    expect(create().state.balance, before - 20);
+  });
   test('Demo packs persist and free grants respect account and day limits',
       () async {
     expect(DemoCredit.suggest(51), DemoCredit.pouch);
@@ -57,6 +70,7 @@ void main() {
             refill: () async => throw StateError('write failed')),
         throwsStateError);
     expect(rewards.state.balance, 120);
+    expect(await create().fetchWalletTransactions(), isEmpty);
     Future<bool> buy() => rewards.spendForEnergyRefill(
         canRefill: () => !full,
         refill: () async {
@@ -64,6 +78,10 @@ void main() {
         });
     expect(await Future.wait([buy(), buy()]), [true, false]);
     expect(rewards.state.balance, 60);
+    final debit = (await create().fetchWalletTransactions()).single;
+    expect(debit['reason'], 'ENERGY_REFILL');
+    expect(debit['delta'], -60);
+    expect(debit['balanceAfter'], 60);
   });
 
   Future<void> study() async {

@@ -1,7 +1,5 @@
 import 'dart:io';
-import 'dart:ui' as ui;
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:xml/xml.dart';
 
@@ -9,64 +7,33 @@ XmlDocument _readXml(String path) =>
     XmlDocument.parse(File(path).readAsStringSync());
 
 void main() {
-  TestWidgetsFlutterBinding.ensureInitialized();
+  const res = 'android/app/src/main/res';
 
-  test('Android launch motion targets the resting face and returns to it', () {
-    const res = 'android/app/src/main/res';
+  test('Native launch screens start with the same launcher face', () {
     final launch = _readXml('$res/drawable/launch_background.xml');
     final theme = _readXml('$res/values-v31/styles.xml');
     final systemIcon = theme.findAllElements('item').singleWhere((item) =>
         item.getAttribute('name') == 'android:windowSplashScreenAnimatedIcon');
-    final motion = _readXml('$res/drawable/izi_launch_motion.xml');
-    final icon = motion.rootElement.getAttribute('android:drawable')!;
-    final face = _readXml('$res/${icon.substring(1)}.xml');
-    expect(systemIcon.innerText, icon);
+    expect(systemIcon.innerText, '@drawable/izi_launch_face');
     expect(launch.findAllElements('item').last.getAttribute('android:drawable'),
-        icon);
-
-    final parts = face.descendants
-        .whereType<XmlElement>()
-        .map((part) => part.getAttribute('android:name'))
-        .whereType<String>()
-        .toSet();
-    final targets = motion.findAllElements('target');
-    expect(targets.map((target) => target.getAttribute('android:name')),
-        containsAll(['face', 'eye', 'wink']));
-    for (final target in targets) {
-      final name = target.getAttribute('android:name');
-      expect(parts, contains(name));
-      final animator = target.findAllElements('objectAnimator').single;
-      expect(animator.getAttribute('android:duration'),
-          '@integer/izi_launch_duration');
-      expect(animator.getAttribute('android:startOffset'), isNull);
-      final tracks = target.findAllElements('propertyValuesHolder');
-      expect(tracks, isNotEmpty);
-      for (final track in tracks) {
-        final values = track
-            .findElements('keyframe')
-            .map((frame) => double.parse(frame.getAttribute('android:value')!));
-        expect(values.first, values.last, reason: name);
-        expect(values.toSet().length, greaterThan(1), reason: name);
-      }
-    }
-  });
-
-  test('iOS launch face and bundled wink have matching canvas sizes', () async {
+        systemIcon.innerText);
     final scene = _readXml('ios/Runner/Base.lproj/LaunchScreen.storyboard');
-    final name =
-        scene.findAllElements('imageView').single.getAttribute('image');
-    final open = File('ios/Runner/Assets.xcassets/$name.imageset/$name.png');
-    final wink = await rootBundle.load('assets/images/izi_wink.png');
-
-    Future<ui.Size> sizeOf(Uint8List bytes) async {
-      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-      addTearDown(buffer.dispose);
-      final descriptor = await ui.ImageDescriptor.encoded(buffer);
-      addTearDown(descriptor.dispose);
-      return ui.Size(descriptor.width.toDouble(), descriptor.height.toDouble());
-    }
-
-    final face = await open.readAsBytes();
-    expect(await sizeOf(wink.buffer.asUint8List()), await sizeOf(face));
+    expect(scene.findAllElements('imageView').single.getAttribute('image'),
+        'izi_launch_face');
   });
+
+  for (final suffix in ['', '_wink']) {
+    test('Splash uses the launcher foreground for izi$suffix', () {
+      final name = 'izi_launch${suffix}_face';
+      final source = 'izi${suffix}_face';
+      final frame = _readXml('$res/drawable/$name.xml');
+      final item = frame.findAllElements('item').single;
+      expect(item.getAttribute('android:drawable'), '@drawable/$source');
+      expect(item.getAttribute('android:width'), '288dp');
+      expect(item.getAttribute('android:height'), '288dp');
+      final ios = File('ios/Runner/Assets.xcassets/$name.imageset/$name.png');
+      expect(ios.readAsBytesSync(),
+          File('$res/drawable-xxxhdpi/$source.png').readAsBytesSync());
+    });
+  }
 }

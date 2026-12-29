@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/features/auth/widgets/auth_loading_overlay.dart';
 import 'package:hazirol_mobile/features/onboarding/onboarding_flow_screen.dart';
 import 'package:hazirol_mobile/features/auth/register_screen.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
@@ -68,7 +69,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _openLegal(String type, String title) {
     if (_isBusy) return;
-    showLegalDocumentSheet(context, type: type, title: title);
+    showLegalDocumentSheet(
+      context,
+      type: type,
+      title: title,
+      extras: AppScope.maybeOf(context)?.extrasRepository,
+    );
   }
 
   bool get _canSubmit =>
@@ -172,64 +178,85 @@ class _LoginScreenState extends State<LoginScreen> {
       if (_passwordError != null) _passwordError!,
     ];
 
-    return Scaffold(
-      appBar: AppBar(
-        centerTitle: true,
-        leading: const IziBackButton(),
-        title: Text(
-          'Məlumatları daxil et',
-          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                color: palette.muted,
-                fontWeight: FontWeight.w500,
-              ),
+    return AuthLoadingOverlay(
+      isBusy: _isBusy,
+      child: Scaffold(
+        appBar: AppBar(
+          centerTitle: true,
+          leading: const IziBackButton(),
+          title: const FittedBox(
+              fit: BoxFit.scaleDown, child: Text('Məlumatları daxil et')),
         ),
-      ),
-      body: SafeArea(
-        child: CustomScrollView(
-          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          slivers: [
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppSpacing.xl,
-                  AppSpacing.md,
-                  AppSpacing.xl,
-                  AppSpacing.xl,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (MediaQuery.textScalerOf(context).scale(16) > 20)
-                      const Padding(
-                          padding: EdgeInsets.only(bottom: 8),
-                          child: Text('E-poçt və ya istifadəçi adı')),
-                    _GroupedCredentialsCard(
-                      emailController: _emailController,
-                      passwordController: _passwordController,
-                      obscurePassword: _obscurePassword,
-                      hasError: validationMessages.isNotEmpty,
-                      accentColor: linkColor,
-                      onToggleObscure: () => setState(
-                        () => _obscurePassword = !_obscurePassword,
+        body: SafeArea(
+          child: CustomScrollView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            slivers: [
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.xl,
+                    AppSpacing.md,
+                    AppSpacing.xl,
+                    AppSpacing.xl,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (MediaQuery.textScalerOf(context).scale(16) > 20)
+                        const Padding(
+                            padding: EdgeInsets.only(bottom: 8),
+                            child: Text('E-poçt və ya istifadəçi adı')),
+                      _GroupedCredentialsCard(
+                        emailController: _emailController,
+                        passwordController: _passwordController,
+                        obscurePassword: _obscurePassword,
+                        hasError: validationMessages.isNotEmpty,
+                        accentColor: linkColor,
+                        onToggleObscure: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
+                        onEmailChanged: (_) => setState(() {
+                          _emailError = null;
+                          _authError = null;
+                        }),
+                        onPasswordChanged: (_) => setState(() {
+                          _passwordError = null;
+                          _authError = null;
+                        }),
+                        onSubmitted: (_) => _submitEmail(),
                       ),
-                      onEmailChanged: (_) => setState(() {
-                        _emailError = null;
-                        _authError = null;
-                      }),
-                      onPasswordChanged: (_) => setState(() {
-                        _passwordError = null;
-                        _authError = null;
-                      }),
-                      onSubmitted: (_) => _submitEmail(),
-                    ),
-                    if (validationMessages.isNotEmpty) ...[
-                      const SizedBox(height: AppSpacing.sm),
-                      for (final msg in validationMessages)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 2),
+                      if (validationMessages.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        for (final msg in validationMessages)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 2),
+                            child: Text(
+                              msg,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                    color: palette.brightness == Brightness.dark
+                                        ? palette.error
+                                        : const Color(0xFFC62828),
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w400,
+                                  ),
+                            ),
+                          ),
+                      ],
+                      if (_authError != null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          decoration: BoxDecoration(
+                            color: palette.errorTint,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
                           child: Text(
-                            msg,
+                            _authError!,
                             style: Theme.of(context)
                                 .textTheme
                                 .bodyMedium
@@ -237,161 +264,142 @@ class _LoginScreenState extends State<LoginScreen> {
                                   color: palette.brightness == Brightness.dark
                                       ? palette.error
                                       : const Color(0xFFC62828),
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w400,
                                 ),
                           ),
                         ),
-                    ],
-                    if (_authError != null) ...[
+                      ],
+                      const SizedBox(height: AppSpacing.lg),
+                      TactileButton(
+                        label: 'DAXİL OL',
+                        fontWeight: FontWeight.w700,
+                        onPressed: _canSubmit ? _submitEmail : null,
+                      ),
                       const SizedBox(height: AppSpacing.md),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(AppSpacing.md),
-                        decoration: BoxDecoration(
-                          color: palette.errorTint,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
+                      Center(
+                        child: TextButton(
+                          onPressed: _isBusy
+                              ? null
+                              : () {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          const ForgotPasswordScreen(),
+                                    ),
+                                  );
+                                },
+                          child: Text(
+                            'ŞİFRƏNİ UNUTMUSAN?',
+                            style: Theme.of(context)
+                                .textTheme
+                                .labelLarge
+                                ?.copyWith(
+                                  fontSize: 13.5,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.4,
+                                  color: linkColor,
+                                ),
+                          ),
                         ),
-                        child: Text(
-                          _authError!,
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodyMedium
-                              ?.copyWith(
-                                color: palette.brightness == Brightness.dark
-                                    ? palette.error
-                                    : const Color(0xFFC62828),
+                      ),
+                      const SizedBox(height: AppSpacing.xl),
+                      Center(
+                          child: TextButton(
+                              onPressed: _isBusy
+                                  ? null
+                                  : () => Navigator.of(context).push(
+                                      MaterialPageRoute<void>(
+                                          builder: (_) => widget.trackId == null
+                                              ? const OnboardingFlowScreen()
+                                              : RegisterScreen(
+                                                  trackId: widget.trackId!,
+                                                  dailyGoalQuestions:
+                                                      widget.dailyGoalQuestions,
+                                                  diagnosticScorePercent: widget
+                                                      .diagnosticScorePercent,
+                                                  initialXp: widget.initialXp,
+                                                  experienceLevel:
+                                                      widget.experienceLevel,
+                                                  remindersEnabled: widget
+                                                      .remindersEnabled))),
+                              child: const Text(
+                                'Hesab yarat',
+                                style: TextStyle(fontWeight: FontWeight.w700),
+                              ))),
+                      const Spacer(),
+                      SocialAuthButtons(
+                        isBusy: _isBusy,
+                        showApple: auth.supportsAppleSignIn,
+                        outlinedStyle: true,
+                        googleFirst: true,
+                        googleLabel: 'GOOGLE İLƏ DAXİL OL',
+                        appleLabel: 'APPLE İLƏ DAXİL OL',
+                        onAppleTap: () => _handleSocial(() =>
+                            auth.signInWithApple(
+                                trackId: widget.trackId,
+                                diagnosticScorePercent:
+                                    widget.diagnosticScorePercent,
+                                dailyGoalQuestions: widget.dailyGoalQuestions,
+                                experienceLevel: widget.experienceLevel,
+                                initialXp: widget.initialXp,
+                                remindersEnabled: widget.remindersEnabled)),
+                        onGoogleTap: () => _handleSocial(() =>
+                            auth.signInWithGoogle(
+                                trackId: widget.trackId,
+                                diagnosticScorePercent:
+                                    widget.diagnosticScorePercent,
+                                dailyGoalQuestions: widget.dailyGoalQuestions,
+                                experienceLevel: widget.experienceLevel,
+                                initialXp: widget.initialXp,
+                                remindersEnabled: widget.remindersEnabled)),
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm,
+                        ),
+                        child: Text.rich(
+                          TextSpan(
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
+                                  color: palette.muted,
+                                  fontSize: 13,
+                                  height: 1.45,
+                                ),
+                            children: [
+                              const TextSpan(
+                                text: 'İzi hesabına daxil olmaqla ',
                               ),
+                              TextSpan(
+                                text: 'İstifadə qaydaları',
+                                style: TextStyle(
+                                  color: palette.ink,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                recognizer: _termsRecognizer,
+                              ),
+                              const TextSpan(text: ' və '),
+                              TextSpan(
+                                text: 'Məxfilik siyasəti',
+                                style: TextStyle(
+                                  color: palette.ink,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                recognizer: _privacyRecognizer,
+                              ),
+                              const TextSpan(text: ' ilə razılaşırsan.'),
+                            ],
+                          ),
+                          textAlign: TextAlign.center,
                         ),
                       ),
                     ],
-                    const SizedBox(height: AppSpacing.lg),
-                    TactileButton(
-                      label: 'DAXİL OL',
-                      fontWeight: FontWeight.w700,
-                      onPressed: _canSubmit ? _submitEmail : null,
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-                    Center(
-                      child: TextButton(
-                        onPressed: _isBusy
-                            ? null
-                            : () {
-                                Navigator.of(context).push(
-                                  MaterialPageRoute<void>(
-                                    builder: (_) =>
-                                        const ForgotPasswordScreen(),
-                                  ),
-                                );
-                              },
-                        child: Text(
-                          'ŞİFRƏNİ UNUTMUSAN?',
-                          style:
-                              Theme.of(context).textTheme.labelLarge?.copyWith(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w700,
-                                    letterSpacing: 0.4,
-                                    color: linkColor,
-                                  ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.xl),
-                    Center(
-                        child: TextButton(
-                            onPressed: _isBusy
-                                ? null
-                                : () => Navigator.of(context).push(
-                                    MaterialPageRoute<void>(
-                                        builder: (_) => widget.trackId == null
-                                            ? const OnboardingFlowScreen()
-                                            : RegisterScreen(
-                                                trackId: widget.trackId!,
-                                                dailyGoalQuestions:
-                                                    widget.dailyGoalQuestions,
-                                                diagnosticScorePercent: widget
-                                                    .diagnosticScorePercent,
-                                                initialXp: widget.initialXp,
-                                                experienceLevel:
-                                                    widget.experienceLevel,
-                                                remindersEnabled:
-                                                    widget.remindersEnabled))),
-                            child: const Text(
-                              'Hesab yarat',
-                              style: TextStyle(fontWeight: FontWeight.w700),
-                            ))),
-                    const Spacer(),
-                    SocialAuthButtons(
-                      isBusy: _isBusy,
-                      showApple: auth.supportsAppleSignIn,
-                      outlinedStyle: true,
-                      googleFirst: true,
-                      googleLabel: 'GOOGLE İLƏ DAXİL OL',
-                      appleLabel: 'APPLE İLƏ DAXİL OL',
-                      onAppleTap: () => _handleSocial(() =>
-                          auth.signInWithApple(
-                              trackId: widget.trackId,
-                              diagnosticScorePercent:
-                                  widget.diagnosticScorePercent,
-                              dailyGoalQuestions: widget.dailyGoalQuestions,
-                              experienceLevel: widget.experienceLevel,
-                              initialXp: widget.initialXp,
-                              remindersEnabled: widget.remindersEnabled)),
-                      onGoogleTap: () => _handleSocial(() =>
-                          auth.signInWithGoogle(
-                              trackId: widget.trackId,
-                              diagnosticScorePercent:
-                                  widget.diagnosticScorePercent,
-                              dailyGoalQuestions: widget.dailyGoalQuestions,
-                              experienceLevel: widget.experienceLevel,
-                              initialXp: widget.initialXp,
-                              remindersEnabled: widget.remindersEnabled)),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: AppSpacing.sm,
-                      ),
-                      child: Text.rich(
-                        TextSpan(
-                          style:
-                              Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    color: palette.muted,
-                                    fontSize: 13,
-                                    height: 1.45,
-                                  ),
-                          children: [
-                            const TextSpan(
-                              text: 'İzi hesabına daxil olmaqla ',
-                            ),
-                            TextSpan(
-                              text: 'İstifadə qaydaları',
-                              style: TextStyle(
-                                color: palette.ink,
-                                fontWeight: FontWeight.w500,
-                              ),
-                              recognizer: _termsRecognizer,
-                            ),
-                            const TextSpan(text: ' və '),
-                            TextSpan(
-                              text: 'Məxfilik siyasəti',
-                              style: TextStyle(
-                                color: palette.ink,
-                                fontWeight: FontWeight.w500,
-                              ),
-                              recognizer: _privacyRecognizer,
-                            ),
-                            const TextSpan(text: ' ilə razılaşırsan.'),
-                          ],
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

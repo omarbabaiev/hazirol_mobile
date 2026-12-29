@@ -2,3 +2,6 @@
 #include "Generated.xcconfig"
 // Avoid stale PCH when Flutter.framework headers change between builds.
 SWIFT_PRECOMPILE_BRIDGING_HEADER=NO
+
+ADMOB_APP_ID = ca-app-pub-3940256099942544~1458002511
+#include? "AdMob.xcconfig"

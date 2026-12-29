@@ -87,6 +87,27 @@ class RevealChest extends ChestArt {
       final rise = Curves.easeOutBack.transform(_phase(t, .13, .48));
       final radius = 48 * rise;
       final y = -104 - 146 * rise;
+      // Side gems land on the rim, rebound, then merge into the wallet gem.
+      for (int i = 0; i < 6; i++) {
+        final u = _phase(t, .15 + (i ~/ 2) * .048, .82 + (i ~/ 2) * .05);
+        if (u <= 0 || u >= 1) continue;
+        final side = i.isEven ? -1 : 1;
+        final arc = _phase(u, 0, .55);
+        final rebound = _phase(u, .55, .8);
+        final merge = Curves.easeIn.transform(_phase(u, .8, 1));
+        final x = side *
+            (52 + 15 * (i ~/ 2)) *
+            Curves.easeOut.transform(arc) *
+            (1 - merge);
+        final height = 4 * arc * (1 - arc) * (65 + 8 * i) +
+            4 * rebound * (1 - rebound) * 22;
+        canvas.save();
+        canvas.translate(x, (-130 - height) * (1 - merge) + y * merge);
+        canvas.rotate(side * (.48 - .85 * arc + .54 * rebound));
+        _diamond(canvas, Offset.zero,
+            (13.0 + (i % 3) * 2) * math.min(1.0, u * 8) * (1 - merge));
+        canvas.restore();
+      }
       _diamond(canvas, Offset(0, y), radius);
       sparkle(-radius * .64, y - radius * .55, radius * .31);
       sparkle(radius * 1.24, y - radius * .28, radius * .18);
@@ -98,6 +119,26 @@ class RevealChest extends ChestArt {
     if (charge > 0) {
       box(-110, -95, 220, 3 + 7 * charge, 5,
           ((255 * charge).round() << 24) | 0xffffff);
+    }
+    if (charge > .15) {
+      for (final side in [-1.0, 1.0]) {
+        canvas.save();
+        canvas.scale(side, 1);
+        final crack = Path()
+          ..moveTo(60, -86)
+          ..lineTo(72, -68)
+          ..lineTo(63, -57)
+          ..lineTo(83, -38)
+          ..lineTo(79, -20);
+        final line = crack.computeMetrics().first;
+        canvas.drawPath(
+            line.extractPath(0, line.length * charge),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 2 + 3 * charge
+              ..color = const Color(0xfffffbc3));
+        canvas.restore();
+      }
     }
     canvas.translate(0, -86);
 
@@ -165,6 +206,13 @@ class ChestBurst extends CustomPainter {
                 .withValues(alpha: .24 + .38 * charge + .35 * flash),
             const Color(0xffffec83).withValues(alpha: 0)
           ]).createShader(halo));
+    if (u > 0 && u < 1) {
+      canvas.drawCircle(
+          Offset.zero,
+          radius * wave,
+          paint
+            ..color = const Color(0xffffba2c).withValues(alpha: .23 * (1 - u)));
+    }
     for (int i = 0; i < 16; i++) {
       final a = i * math.pi / 8 + .18 * wave;
       final length = radius * (i.isEven ? 1 : .68);
@@ -269,6 +317,36 @@ class WalletDiamondFlight extends CustomPainter {
     final paint = Paint()..strokeCap = StrokeCap.round;
     final radius = math.min(size.width * .22, 95.0);
     final pulse = delivery.impact(ms);
+    if (ms >= DiamondDelivery.travel) {
+      final rise = _phase(ms.toDouble(), DiamondDelivery.travel.toDouble(),
+          delivery.duration.toDouble());
+      final opacity = _phase(rise, 0, .11) * (1 - _phase(rise, .68, 1));
+      final label = TextPainter(
+          text: TextSpan(
+              text: '+${delivery.amount}',
+              style: TextStyle(
+                  fontFamily: 'IziRounded',
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: _white.withValues(alpha: opacity))),
+          textDirection: TextDirection.ltr)
+        ..layout();
+      final beside = end.dy < 150 && end.dx + 110 + label.width < size.width;
+      final x = (beside ? end.dx + 92 : end.dx - label.width / 2)
+          .clamp(10.0, math.max(10.0, size.width - label.width - 10))
+          .toDouble();
+      final y = beside
+          ? math.max(6.0, end.dy - 6 - 14 * rise)
+          : end.dy > 150
+              ? end.dy - 46 - 18 * rise
+              : end.dy + 40 - 14 * rise;
+      final rect =
+          Rect.fromLTWH(x - 8, y - 3, label.width + 16, label.height + 6);
+      canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(14)),
+          paint..color = const Color(0xff00639d).withValues(alpha: opacity));
+      label.paint(canvas, Offset(x, y));
+      label.dispose();
+    }
     if (pulse > 0) {
       for (var j = 0; j < 5; j++) {
         final p =

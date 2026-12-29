@@ -109,23 +109,17 @@ class _StoryViewerState extends State<_StoryViewer>
         });
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (started) return;
-    started = true;
-    paused = MediaQuery.accessibleNavigationOf(context) ||
-        MediaQuery.disableAnimationsOf(context);
-    if (!paused) progress.forward();
+  void initState() {
+    super.initState();
+    progress.forward();
   }
-
-  bool started = false, paused = false;
   void move(int delta) {
     final next = index + delta;
     if (next >= _Post.values.length) {
       Navigator.of(context).pop();
     } else if (next < 0) {
       progress.reset();
-      if (!paused) progress.forward();
+      progress.forward();
     } else {
       if (MediaQuery.disableAnimationsOf(context)) {
         pages.jumpToPage(next);
@@ -178,35 +172,11 @@ class _StoryViewerState extends State<_StoryViewer>
               title: Text(post.author.name, style: text.titleMedium),
               subtitle: Text('${post.time} əvvəl'),
               trailing: FeedAvatar(post.author)),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            IconButton(
-                tooltip: 'Əvvəlki',
-                onPressed: index == 0 ? null : () => move(-1),
-                icon: const Icon(Icons.skip_previous_rounded)),
-            IconButton(
-                tooltip: paused ? 'Davam et' : 'Fasilə',
-                onPressed: () {
-                  setState(() => paused = !paused);
-                  if (paused) {
-                    progress.stop();
-                  } else {
-                    progress.forward();
-                  }
-                },
-                icon: Icon(paused
-                    ? Icons.play_circle_fill_rounded
-                    : Icons.pause_circle_filled_rounded)),
-            IconButton(
-                tooltip: 'Növbəti',
-                onPressed: () => move(1),
-                icon: const Icon(Icons.skip_next_rounded))
-          ]),
           Expanded(
               child: GestureDetector(
             onLongPressStart: (_) => progress.stop(),
-            onLongPressEnd: (_) {
-              if (!paused) progress.forward();
-            },
+            onLongPressEnd: (_) => progress.forward(),
+            onLongPressCancel: () => progress.forward(),
             onTapUp: (details) => move(details.localPosition.dx <
                     MediaQuery.sizeOf(context).width * .35
                 ? -1
@@ -218,7 +188,7 @@ class _StoryViewerState extends State<_StoryViewer>
                 setState(() => index = i);
                 widget.onViewed(_Post.values[i]);
                 progress.reset();
-                if (!paused) progress.forward();
+                progress.forward();
               },
               itemBuilder: (_, i) {
                 final story = _Post.values[i];

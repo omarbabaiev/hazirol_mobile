@@ -1,3 +1,8 @@
+import 'package:flutter/services.dart';
+import 'package:hazirol_mobile/core/sounds.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
+import 'package:hazirol_mobile/features/energy/energy_controller.dart';
+import 'package:hazirol_mobile/features/feed/feed_screen.dart';
 import 'package:hazirol_mobile/features/rewards/demo/reward_demo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +34,8 @@ void main() {
     );
     final quizRepository = MockQuizRepository();
     final themeController = ThemeController(store: store);
+    final energy = EnergyController(store, auth: authRepository);
+    await energy.refillFull();
 
     final rewards = LocalRewardRepository(
         store: store, auth: authRepository, catalog: catalogRepository);
@@ -41,6 +48,7 @@ void main() {
           quizRepository: quizRepository,
           progressRepository: progressRepository,
           themeController: themeController,
+          energyController: energy,
         ),
       ),
     );
@@ -54,7 +62,7 @@ void main() {
     final chest = find.byKey(const Key('streak_entry'));
     await tester.tap(chest);
     await tester.pumpAndSettle();
-    expect(find.text('Almaz balansın'), findsOneWidget);
+    expect(find.text('Balansım'), findsOneWidget);
     await tester.tap(find.text('Pulsuz qazan'));
     await tester.pumpAndSettle();
     expect(find.text('Gündəlik sandıq'), findsOneWidget);
@@ -131,7 +139,7 @@ void main() {
       await tester.tap(find.text('C'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('YOXLA'));
+      await tester.tap(find.text('NÖVBƏTİ'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('DAVAM ET'));
@@ -144,7 +152,7 @@ void main() {
       await tester.ensureVisible(find.text(option));
       await tester.tap(find.text(option));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('YOXLA'));
+      await tester.tap(find.text('NÖVBƏTİ'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(option == 'E' ? 'NƏTİCƏYƏ BAX' : 'DAVAM ET'));
       await tester.pumpAndSettle();
@@ -243,7 +251,7 @@ void main() {
         await tester.ensureVisible(option);
         await tester.tap(option);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('YOXLA'));
+        await tester.tap(find.text('NÖVBƏTİ'));
         await tester.pumpAndSettle();
         await tester.tap(find
             .text(index == questions.length - 1 ? 'NƏTİCƏYƏ BAX' : 'DAVAM ET'));
@@ -365,7 +373,10 @@ void main() {
     final initialXp = authRepository.currentUser!.xpPoints;
     await tester.tap(find.byTooltip('Lent'));
     await tester.pumpAndSettle();
-    expect(find.text('Xəbər lenti'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(FeedScreen), matching: find.text('Lent')),
+        findsOneWidget);
     for (final text in ['5', 'Yoxla']) {
       await tester.ensureVisible(find.text(text));
       await tester.pumpAndSettle();
@@ -408,26 +419,28 @@ void main() {
     await tester.tap(find.byTooltip('Lent'));
     await tester.pumpAndSettle();
     expect(find.text('Mağaza'), findsNothing);
-    expect(find.text('Xəbər lenti'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(FeedScreen), matching: find.text('Lent')),
+        findsOneWidget);
     await tester.tap(find.byTooltip('Daha çox'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mağaza'));
     await tester.pumpAndSettle();
     expect(find.text('İnventar'), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
-    await tester.ensureVisible(find.text('Əlavə vaxt'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Əlavə vaxt'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Tezliklə mağazada'), findsOneWidget);
-    await tester.tap(find.byTooltip('Bağla'));
-    await tester.pumpAndSettle();
-    await tester.pageBack();
+    expect(find.text('Əlavə vaxt'), findsNothing);
+    expect(find.text('İzi Plus'), findsNothing);
+    expect(find.text('İpucu'), findsOneWidget);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('+5 XP'), findsOneWidget);
-    await tester.tap(find.byTooltip('Profil'));
+    await tester.tap(find.byTooltip('Fənlər'));
     await tester.pumpAndSettle();
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byKey(const Key('nav_tab_profile')), findsNothing);
+    await tester.tap(find.byKey(const Key('home_avatar_profile_button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsNothing);
     expect(find.text('Magistratura'), findsOneWidget);
     expect(find.text('Dəyiş'), findsNothing);
     expect(find.text('Hesabdan çıx'), findsNothing);
@@ -463,6 +476,8 @@ void main() {
     );
     final quizRepository = MockQuizRepository();
     final themeController = ThemeController(store: store);
+    final energy = EnergyController(store, auth: authRepository);
+    await energy.refillFull();
 
     await tester.pumpWidget(
       HazirolApp(
@@ -474,6 +489,7 @@ void main() {
           quizRepository: quizRepository,
           progressRepository: progressRepository,
           themeController: themeController,
+          energyController: energy,
         ),
       ),
     );
@@ -492,19 +508,69 @@ void main() {
     await tester.tap(find.text('Testə başla'));
     await tester.pumpAndSettle();
 
-    // Answer 1 question, then tap Close -> expect warm exit dialog.
+    // Answer one question before attempting to leave.
     await tester.ensureVisible(find.text('A'));
     await tester.tap(find.text('A'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('YOXLA'));
+    await tester.tap(find.text('NÖVBƏTİ'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Testdən çıx'));
-    await tester.pumpAndSettle();
-    expect(find.text('Testdən çıxmaq istəyirsən?'), findsOneWidget);
+    final effects = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const channel = MethodChannel('hazirol/sounds');
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'play') effects.add(call.arguments as String);
+      return null;
+    });
+    final enabled = Sfx.enabled.value;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    Sfx.enabled.value = true;
+    addTearDown(() {
+      Sfx.enabled.value = enabled;
+      messenger.setMockMethodCallHandler(channel, null);
+    });
 
-    await tester.tap(find.text('Çıx'));
+    final bar = find.byType(ChunkyProgressBar);
+    final progress = tester.widget<ChunkyProgressBar>(bar).value;
+    final fill = find.byKey(const Key('quiz_exit_fill'));
+    final close = find.byTooltip('Testdən çıx');
+    await tester.tap(close);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('izi_pleading')), findsOneWidget);
+    expect(find.textContaining('cavablar itəcək'), findsOneWidget);
+    expect(
+        tester.widget<Transform>(fill).transform.entry(1, 0), closeTo(1, .01));
+    expect(effects, [Sfx.progressBreak.path]);
+
+    await tester.tap(find.text('DAVAM ET').hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(
+        tester.widget<Transform>(fill).transform.entry(1, 0), closeTo(0, .01));
+    await tester.pumpAndSettle();
+    expect(effects, [Sfx.progressBreak.path, Sfx.progressRestore.path]);
+    expect(tester.widget<ChunkyProgressBar>(bar).value, progress);
+    expect(find.byKey(const ValueKey('feedback_banner')), findsOneWidget);
+    expect(fill, findsNothing);
+
+    // Dismiss mid-swing with sound off. A new sheet must still open normally.
+    Sfx.enabled.value = false;
+    await tester.tap(close);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 170));
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(fill, findsNothing);
+    expect(tester.widget<ChunkyProgressBar>(bar).value, progress);
+    expect(effects, [Sfx.progressBreak.path, Sfx.progressRestore.path]);
+    Sfx.enabled.value = true;
+
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ÇIX'));
+    await tester.pumpAndSettle();
+    expect(effects.where((path) => path == Sfx.progressRestore.path),
+        hasLength(1));
     expect(find.text('Say sistemləri'), findsOneWidget);
   });
 }

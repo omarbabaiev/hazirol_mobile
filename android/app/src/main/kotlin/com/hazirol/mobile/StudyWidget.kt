@@ -16,23 +16,33 @@ import android.view.View
 import android.widget.RemoteViews
 
 private enum class Mood(val art: Int, val background: Int, val ink: Int, val message: String) {
-    MORNING(R.drawable.streak_sun, R.drawable.study_morning, 0xFF702D06.toInt(), "Günə bir sualla başlayaq?"),
-    NOON(R.drawable.streak_wait, R.drawable.study_noon, 0xFF712804.toInt(), "Sənin üçün darıxdım!"),
-    EVENING(R.drawable.streak_miss, R.drawable.study_evening, 0xFF621C28.toInt(), "Alovu qoruyaq?"),
-    NIGHT(R.drawable.streak_moon, R.drawable.study_night, 0xFFFFFFFF.toInt(), "Sabah görüşərik!"),
-    FOCUS(R.drawable.streak_read, R.drawable.study_focus, 0xFF05475C.toInt(), "Birlikdə daha bir sual?"),
-    FINISH(R.drawable.streak_rush, R.drawable.study_finish, 0xFF762706.toInt(), "Bir az da irəli!"),
-    DONE(R.drawable.streak_cool, R.drawable.study_done, 0xFF752801.toInt(), "Alov səndədir!"),
-    MILESTONE(R.drawable.streak_cup, R.drawable.study_milestone, 0xFF743101.toInt(), "Bu gün sənin günündür!")
+    WELCOME(R.drawable.izi_map_wave, R.drawable.study_welcome, 0xFF602A13.toInt(), "İzi səni gözləyir!"),
+    MORNING(R.drawable.streak_sun, R.drawable.study_morning, 0xFF622813.toInt(), "Bir sual həll edək?"),
+    NOON(R.drawable.streak_wait, R.drawable.study_noon, 0xFF123B62.toInt(), "Məşq vaxtıdır!"),
+    EVENING(R.drawable.streak_miss, R.drawable.study_evening, 0xFF601A34.toInt(), "Seriyanı qoru!"),
+    NIGHT(R.drawable.streak_moon, R.drawable.study_night, 0xFFFFFFFF.toInt(), "Son bir sual?"),
+    SLEEP(R.drawable.izi_map_sleep, R.drawable.study_sleep, 0xFFFFFFFF.toInt(), "Şirin yuxular!"),
+    FOCUS(R.drawable.streak_read, R.drawable.study_focus, 0xFF064754.toInt(), "Davam edək!"),
+    FINISH(R.drawable.streak_rush, R.drawable.study_finish, 0xFF67260A.toInt(), "Az qaldı!"),
+    FIRST(R.drawable.izi_map_star, R.drawable.study_first, 0xFF0B4938.toInt(), "Seriya başladı!"),
+    DONE(R.drawable.streak_cool, R.drawable.study_done, 0xFF074935.toInt(), "Hədəfə çatdın!"),
+    MILESTONE(R.drawable.streak_cup, R.drawable.study_milestone, 0xFF662907.toInt(), "Möhtəşəm seriya!"),
 }
 
 private fun mood(hour: Int, solved: Int, goal: Int, streak: Int): Mood = when {
-    goal == 0 -> Mood.MORNING
-    solved >= goal -> if (streak > 0 && streak % 7 == 0) Mood.MILESTONE else Mood.DONE
-    hour < 6 || hour >= 22 -> if (solved == 0) Mood.NIGHT else Mood.FOCUS
-    solved > 0 -> if (hour >= 18 || goal - solved <= 2) Mood.FINISH else Mood.FOCUS
+    goal == 0 -> Mood.WELCOME
+    solved >= goal -> when {
+        streak == 1 -> Mood.FIRST
+        // Match the milestones shown on the in-app streak calendar.
+        streak in listOf(7, 14, 30, 50, 100, 180, 365) ||
+            (streak > 365 && streak % 100 == 0) -> Mood.MILESTONE
+        else -> Mood.DONE
+    }
+    hour < 6 && solved == 0 -> Mood.SLEEP
+    hour >= 22 && solved == 0 -> Mood.NIGHT
+    solved > 0 -> if (goal - solved <= 2) Mood.FINISH else Mood.FOCUS
     hour < 12 -> Mood.MORNING
-    hour < 18 -> Mood.NOON
+    hour < 18 || streak == 0 -> Mood.NOON
     else -> Mood.EVENING
 }
 
@@ -58,29 +68,34 @@ private fun calendar(today: Int, active: Int, frozen: Int, ink: Int): Bitmap {
         val protected = frozen and bit != 0
         val checked = active and bit != 0
         paint.color = when {
-            protected -> 0xFF139EE8.toInt()
-            checked -> 0xFFEF196F.toInt()
-            else -> 0x55FFFFFF
+            protected -> 0xFF087DC0.toInt()
+            checked -> 0xFFDB165F.toInt()
+            else -> 0x6BFFFFFF
         }
-        if (checked && !protected && i > 0 && (active and frozen.inv() and (bit shl 1)) != 0) {
-            canvas.drawRect(x - 80f, 58f, x, 130f, paint)
-        }
-        canvas.drawCircle(x, 94f, 36f, paint)
-    }
-    paint.style = Paint.Style.STROKE
-    paint.color = Color.WHITE
-    for (i in 0..6) {
-        val x = i * 80f + 40f
-        if ((active or frozen) and (1 shl (6 - i)) != 0) {
+        canvas.drawCircle(x, 94f, 34f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.color = Color.WHITE
+        if (protected) {
+            paint.strokeWidth = 6f
+            canvas.save()
+            repeat(6) {
+                canvas.drawLine(x, 94f, x, 73f, paint)
+                canvas.drawLine(x - 7, 78f, x, 84f, paint)
+                canvas.drawLine(x + 7, 78f, x, 84f, paint)
+                canvas.rotate(60f, x, 94f)
+            }
+            canvas.restore()
+        } else if (checked) {
             paint.strokeWidth = 9f
             canvas.drawPath(Path().apply {
                 moveTo(x - 12, 94f)
                 lineTo(x - 3, 103f)
                 lineTo(x + 14, 85f)
             }, paint)
-        } else if (i == 6) {
+        }
+        if (i == 6) {
             paint.strokeWidth = 5f
-            canvas.drawCircle(x, 94f, 33f, paint)
+            canvas.drawCircle(x, 94f, 32f, paint)
         }
     }
     return bitmap
@@ -130,20 +145,28 @@ open class StudyWidget : AppWidgetProvider() {
         val suffix = if (age == 0) "" else age.toString()
         val streak = data.getInt("streak$suffix", 0)
         val style = mood(hour, solved, goal, streak)
-        val title = when {
-            goal == 0 -> "İzi səni gözləyir!"
-            solved in 1 until goal && (hour < 6 || hour >= 22) -> "Bu gün də alınır!"
-            else -> style.message
+        val left = goal - solved
+        val title = if (solved > 0 && left in 1..2) "Son $left sual!" else style.message
+        val visibility = if (goal > 0) View.VISIBLE else View.GONE
+        views.setViewVisibility(R.id.study_flame, visibility)
+        views.setViewVisibility(R.id.study_progress_row, visibility)
+        if (goal > 0) {
+            views.setProgressBar(R.id.study_progress, goal, solved.coerceIn(0, goal), false)
+            views.setContentDescription(R.id.study_progress, "Gündəlik hədəf, $goal sualdan $solved")
+            if (!small) {
+                views.setTextViewText(R.id.study_count, "$solved/$goal")
+                views.setTextColor(R.id.study_count, style.ink)
+            }
         }
         views.setInt(R.id.study_root, "setBackgroundResource", style.background)
         views.setImageViewResource(R.id.study_art, style.art)
         views.setTextColor(R.id.study_title, style.ink)
-        val accent = if (style == Mood.NIGHT) 0xFFFF97D0.toInt() else 0xFFBD0048.toInt()
+        val accent = if (style.ink == Color.WHITE) 0xFFFF97D0.toInt() else 0xFFA50749.toInt()
         views.setTextColor(R.id.study_value, accent)
         views.setTextViewText(R.id.study_title, title)
         views.setTextViewText(R.id.study_value, if (goal == 0) "Daxil ol" else "$streak gün")
         if (!small) {
-            views.setViewVisibility(R.id.study_week, if (goal == 0) View.GONE else View.VISIBLE)
+            views.setViewVisibility(R.id.study_week, visibility)
             if (goal > 0) {
                 val week = (data.getInt("week", 0) shl age.coerceAtMost(7)) and 127
                 val frozen = data.getInt("frozen$suffix", 0)

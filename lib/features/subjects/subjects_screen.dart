@@ -1,3 +1,8 @@
+import '../profile/weekly_report.dart';
+import '../world/atmosphere.dart';
+import 'dart:async';
+import 'package:hazirol_mobile/core/app_logger.dart';
+
 import 'package:hazirol_mobile/features/exams/exams_screen.dart';
 import 'package:hazirol_mobile/features/shop/diamond_sheet.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/diamond_count.dart';
@@ -22,7 +27,6 @@ import 'package:hazirol_mobile/core/navigation/app_shell.dart';
 import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
 import 'package:hazirol_mobile/data/api/api_quiz_repository.dart';
 import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
-import 'package:hazirol_mobile/data/mock/mock_auth_repository.dart';
 import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
 import 'package:hazirol_mobile/features/profile/profile_screen.dart';
 import 'package:hazirol_mobile/data/models/exam_track.dart';
@@ -40,6 +44,8 @@ import 'package:hazirol_mobile/features/topics/topics_screen.dart';
 import 'package:hazirol_mobile/features/topics/widgets/duo_path_decor.dart';
 import 'package:hazirol_mobile/features/topics/widgets/quiz_picker_sheet.dart';
 import 'package:hazirol_mobile/features/topics/widgets/topic_path_node.dart';
+
+part 'widgets/subjects_path_widgets.dart';
 
 String _azUpper(String value) =>
     value.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
@@ -61,9 +67,12 @@ class _SubjectsScreenState extends State<SubjectsScreen>
   bool get pathVisible =>
       (AppShellScope.maybeOf(context)?.selectedIndex ?? 0) == 0;
   bool _insideTopics = false;
+  bool _wasVisible = false;
+  bool _hadVisibleOnce = false;
   SubjectsController? _controller;
   final ScrollController _scrollController = ScrollController();
   final GlobalKey _viewportKey = GlobalKey();
+  final GlobalKey _previousNodeAnchorKey = GlobalKey();
   final GlobalKey _activeNodeAnchorKey = GlobalKey();
   final Map<String, GlobalKey> _unitAnchorKeys = {};
 
@@ -106,8 +115,7 @@ class _SubjectsScreenState extends State<SubjectsScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _handleReminder();
-    ModalRoute.isCurrentOf(context);
-    AppShellScope.maybeOf(context);
+    final visible = ModalRoute.isCurrentOf(context) == true && pathVisible;
     scheduleAutoRewards();
     if (_controller == null) {
       final deps = AppScope.of(context);
@@ -119,6 +127,18 @@ class _SubjectsScreenState extends State<SubjectsScreen>
       )..addListener(_onControllerUpdated);
       _controller!.load();
     }
+    if (visible && !_wasVisible) {
+      if (_hadVisibleOnce) {
+        final deps = AppScope.of(context);
+        final progress = deps.progressRepository;
+        if (progress is ApiProgressRepository) {
+          unawaited(progress.refreshDailySolved());
+        }
+        unawaited(deps.rewards.refreshDiamonds().catchError((Object e) => logIgnoredError('subjects_screen.refresh_diamonds', e)));
+      }
+      _hadVisibleOnce = true;
+    }
+    _wasVisible = visible;
   }
 
   @override
@@ -291,6 +311,7 @@ class _SubjectsScreenState extends State<SubjectsScreen>
             (_) => QuizScreen(
               quizId: quiz.id,
               topicId: topic.id,
+              topicTitle: topic.title,
               subject: subject,
               quizTitle: quiz.title,
             ),
@@ -300,14 +321,17 @@ class _SubjectsScreenState extends State<SubjectsScreen>
     );
     _isOpeningSheet = false;
     if (launchedFromPreview || !mounted || selectedQuiz == null) return;
+    final wasEmpty = AppScope.of(context).energy.state.isEmpty;
     if (!await ensureEnergyToStart(context)) return;
     if (!mounted) return;
 
     await Navigator.of(context).push(
       lessonFadeRoute(
         (_) => QuizScreen(
+          energyPromptShown: wasEmpty,
           quizId: selectedQuiz.id,
           topicId: topic.id,
+          topicTitle: topic.title,
           subject: subject,
           quizTitle: selectedQuiz.title,
         ),
@@ -397,12 +421,14 @@ class _SubjectsScreenState extends State<SubjectsScreen>
     final palette = context.palette;
     final deps = AppScope.of(context);
 
-    return Scaffold(
+    final content = Scaffold(
+      backgroundColor: Colors.transparent,
       body: SafeArea(
         bottom: false,
         child: ListenableBuilder(
           listenable: Listenable.merge([
             controller,
+            deps.progressRepository.changes,
             deps.authRepository.changes,
             deps.rewards,
             deps.energy,
@@ -417,6 +443,7 @@ class _SubjectsScreenState extends State<SubjectsScreen>
                 ? deps.catalogRepository.trackById(user.activeTrackId)
                 : null;
             final trackName = activeTrack?.name;
+            final trackLabel = trackName == null ? 'HazırOl' : _azUpper(trackName);
             final subjects = controller.subjects;
             final safeUnitIndex = subjects.isEmpty
                 ? 0
@@ -441,1019 +468,271 @@ class _SubjectsScreenState extends State<SubjectsScreen>
             final primaryActiveTopicId = controller.primaryActiveTopicId;
             if (subjects.isNotEmpty) _scheduleSync();
 
-            return Column(
-              children: [
-                _DuoTopHeader(
-                  activeTrack: activeTrack,
-                  subjects: subjects,
-                  onDetails: () =>
-                      _showUnitJumpSheet(context, subjects, trackName),
-                  onSubject: (subject) =>
-                      _scrollToKey(_keyForUnit(subject.id), alignment: 0),
-                  accent: bannerAccent,
-                  eyebrow: currentSubject != null
-                      ? 'BÖLMƏ ${safeUnitIndex + 1} · ${_azUpper(trackName ?? 'İZİ')}'
-                      : _azUpper(trackName ?? 'İZİ'),
-                  title: currentSubject?.name ??
-                      (user != null ? 'Salam, ${user.displayName}!' : 'İzi'),
-                  onBannerTap: currentSubject != null
-                      ? () => _showUnitJumpSheet(context, subjects, trackName)
-                      : null,
-                  onNotesTap: currentSubject != null
-                      ? () => showUnitOverview(
-                            context,
-                            subject: currentSubject,
-                            unitNumber: safeUnitIndex + 1,
-                            topics: controller.topicsFor(currentSubject.id),
-                            onOpenMap: () => _openTopics(currentSubject),
-                          )
-                      : null,
+            return TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: 1),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 400),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, child) => Opacity(
+                opacity: value,
+                child: Transform.translate(
+                  offset: Offset(0, 12 * (1 - value)),
+                  child: child,
                 ),
-                Expanded(
-                  child: Stack(
-                    key: _viewportKey,
-                    children: [
-                      GestureDetector(
-                        behavior: HitTestBehavior.translucent,
-                        onTap: () {
-                          if (_lockedTooltipTopicId != null) {
-                            setState(() => _lockedTooltipTopicId = null);
-                          }
-                        },
-                        child: NotificationListener<ScrollNotification>(
-                          onNotification: _onScroll,
-                          child: IziRefreshScrollView.single(
-                            controller: _scrollController,
-                            onRefresh: controller.load,
-                            padding: EdgeInsets.fromLTRB(
-                              largeText ? 70 : AppSpacing.lg,
-                              AppSpacing.md,
-                              AppSpacing.lg,
-                              120,
-                            ),
-                            child: Column(
-                              children: [
-                                if (progress is LocalProgressRepository)
-                                  _DueReviewCard(
-                                    progress: progress,
-                                    controller: controller,
-                                    largeText: largeText,
-                                  )
-                                else if (progress is ApiProgressRepository &&
-                                    (progress.notFixedMistakesCount > 0 ||
-                                        progress.dueReviewsCount > 0) &&
-                                    subjects.isNotEmpty)
-                                  _ApiMistakeReviewCard(
-                                    progress: progress,
-                                    subject: subjects.first,
-                                    largeText: largeText,
-                                  ),
-                                if (wallet.canRepair)
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                      bottom: AppSpacing.sm,
+              ),
+              child: Column(
+                children: [
+                  _DuoTopHeader(
+                    activeTrack: activeTrack,
+                    subjects: subjects,
+                    onDetails: () =>
+                        _showUnitJumpSheet(context, subjects, trackName),
+                    onSubject: (subject) =>
+                        _scrollToKey(_keyForUnit(subject.id), alignment: 0),
+                    accent: bannerAccent,
+                    eyebrow: currentSubject != null
+                        ? 'BÖLMƏ ${safeUnitIndex + 1} · $trackLabel'
+                        : trackLabel,
+                    title: currentSubject?.name ??
+                        (user != null ? 'Salam, ${user.displayName}!' : 'HazırOl'),
+                    onBannerTap: currentSubject != null
+                        ? () => _showUnitJumpSheet(context, subjects, trackName)
+                        : null,
+                    onNotesTap: currentSubject != null
+                        ? () => showUnitOverview(
+                              context,
+                              subject: currentSubject,
+                              unitNumber: safeUnitIndex + 1,
+                              topics: controller.topicsFor(currentSubject.id),
+                              onOpenMap: () => _openTopics(currentSubject),
+                            )
+                        : null,
+                  ),
+                  if (user != null) WeeklyBanner(key: ValueKey(user.id)),
+                  Expanded(
+                    child: Stack(
+                      key: _viewportKey,
+                      children: [
+                        GestureDetector(
+                          behavior: HitTestBehavior.translucent,
+                          onTap: () {
+                            if (_lockedTooltipTopicId != null) {
+                              setState(() => _lockedTooltipTopicId = null);
+                            }
+                          },
+                          child: NotificationListener<ScrollNotification>(
+                            onNotification: _onScroll,
+                            child: IziRefreshScrollView.single(
+                              controller: _scrollController,
+                              onRefresh: () async {
+                                await Future.wait([
+                                  controller.load(),
+                                  if (progress is ApiProgressRepository)
+                                    progress.syncRemote(force: true),
+                                  deps.rewards
+                                      .refreshDiamonds()
+                                      .catchError((Object e) => logIgnoredError('subjects_screen.pull_refresh_diamonds', e)),
+                                ]);
+                              },
+                              padding: EdgeInsets.fromLTRB(
+                                largeText ? 70 : AppSpacing.lg,
+                                AppSpacing.md,
+                                AppSpacing.lg,
+                                120,
+                              ),
+                              child: Column(
+                                children: [
+                                  if (progress is LocalProgressRepository)
+                                    _DueReviewCard(
+                                      progress: progress,
+                                      controller: controller,
+                                      largeText: largeText,
+                                    )
+                                  else if (progress is ApiProgressRepository &&
+                                      (progress.notFixedMistakesCount > 0 ||
+                                          progress.dueReviewsCount > 0) &&
+                                      subjects.isNotEmpty)
+                                    _ApiMistakeReviewCard(
+                                      progress: progress,
+                                      subject: subjects.first,
+                                      largeText: largeText,
                                     ),
-                                    child: TextButton.icon(
-                                      onPressed: () => showStreakChest(context,
-                                          repair: true),
-                                      icon: const AppSvgIcon(
-                                        AppIconAssets.streakFlame,
-                                        size: 20,
-                                      ),
-                                      label: const Text(
-                                          'Seriyanı bu gün bərpa et'),
-                                    ),
-                                  ),
-                                if (subjects.isNotEmpty &&
-                                    controller.errorMessage != null)
-                                  Container(
-                                    margin: const EdgeInsets.only(
-                                      bottom: AppSpacing.md,
-                                    ),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: AppSpacing.md,
-                                      vertical: AppSpacing.sm,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: palette.errorTint,
-                                      borderRadius:
-                                          BorderRadius.circular(AppRadius.md),
-                                      border: Border.all(
-                                        color: palette.error
-                                            .withValues(alpha: 0.4),
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            controller.errorMessage!,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .bodySmall
-                                                ?.copyWith(
-                                                    color: palette.error),
-                                          ),
-                                        ),
-                                        TextButton(
-                                          onPressed: controller.load,
-                                          child: const Text('Yenidən'),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                if (subjects.isEmpty)
-                                  Center(
-                                    child: Padding(
+                                  if (wallet.canRepair)
+                                    Padding(
                                       padding: const EdgeInsets.only(
-                                          top: AppSpacing.xxl),
-                                      child: Column(
+                                        bottom: AppSpacing.sm,
+                                      ),
+                                      child: TextButton.icon(
+                                        onPressed: () => showStreakChest(
+                                            context,
+                                            repair: true),
+                                        icon: const AppSvgIcon(
+                                          AppIconAssets.streakFlame,
+                                          size: 20,
+                                        ),
+                                        label: const Text(
+                                            'Seriyanı bu gün bərpa et'),
+                                      ),
+                                    ),
+                                  if (subjects.isNotEmpty &&
+                                      controller.errorMessage != null)
+                                    Container(
+                                      margin: const EdgeInsets.only(
+                                        bottom: AppSpacing.md,
+                                      ),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: AppSpacing.md,
+                                        vertical: AppSpacing.sm,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: palette.errorTint,
+                                        borderRadius:
+                                            BorderRadius.circular(AppRadius.md),
+                                        border: Border.all(
+                                          color: palette.error
+                                              .withValues(alpha: 0.4),
+                                        ),
+                                      ),
+                                      child: Row(
                                         children: [
-                                          LoadStateIllustration(
-                                            error: controller.loadError,
-                                          ),
-                                          if (controller.errorMessage !=
-                                              null) ...[
-                                            const SizedBox(
-                                                height: AppSpacing.md),
-                                            Text(
+                                          Expanded(
+                                            child: Text(
                                               controller.errorMessage!,
-                                              textAlign: TextAlign.center,
                                               style: Theme.of(context)
                                                   .textTheme
-                                                  .bodyMedium
+                                                  .bodySmall
                                                   ?.copyWith(
-                                                      color: palette.muted),
+                                                      color: palette.error),
                                             ),
-                                            const SizedBox(
-                                                height: AppSpacing.md),
-                                            TactileButton(
-                                              label: 'Yenidən cəhd et',
-                                              isExpanded: false,
-                                              onPressed: controller.load,
-                                            ),
-                                          ],
+                                          ),
+                                          TextButton(
+                                            onPressed: controller.load,
+                                            child: const Text('Yenidən'),
+                                          ),
                                         ],
                                       ),
                                     ),
-                                  )
-                                else
-                                  for (var u = 0; u < subjects.length; u++)
-                                    _UnitPathSection(
-                                      anchorKey: _keyForUnit(subjects[u].id),
-                                      unitIndex: u,
-                                      subject: subjects[u],
-                                      topics:
-                                          controller.topicsFor(subjects[u].id),
-                                      unitActiveTopicId: controller
-                                          .activeTopicIdFor(subjects[u].id),
-                                      primaryActiveTopicId:
-                                          primaryActiveTopicId,
-                                      activeNodeAnchorKey: _activeNodeAnchorKey,
-                                      lockedTooltipTopicId:
-                                          _lockedTooltipTopicId,
-                                      onUnitHeaderTap: () =>
-                                          _openTopics(subjects[u]),
-                                      onTopicTap: (topic, isLocked, anchor) {
-                                        if (isLocked) {
-                                          setState(() {
-                                            _lockedTooltipTopicId =
-                                                _lockedTooltipTopicId ==
-                                                        topic.id
-                                                    ? null
-                                                    : topic.id;
-                                          });
-                                          return;
-                                        }
-                                        _openTopicQuizPicker(
-                                          subjects[u],
-                                          topic,
-                                          palette
-                                              .accentFor(subjects[u].accentKey),
-                                          anchor,
-                                        );
-                                      },
-                                    ),
-                              ],
+                                  if (subjects.isEmpty)
+                                    Center(
+                                      child: Padding(
+                                        padding: const EdgeInsets.only(
+                                            top: AppSpacing.xxl),
+                                        child: Column(
+                                          children: [
+                                            LoadStateIllustration(
+                                              error: controller.loadError,
+                                            ),
+                                            if (controller.errorMessage !=
+                                                null) ...[
+                                              const SizedBox(
+                                                  height: AppSpacing.md),
+                                              Text(
+                                                controller.errorMessage!,
+                                                textAlign: TextAlign.center,
+                                                style: Theme.of(context)
+                                                    .textTheme
+                                                    .bodyMedium
+                                                    ?.copyWith(
+                                                        color: palette.muted),
+                                              ),
+                                              const SizedBox(
+                                                  height: AppSpacing.md),
+                                              TactileButton(
+                                                label: 'Yenidən cəhd et',
+                                                isExpanded: false,
+                                                onPressed: controller.load,
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                    )
+                                  else
+                                    for (var u = 0; u < subjects.length; u++)
+                                      _UnitPathSection(
+                                        anchorKey: _keyForUnit(subjects[u].id),
+                                        unitIndex: u,
+                                        subject: subjects[u],
+                                        topics: controller
+                                            .topicsFor(subjects[u].id),
+                                        unitActiveTopicId: controller
+                                            .activeTopicIdFor(subjects[u].id),
+                                        primaryActiveTopicId:
+                                            primaryActiveTopicId,
+                                        previousNodeAnchorKey:
+                                            _previousNodeAnchorKey,
+                                        activeNodeAnchorKey:
+                                            _activeNodeAnchorKey,
+                                        lockedTooltipTopicId:
+                                            _lockedTooltipTopicId,
+                                        onUnitHeaderTap: () =>
+                                            _openTopics(subjects[u]),
+                                        onTopicTap: (topic, isLocked, anchor) {
+                                          if (isLocked) {
+                                            setState(() {
+                                              _lockedTooltipTopicId =
+                                                  _lockedTooltipTopicId ==
+                                                          topic.id
+                                                      ? null
+                                                      : topic.id;
+                                            });
+                                            return;
+                                          }
+                                          _openTopicQuizPicker(
+                                            subjects[u],
+                                            topic,
+                                            palette.accentFor(
+                                                subjects[u].accentKey),
+                                            anchor,
+                                          );
+                                        },
+                                      ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      if (subjects.isNotEmpty)
-                        Positioned(
-                          top: 12,
-                          left: 10,
-                          child: HomeQuestBadges(
-                            streakDays: wallet.streak,
-                            dailySolved: solved,
-                            dailyGoal: goal,
-                            goalReady: goalReady,
-                            onStreakTap: () => showStreakScreen(context),
-                            onGoalTap: goalReady
-                                ? () => showStreakChest(context, goal: true)
-                                : () => AppShellScope.maybeOf(context)
-                                    ?.selectTab(1),
+                        if (subjects.isNotEmpty)
+                          Positioned(
+                            top: 12,
+                            left: 10,
+                            child: HomeQuestBadges(
+                              streakDays: wallet.streak,
+                              dailySolved: solved,
+                              dailyGoal: goal,
+                              goalReady: goalReady,
+                              onStreakTap: () => showStreakScreen(context),
+                              onGoalTap: goalReady
+                                  ? () => showStreakChest(context, goal: true)
+                                  : () => AppShellScope.maybeOf(context)
+                                      ?.selectTab(1),
+                            ),
                           ),
-                        ),
-                      if (subjects.isNotEmpty)
-                        Positioned(
-                          right: 16,
-                          bottom: 16,
-                          child: _JumpToActiveButton(
-                            direction: _jumpDirection,
-                            accent: bannerAccent,
-                            onTap: () => _scrollToKey(_activeNodeAnchorKey),
+                        if (subjects.isNotEmpty)
+                          Positioned(
+                            right: 16,
+                            bottom: 16,
+                            child: _JumpToActiveButton(
+                              direction: _jumpDirection,
+                              accent: bannerAccent,
+                              onTap: () => _scrollToKey(_activeNodeAnchorKey),
+                            ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             );
           },
         ),
       ),
     );
+    return Stack(fit: StackFit.expand, children: [
+      const PathAtmosphere(),
+      content,
+    ]);
   }
 }
 
-class _ApiMistakeReviewCard extends StatelessWidget {
-  const _ApiMistakeReviewCard({
-    required this.progress,
-    required this.subject,
-    required this.largeText,
-  });
-
-  final ApiProgressRepository progress;
-  final Subject subject;
-  final bool largeText;
-
-  @override
-  Widget build(BuildContext context) {
-    final quizRepo = AppScope.of(context).quizRepository;
-    if (quizRepo is! ApiQuizRepository) return const SizedBox.shrink();
-    final palette = context.palette;
-    final accent = palette.accentFor(subject.accentKey);
-    final count = progress.dueReviewsCount > 0
-        ? progress.dueReviewsCount
-        : progress.notFixedMistakesCount;
-    return Container(
-      width: double.infinity,
-      margin: EdgeInsets.only(left: largeText ? 0 : 58, bottom: AppSpacing.md),
-      padding: const EdgeInsets.all(AppSpacing.md),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        color: accent.tint(palette.brightness),
-        border: Border.all(color: palette.border, width: 1.5),
-      ),
-      child: Wrap(
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: AppSpacing.sm,
-        runSpacing: AppSpacing.sm,
-        children: [
-          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('Səhv təkrarı',
-                style: Theme.of(context).textTheme.titleMedium),
-            Text('$count sual təkrar gözləyir'),
-          ]),
-          TactileButton(
-            label: 'Təkrarla',
-            isExpanded: false,
-            height: 48,
-            backgroundColor: accent.primary,
-            shadowColor: accent.shadow,
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => QuizScreen(
-                quizId: 'mistake_replay',
-                topicId: '',
-                subject: subject,
-                quizTitle: 'Səhv təkrarı',
-                isSpacedReview: true,
-                sessionLoader: () => quizRepo.startMistakeReplay(),
-              ),
-            )),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _DueReviewCard extends StatelessWidget {
-  const _DueReviewCard({
-    required this.progress,
-    required this.controller,
-    required this.largeText,
-  });
-
-  final LocalProgressRepository progress;
-  final SubjectsController controller;
-  final bool largeText;
-
-  @override
-  Widget build(BuildContext context) {
-    final due = progress.getDueReviewItems();
-    for (final item in due) {
-      final subject =
-          controller.subjects.where((s) => s.id == item.subjectId).firstOrNull;
-      if (subject == null) continue;
-      final topics = controller.topicsFor(subject.id);
-      final index = topics.indexWhere((t) => t.id == item.topicId);
-      if (index < 0 || TopicsController.blocked(topics, index)) continue;
-      final quiz = topics[index]
-          .quizzes
-          .where((q) => q.id == item.quizId && q.isAccessible)
-          .firstOrNull;
-      if (quiz == null) continue;
-      final palette = context.palette;
-      final accent = palette.accentFor(subject.accentKey);
-      return Container(
-        width: double.infinity,
-        margin:
-            EdgeInsets.only(left: largeText ? 0 : 58, bottom: AppSpacing.md),
-        padding: const EdgeInsets.all(AppSpacing.md),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          color: accent.tint(palette.brightness),
-          border: Border.all(color: palette.border, width: 1.5),
-        ),
-        child: Wrap(
-          alignment: WrapAlignment.spaceBetween,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: AppSpacing.sm,
-          runSpacing: AppSpacing.sm,
-          children: [
-            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Təkrar vaxtı',
-                  style: Theme.of(context).textTheme.titleMedium),
-              Text('${due.length} sual təkrar gözləyir'),
-            ]),
-            TactileButton(
-              label: 'Təkrarla',
-              isExpanded: false,
-              height: 48,
-              backgroundColor: accent.primary,
-              shadowColor: accent.shadow,
-              onPressed: () {
-                final ids = progress.dueQuestionIdsForQuiz(quiz.id);
-                if (ids.isEmpty) return;
-                Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => QuizScreen(
-                    quizId: quiz.id,
-                    topicId: item.topicId,
-                    subject: subject,
-                    quizTitle: quiz.title,
-                    practiceIds: ids,
-                    isSpacedReview: true,
-                  ),
-                ));
-              },
-            ),
-          ],
-        ),
-      );
-    }
-    return const SizedBox.shrink();
-  }
-}
-
-class _UnitPathSection extends StatelessWidget {
-  const _UnitPathSection({
-    required this.anchorKey,
-    required this.unitIndex,
-    required this.subject,
-    required this.topics,
-    required this.unitActiveTopicId,
-    required this.primaryActiveTopicId,
-    required this.activeNodeAnchorKey,
-    required this.lockedTooltipTopicId,
-    required this.onUnitHeaderTap,
-    required this.onTopicTap,
-  });
-
-  final GlobalKey anchorKey;
-  final int unitIndex;
-  final Subject subject;
-  final List<Topic> topics;
-  final String? unitActiveTopicId;
-  final String? primaryActiveTopicId;
-  final GlobalKey activeNodeAnchorKey;
-  final String? lockedTooltipTopicId;
-  final VoidCallback onUnitHeaderTap;
-  final void Function(Topic topic, bool isLocked, Rect anchor) onTopicTap;
-
-  MascotMood _mascotMoodFor(int topicIndex, bool isUnitCompleted) {
-    if (isUnitCompleted) return MascotMood.celebrating;
-    return switch ((unitIndex + topicIndex ~/ 2) % 3) {
-      0 => MascotMood.happy,
-      1 => MascotMood.reading,
-      _ => MascotMood.sleeping,
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final accent = palette.accentFor(subject.accentKey);
-    final isUnitCompleted =
-        subject.topicCount > 0 && subject.completedTopics >= subject.topicCount;
-
-    var curveStep = 0;
-
-    return Column(
-      children: [
-        if (unitIndex > 0)
-          _UnitSectionDivider(
-            title: subject.name,
-            onTap: onUnitHeaderTap,
-          ),
-        SizedBox(key: anchorKey, width: double.infinity, height: 0),
-        if (topics.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.lg),
-            child: TactileButton(
-              label: '${subject.name} mövzularına keç',
-              isExpanded: false,
-              backgroundColor: accent.primary,
-              shadowColor: accent.shadow,
-              onPressed: onUnitHeaderTap,
-            ),
-          )
-        else
-          for (var i = 0; i < topics.length; i++) ...[
-            if (i > 0 && i % 2 == 0)
-              Builder(
-                builder: (_) {
-                  final chestStep = curveStep++;
-                  return DuoPathChestNode(
-                    chest: (
-                      subjectId: subject.id,
-                      topicId: topics[i - 1].id,
-                    ),
-                    unlocked: topics[i - 1].isCompleted,
-                    alignmentX: duoCurveAlignment(chestStep),
-                    accent: accent,
-                  );
-                },
-              ),
-            Builder(
-              builder: (_) {
-                final topic = topics[i];
-                final step = curveStep++;
-                final isPrimary = topic.id == primaryActiveTopicId;
-                final isUnitActive = topic.id == unitActiveTopicId;
-                final isPlanLocked = topic.status == TopicStatus.locked;
-                final isLocked = TopicsController.blocked(topics, i);
-
-                return TopicPathNode(
-                  topic: topic,
-                  index: i,
-                  curveStep: step,
-                  accent: accent,
-                  isActive: isUnitActive,
-                  showStartCallout: isPrimary,
-                  puckAnchorKey: isPrimary ? activeNodeAnchorKey : null,
-                  isLocked: isLocked,
-                  lockedMessage: isPlanLocked
-                      ? 'Bu mövzu hazırkı planınıza daxil deyil.'
-                      : null,
-                  showLockedTooltip: lockedTooltipTopicId == topic.id,
-                  showConnectorAbove: i > 0 && !(i % 2 == 0),
-                  showSideMascot: i.isOdd,
-                  mascotMood: _mascotMoodFor(i, isUnitCompleted),
-                  onTap: (anchor) => onTopicTap(topic, isLocked, anchor),
-                );
-              },
-            ),
-          ],
-        const SizedBox(height: AppSpacing.md),
-        PathExamCup(
-            subject: subject.id,
-            topics: topics,
-            trophy: DuoPathTrophyNode(
-              unitNumber: unitIndex + 1,
-              completed: isUnitCompleted,
-              accent: accent,
-              label: '${subject.name} · Bölmə ${unitIndex + 1}',
-              onTap: () => showUnitOverview(context,
-                  subject: subject,
-                  unitNumber: unitIndex + 1,
-                  topics: topics,
-                  onOpenMap: onUnitHeaderTap),
-            )),
-        const SizedBox(height: AppSpacing.sm),
-      ],
-    );
-  }
-}
-
-class _UnitSectionDivider extends StatelessWidget {
-  const _UnitSectionDivider({
-    required this.title,
-    required this.onTap,
-  });
-
-  final String title;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final maxTitleWidth = MediaQuery.sizeOf(context).width * 0.58;
-
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.xl, bottom: AppSpacing.lg),
-      child: Semantics(
-        button: true,
-        label: '$title bölməsini aç',
-        child: InkWell(
-          onTap: () {
-            AppHaptics.select();
-            onTap();
-          },
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Container(height: 1.5, color: palette.border),
-                ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: maxTitleWidth),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: AppSpacing.md),
-                    child: Text(
-                      title,
-                      semanticsLabel: '',
-                      textAlign: TextAlign.center,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: palette.muted,
-                            fontWeight: FontWeight.w500,
-                          ),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Container(height: 1.5, color: palette.border),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _DuoTopHeader extends StatelessWidget {
-  const _DuoTopHeader({
-    required this.activeTrack,
-    required this.subjects,
-    required this.onDetails,
-    required this.onSubject,
-    required this.accent,
-    required this.eyebrow,
-    required this.title,
-    this.onBannerTap,
-    this.onNotesTap,
-  });
-
-  final ExamTrack? activeTrack;
-  final List<Subject> subjects;
-  final VoidCallback onDetails;
-  final ValueChanged<Subject> onSubject;
-  final SubjectAccent accent;
-  final String eyebrow;
-  final String title;
-  final VoidCallback? onBannerTap;
-  final VoidCallback? onNotesTap;
-
-  static const double _avatarSize = 60;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final isDark = palette.brightness == Brightness.dark;
-    final deps = AppScope.of(context);
-    final user = deps.authRepository.currentUser;
-    final name = user?.fullName.trim() ?? '';
-    final trackAccent = palette.accentFor(activeTrack?.accentKey ?? 'general');
-    final wallet = deps.rewards.state;
-    final energyState = deps.energy.state;
-
-    void openProfile() {
-      AppHaptics.select();
-      final shell = AppShellScope.maybeOf(context);
-      if (deps.authRepository is MockAuthRepository && shell != null) {
-        shell.selectTab(4);
-        return;
-      }
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
-      );
-    }
-
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            6,
-            AppSpacing.lg + 4,
-            8,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Semantics(
-                button: true,
-                label: 'Profil',
-                child: InkWell(
-                  key: const Key('home_avatar_profile_button'),
-                  onTap: openProfile,
-                  borderRadius: BorderRadius.circular(_avatarSize / 2),
-                  child: MemberAvatar(
-                    userId: user?.id ?? '',
-                    isCurrentUser: user != null,
-                    initials: name.isEmpty
-                        ? 'H'
-                        : name.characters.first.toUpperCase(),
-                    fallbackColor: trackAccent.tint(palette.brightness),
-                    fallbackTextColor: palette.ink,
-                    size: _avatarSize,
-                    backdropScale: 0.78,
-                  ),
-                ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Expanded(
-                child: Align(
-                  alignment: Alignment.bottomRight,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.bottomRight,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        CourseMenuButton(
-                          track: activeTrack,
-                          subjects: subjects,
-                          onDetails: onDetails,
-                          onSubject: onSubject,
-                        ),
-                        const SizedBox(width: 12),
-                        _WalletStat(
-                          key: const Key('streak_entry'),
-                          asset: AppIconAssets.diamond,
-                          value: wallet.balance,
-                          label: '${wallet.balance} almaz. Almaz balansını aç',
-                          color: isDark
-                              ? const Color(0xFF49CEFF)
-                              : const Color(0xFF006FA3),
-                          onTap: () => showDiamondSheet(context),
-                          onLongPress: () => showStreakChest(context),
-                        ),
-                        const SizedBox(width: 12),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: EnergyTopBarBadge(
-                            current: energyState.current,
-                            max: energyState.max,
-                            showDot: energyState.hasFreeClaim,
-                            compact: true,
-                            onTap: () => showEnergyScreen(context),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        _StickyUnitBanner(
-          accent: accent,
-          eyebrow: eyebrow,
-          title: title,
-          onBannerTap: onBannerTap,
-          onNotesTap: onNotesTap,
-        ),
-      ],
-    );
-  }
-}
-
-class _WalletStat extends StatelessWidget {
-  const _WalletStat({
-    super.key,
-    required this.asset,
-    required this.value,
-    required this.label,
-    required this.color,
-    required this.onTap,
-    this.onLongPress,
-  });
-
-  final String asset;
-  final int value;
-  final String label;
-  final Color color;
-  final VoidCallback onTap;
-  final VoidCallback? onLongPress;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: label,
-      button: true,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: ExcludeSemantics(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                if (asset != AppIconAssets.diamond) ...[
-                  AppSvgIcon(asset, size: 23),
-                  const SizedBox(width: 4)
-                ],
-                DefaultTextStyle.merge(
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: color,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                    child: asset == AppIconAssets.diamond
-                        ? DiamondCount(value,
-                            wallet: AppScope.of(context).rewards, iconSize: 23)
-                        : Text('$value')),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _StickyUnitBanner extends StatelessWidget {
-  const _StickyUnitBanner({
-    required this.accent,
-    required this.eyebrow,
-    required this.title,
-    this.onBannerTap,
-    this.onNotesTap,
-  });
-
-  final SubjectAccent accent;
-  final String eyebrow;
-  final String title;
-  final VoidCallback? onBannerTap;
-  final VoidCallback? onNotesTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final onBanner = AppColors.onAccent(accent.primary);
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppSpacing.lg,
-        0,
-        AppSpacing.lg,
-        AppSpacing.xs,
-      ),
-      child: AnimatedContainer(
-        key: const Key('home_module_banner'),
-        duration: reduce ? Duration.zero : const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        decoration: BoxDecoration(
-          color: accent.primary,
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          boxShadow: [
-            BoxShadow(
-              color: accent.shadow,
-              offset: const Offset(0, 4),
-              blurRadius: 0,
-            ),
-          ],
-        ),
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: Semantics(
-                  button: true,
-                  hint: 'Bölmə siyahısını aç',
-                  child: InkWell(
-                    onTap: onBannerTap,
-                    borderRadius: const BorderRadius.horizontal(
-                      left: Radius.circular(AppRadius.lg),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(
-                        AppSpacing.lg,
-                        12,
-                        AppSpacing.md,
-                        12,
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            MediaQuery.textScalerOf(context).scale(16) > 20
-                                ? eyebrow.split(' · ').first
-                                : eyebrow,
-                            semanticsLabel: eyebrow,
-                            style: Theme.of(context)
-                                .textTheme
-                                .labelLarge
-                                ?.copyWith(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: onBanner,
-                                  letterSpacing: 0.75,
-                                ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            title,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
-                                ?.copyWith(
-                                  fontSize: 19.5,
-                                  color: onBanner,
-                                  fontWeight: FontWeight.w500,
-                                ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              Container(
-                width: 1.5,
-                color: Colors.black.withValues(alpha: 0.14),
-              ),
-              Semantics(
-                button: true,
-                label: 'Bölmə icmalı',
-                child: InkWell(
-                  onTap: onNotesTap == null
-                      ? null
-                      : () {
-                          AppHaptics.select();
-                          onNotesTap!();
-                        },
-                  borderRadius: const BorderRadius.horizontal(
-                    right: Radius.circular(AppRadius.lg),
-                  ),
-                  child: const SizedBox(
-                    width: 56,
-                    child: Center(
-                      child: AppSvgIcon(
-                        AppIconAssets.unitNotes,
-                        size: 23,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _JumpToActiveButton extends StatelessWidget {
-  const _JumpToActiveButton({
-    required this.direction,
-    required this.accent,
-    required this.onTap,
-  });
-
-  final _JumpDirection direction;
-  final SubjectAccent accent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = context.palette;
-    final visible = direction != _JumpDirection.none;
-    final reduce = MediaQuery.disableAnimationsOf(context);
-
-    return IgnorePointer(
-      ignoring: !visible,
-      child: AnimatedOpacity(
-        duration: reduce ? Duration.zero : const Duration(milliseconds: 160),
-        opacity: visible ? 1.0 : 0.0,
-        child: AnimatedScale(
-          duration: reduce ? Duration.zero : const Duration(milliseconds: 160),
-          scale: visible ? 1.0 : 0.85,
-          child: Semantics(
-            button: visible,
-            label: direction == _JumpDirection.up
-                ? 'Aktiv dərsə yuxarı qayıt'
-                : 'Aktiv dərsə aşağı keç',
-            child: FocusableActionDetector(
-              enabled: visible,
-              actions: {
-                ActivateIntent: CallbackAction<ActivateIntent>(
-                  onInvoke: (_) {
-                    if (visible) onTap();
-                    return null;
-                  },
-                ),
-              },
-              child: GestureDetector(
-                key: const Key('home_jump_to_active'),
-                onTap: onTap,
-                child: Container(
-                  width: 48,
-                  height: 48,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: palette.borderStrong, width: 1.5),
-                    boxShadow: [
-                      BoxShadow(
-                        color: palette.borderStrong,
-                        offset: const Offset(0, 3),
-                        blurRadius: 0,
-                      ),
-                    ],
-                  ),
-                  child: SizedBox(
-                    width: 22,
-                    height: 22,
-                    child: CustomPaint(
-                      painter: _JumpArrowPainter(
-                        up: direction == _JumpDirection.up,
-                        color: accent.inkFor(palette.brightness),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _JumpArrowPainter extends CustomPainter {
-  const _JumpArrowPainter({required this.up, required this.color});
-
-  final bool up;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.2
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final cx = size.width / 2;
-    if (up) {
-      canvas.drawLine(Offset(cx, size.height - 4), Offset(cx, 4), paint);
-      final head = Path()
-        ..moveTo(cx - 6.5, 10.5)
-        ..lineTo(cx, 4)
-        ..lineTo(cx + 6.5, 10.5);
-      canvas.drawPath(head, paint);
-    } else {
-      canvas.drawLine(Offset(cx, 4), Offset(cx, size.height - 4), paint);
-      final head = Path()
-        ..moveTo(cx - 6.5, size.height - 10.5)
-        ..lineTo(cx, size.height - 4)
-        ..lineTo(cx + 6.5, size.height - 10.5);
-      canvas.drawPath(head, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_JumpArrowPainter oldDelegate) =>
-      oldDelegate.up != up || oldDelegate.color != color;
-}

@@ -16,6 +16,7 @@ import '../avatar/avatar_style.dart';
 import '../avatar/member_avatar.dart';
 import '../profile_invite.dart';
 import 'settings_widgets.dart';
+import 'password_settings.dart';
 
 class ProfileSettings extends StatefulWidget {
   const ProfileSettings({super.key, required this.user});
@@ -71,6 +72,27 @@ class _ProfileSettingsState extends State<ProfileSettings> {
 
   Future<void> _export(UserProfile user) async {
     final deps = AppScope.of(context);
+    final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+              scrollable: true,
+              title: const Text('Profil xülasəsini paylaşmaq istəyirsən?'),
+              content: const Text(
+                  'JSON faylına adın, e-poçtun, profil məlumatların, cihazdakı test xülasələrin və almaz balansın daxildir. Yalnız etibar etdiyin şəxslərlə paylaş.'),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx, false),
+                    child: const Text('Ləğv et')),
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx, true),
+                    child: const Text('Davam et')),
+              ],
+            ));
+    if (confirmed != true ||
+        !mounted ||
+        deps.authRepository.currentUser?.id != user.id) {
+      return;
+    }
     final box = context.findRenderObject() as RenderBox;
     final data = {
       'profile': user.toJson(),
@@ -85,10 +107,12 @@ class _ProfileSettingsState extends State<ProfileSettings> {
           utf8.encode(const JsonEncoder.withIndent('  ').convert(data));
       await Share.shareXFiles(
           [XFile.fromData(bytes, mimeType: 'application/json')],
-          fileNameOverrides: const ['izi-profile.json'],
+          fileNameOverrides: const ['hazirol-profile.json'],
           sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size);
     } catch (_) {
-      if (mounted) showIziNotice(context, 'Məlumatları ixrac etmək alınmadı.');
+      if (mounted) {
+        showIziNotice(context, 'Profil xülasəsini ixrac etmək alınmadı.');
+      }
     }
   }
 
@@ -97,19 +121,17 @@ class _ProfileSettingsState extends State<ProfileSettings> {
     final confirmed = await confirmRemoval(context,
         title: 'Hesabını silmək istəyirsən?',
         message:
-            'Hesabın, bütün proqresin, balansın, izləmələrin və profil şəklin daimi silinəcək. Bu əməliyyatı geri qaytarmaq olmur.',
+            'Hesabın, bütün proqresin, balansın, izləmələrin və profil şəklin daimi silinəcək. Bu əməliyyatı geri qaytarmaq olmur. Aktiv abunəliyin varsa, o davam edəcək. Abunəliyi aldığın mağazada ayrıca ləğv et.',
         action: 'Hesabı sil');
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || auth.currentUser?.id != user.id) {
+      return;
+    }
     setState(() => _busy = true);
     try {
       final result = await auth.deleteAccount();
-      if (!mounted) return;
-      if (result.hasActiveSubscription) {
-        showIziNotice(
-          context,
-          'Hesab silindi. Aktiv abunəliyi ləğv etmək üçün App Store ayarlarını yoxla.',
-        );
-      }
+      if (!mounted || result.deleted) return;
+      showIziNotice(context,
+          'Server hesabın silinməsini təsdiqləmədi. Hesabın vəziyyətini yoxla.');
     } on ApiException catch (e) {
       if (mounted) showIziNotice(context, e.message);
     } catch (_) {
@@ -126,7 +148,9 @@ class _ProfileSettingsState extends State<ProfileSettings> {
         message:
             'Bu cihazdakı hesabın, dərs nəticələrin və mükafatların silinəcək. Bu əməliyyatı geri qaytarmaq olmur.',
         action: 'Hesabı sil');
-    if (confirmed != true || !mounted) return;
+    if (confirmed != true || !mounted || auth.currentUser?.id != user.id) {
+      return;
+    }
     setState(() => _busy = true);
     try {
       await auth.deleteLocalAccount(user.accountKey);
@@ -179,13 +203,12 @@ class _ProfileSettingsState extends State<ProfileSettings> {
                 validator: (raw) {
                   final value = raw!.trim();
                   if (optional && value.isEmpty) return null;
-                  if (handle && RegExp(r'[\s@]').hasMatch(value)) {
-                    return 'Boşluq və @ işarəsi işlətmə.';
+                  if (handle && RegExp(r'[^a-zA-Z0-9._]').hasMatch(value)) {
+                    return 'Yalnız latın hərfləri, rəqəm, nöqtə və alt xətt işlət.';
                   }
-                  final min = handle ? 3 : 2;
-                  final max = handle ? 30 : 50;
-                  if (value.characters.length < min ||
-                      value.characters.length > max) {
+                  final min = handle ? 3 : 1;
+                  final max = handle ? 30 : 60;
+                  if (value.length < min || value.length > max) {
                     return '$min–$max simvol yaz.';
                   }
                   return null;
@@ -267,7 +290,7 @@ class _ProfileSettingsState extends State<ProfileSettings> {
                     key: _form,
                     child: Column(children: [
                       _field('Ad', _name),
-                      _field('Soyad', _surname, optional: user.surname.isEmpty),
+                      _field('Soyad', _surname, optional: true),
                       _field('İstifadəçi adı', _username,
                           handle: true, optional: handle.isEmpty),
                     ])),
@@ -289,11 +312,19 @@ class _ProfileSettingsState extends State<ProfileSettings> {
                             size: 18, color: p.muted)
                       ])),
                 ],
-                if (user.provider == AuthProviderType.email &&
-                    auth is ApiAuthRepository)
-                  SettingsRow('Şifrəni yenilə',
-                      onTap: () =>
-                          openSettings(context, const ForgotPasswordScreen())),
+                if (auth is ApiAuthRepository &&
+                    user.provider != AuthProviderType.guest) ...[
+                  SettingsRow(
+                      auth.hasLocalPassword
+                          ? 'Şifrəni dəyiş'
+                          : 'Şifrə təyin et',
+                      onTap: () => openSettings(context,
+                          PasswordSettings(auth: auth, userId: user.id))),
+                  if (user.email.isNotEmpty)
+                    SettingsRow('Şifrəni bərpa et',
+                        onTap: () => openSettings(
+                            context, const ForgotPasswordScreen())),
+                ],
                 const SizedBox(height: 14),
                 if (auth is ApiAuthRepository && !auth.syncPostLoginWithServer)
                   Padding(
@@ -311,12 +342,13 @@ class _ProfileSettingsState extends State<ProfileSettings> {
                               onPressed: _busy ? null : () => _save(user)));
                     }),
                 TactileButton(
-                    label: 'Məlumatları ixrac et',
+                    label: 'Profil xülasəsini ixrac et',
                     variant: TactileButtonVariant.neutral,
                     foregroundColor: actionInk,
                     height: 44,
                     onPressed: _busy ? null : () => _export(user)),
-                if (auth is ApiAuthRepository && auth.syncPostLoginWithServer) ...[
+                if (auth is ApiAuthRepository &&
+                    auth.syncPostLoginWithServer) ...[
                   const SizedBox(height: 10),
                   TactileButton(
                       label: 'Hesabı sil',

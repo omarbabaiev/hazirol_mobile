@@ -404,6 +404,10 @@ class MockAuthRepository extends ChangeNotifier implements AuthRepository {
       AvatarStyle.key(user.id),
       StudyPreferences.key(user.id),
       'profile.following.${user.id}',
+      'profile.hiddenSuggestions.${user.id}',
+      'social.visibility.${user.id}',
+      'serverOffersPush.${user.id}',
+      'serverStudyPush.${user.id}',
       'course_history_${user.id}',
       for (final trackId in tracks) ...[
         'weekly_changes:$key|$trackId',

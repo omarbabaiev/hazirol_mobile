@@ -1,8 +1,188 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
+import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
+
+import 'package:hazirol_mobile/core/design_system/widgets/izi_tab_title.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
+
+import 'diamond_art.dart';
+
+class ShopHeader extends StatelessWidget {
+  const ShopHeader(this.title,
+      {super.key,
+      this.onClose,
+      this.enabled = true,
+      this.tooltip = 'Bağla',
+      this.actions = const [],
+      this.showClose = true});
+  final String title, tooltip;
+  final VoidCallback? onClose;
+  final bool enabled, showClose;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          if (showClose)
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: IziCloseButton(
+                  color: context.palette.muted,
+                  enabled: enabled,
+                  tooltip: tooltip,
+                  onPressed: onClose),
+            ),
+          Expanded(
+            child: showClose
+                ? Semantics(
+                    header: true,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: AppSpacing.xl),
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(
+                            title,
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineMedium
+                                ?.copyWith(height: 1.0),
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                : IziTabTitle(title, scaleDown: true),
+          ),
+          ...actions,
+        ],
+      );
+}
+
+/// The mascot sits on the action button, or on the bottom edge in the wallet.
+class ShopBanner extends StatelessWidget {
+  const ShopBanner({
+    super.key,
+    required this.title,
+    this.value,
+    this.action,
+    this.detail,
+    this.prize,
+    this.celebrating = false,
+    this.height,
+  });
+
+  final String title;
+  final Widget? value, action, detail, prize;
+  final bool celebrating;
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: CustomPaint(
+        painter: const DiamondSky(0, focus: Alignment(.58, -.4)),
+        child: Container(
+          height: height,
+          padding: EdgeInsets.fromLTRB(
+              16, height == null ? 16 : 0, 16, action == null ? 0 : 16),
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              colors: [Color(0xFF073B79), Color(0xEA064890), Color(0x00064890)],
+              stops: [0, .32, .7],
+            ),
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            LayoutBuilder(builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final showFox =
+                  width >= MediaQuery.textScalerOf(context).scale(234);
+              final size = (width * .46)
+                  .clamp(0.0, height == null ? 146.0 : height! * 1.12);
+              final summary = Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: showFox
+                    ? CrossAxisAlignment.start
+                    : CrossAxisAlignment.center,
+                children: [
+                  Text(title,
+                      textAlign: showFox ? TextAlign.start : TextAlign.center,
+                      style: text.titleMedium
+                          ?.copyWith(color: const Color(0xffc7eeff))),
+                  if (value != null) ...[
+                    const SizedBox(height: 6),
+                    FittedBox(fit: BoxFit.scaleDown, child: value!),
+                  ],
+                  if (detail != null) ...[
+                    const SizedBox(height: 5),
+                    DefaultTextStyle.merge(
+                      textAlign: showFox ? TextAlign.start : TextAlign.center,
+                      child: detail!,
+                    ),
+                  ],
+                ],
+              );
+              return Stack(children: [
+                if (showFox)
+                  Positioned(
+                    bottom: -size * .24,
+                    right: -4,
+                    width: size,
+                    height: size,
+                    child: Stack(clipBehavior: Clip.none, children: [
+                      Image.asset(
+                        celebrating
+                            ? 'assets/images/izi_map_star.png'
+                            : 'assets/images/izi_map_wave.png',
+                        excludeFromSemantics: true,
+                      ),
+                      if (!celebrating && prize == null)
+                        Positioned(
+                          top: size * .24,
+                          left: -size * .065,
+                          child: Transform.rotate(
+                              angle: -.3,
+                              child: AppSvgIcon(AppIconAssets.diamond,
+                                  size: size * .25)),
+                        ),
+                      if (prize != null)
+                        Positioned(
+                          left: -size * .08,
+                          bottom: size * .215,
+                          width: size * .42,
+                          height: size * .35,
+                          child: FittedBox(child: prize!),
+                        ),
+                    ]),
+                  ),
+                Container(
+                  height: height,
+                  alignment: showFox ? Alignment.centerLeft : Alignment.center,
+                  constraints:
+                      BoxConstraints(minHeight: showFox ? size * .76 : 0),
+                  padding: EdgeInsets.fromLTRB(
+                      6, 6, showFox ? size + 4 : 6, height == null ? 14 : 6),
+                  child: height == null
+                      ? summary
+                      : FittedBox(fit: BoxFit.scaleDown, child: summary),
+                ),
+              ]);
+            }),
+            if (action != null) action!,
+          ]),
+        ),
+      ),
+    );
+  }
+}
 
 class DailyShopBanner extends StatelessWidget {
   const DailyShopBanner({
@@ -20,194 +200,99 @@ class DailyShopBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
     final action = claimed ? onEarn : onOpen;
     return GestureDetector(
-        excludeFromSemantics: true,
-        onTap: action,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(24),
-            gradient: const LinearGradient(
-              colors: [Color(0xff064bad), Color(0xff045ea8), Color(0xff056fc0)],
-              stops: [0, .58, 1],
-            ),
-            boxShadow: const [
-              BoxShadow(color: Color(0xff074c9c), offset: Offset(0, 4))
-            ],
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(24),
-            child: LayoutBuilder(builder: (context, size) {
-              final stacked =
-                  size.maxWidth < MediaQuery.textScalerOf(context).scale(280);
-              final width = (size.maxWidth * .43).clamp(110.0, 180.0);
-              final art = SizedBox(
-                width: width,
-                height: width,
-                child: FittedBox(
-                    child: Stack(clipBehavior: Clip.none, children: [
-                  SizedBox.square(
-                      dimension: 150,
-                      child: Image.asset(
-                        claimed
-                            ? 'assets/images/izi_map_star.png'
-                            : 'assets/images/izi_map_wave.png',
-                        excludeFromSemantics: true,
-                      )),
-                  if (!claimed)
-                    const Positioned(
-                        bottom: -2,
-                        left: -6,
-                        child:
-                            AppSvgIcon(AppIconAssets.iziDailyChest, size: 73)),
-                  const Positioned(
-                      top: 13,
-                      left: 0,
-                      child: AppSvgIcon(AppIconAssets.starFilled, size: 20)),
-                  const Positioned(
-                      top: 46,
-                      right: 7,
-                      child: AppSvgIcon(AppIconAssets.diamond, size: 22)),
-                ])),
-              );
-              return CustomPaint(
-                painter: _Rays(stacked
-                    ? Offset(size.maxWidth / 2, width / 2)
-                    : Offset(size.maxWidth - width / 2 - 6, 78)),
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                      16, stacked ? 8 : 16, stacked ? 16 : 6, 16),
-                  child: Row(children: [
-                    Expanded(
-                        child: Column(
-                      crossAxisAlignment: stacked
-                          ? CrossAxisAlignment.center
-                          : CrossAxisAlignment.start,
-                      children: [
-                        if (stacked) art,
-                        Text(claimed ? 'Sandıq açıldı!' : 'Gündəlik sandıq',
-                            textAlign:
-                                stacked ? TextAlign.center : TextAlign.start,
-                            style: text.titleLarge?.copyWith(
-                                fontSize: 20,
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                                height: 1.16)),
-                        const SizedBox(height: 6),
-                        Row(mainAxisSize: MainAxisSize.min, children: [
-                          AppSvgIcon(
-                              claimed
-                                  ? AppIconAssets.statusCorrect
-                                  : AppIconAssets.diamond,
-                              size: 23),
-                          const SizedBox(width: 5),
-                          Flexible(
-                              child: Text(
-                                  claimed
-                                      ? 'Sabah yenə gəl'
-                                      : amount == null
-                                          ? 'Günün mükafatı'
-                                          : '+$amount almaz',
-                                  style: text.titleMedium?.copyWith(
-                                      color: Colors.white,
-                                      height: 1.2,
-                                      fontWeight: FontWeight.w600))),
-                        ]),
-                        if (action != null) ...[
-                          const SizedBox(height: 14),
-                          TactileButton(
-                              label: claimed ? 'Almaz qazan' : 'Sandığı aç',
-                              onPressed: action,
-                              height: 48,
-                              padding: const EdgeInsets.symmetric(
-                                  vertical: 8, horizontal: 24),
-                              isExpanded: false,
-                              backgroundColor: Colors.white,
-                              shadowColor: const Color(0xffb4dffd),
-                              foregroundColor: const Color(0xff05549f)),
-                        ],
-                      ],
-                    )),
-                    if (!stacked) art,
-                  ]),
-                ),
-              );
-            }),
-          ),
-        ));
-  }
-}
-
-class _Rays extends CustomPainter {
-  const _Rays(this.center);
-  final Offset center;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..shader = const RadialGradient(
-        colors: [Color(0x48ffffff), Color(0x00ffffff)],
-      ).createShader(Rect.fromCircle(center: center, radius: 195));
-    for (int i = 0; i < 12; i++) {
-      canvas.drawArc(Rect.fromCircle(center: center, radius: 195),
-          i * math.pi / 6, .21, true, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Rays oldDelegate) => center != oldDelegate.center;
-}
-
-class PlusShopBanner extends StatelessWidget {
-  const PlusShopBanner({super.key, required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final text = Theme.of(context).textTheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(24),
-        gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xff086d76), Color(0xff243b91), Color(0xff632797)]),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(children: [
-          Row(children: [
-            Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Text('İzi Plus',
-                      style: text.headlineSmall?.copyWith(
-                          color: Colors.white, fontWeight: FontWeight.w600)),
-                  Text('Tezliklə',
-                      style: text.titleMedium
-                          ?.copyWith(color: const Color(0xff92ffdf))),
-                  const SizedBox(height: 6),
-                  Text('Limitsiz məşq və əlavə izahlar',
-                      style: text.bodyLarge
-                          ?.copyWith(color: Colors.white, height: 1.25)),
-                ])),
-            Image.asset('assets/images/mascot_fox_celebrate.png',
-                width:
-                    MediaQuery.textScalerOf(context).scale(16) > 22 ? 72 : 110,
-                excludeFromSemantics: true),
-          ]),
-          const SizedBox(height: 14),
-          TactileButton(
-              label: 'Üstünlüklərə bax',
-              height: 48,
-              backgroundColor: Colors.white,
-              foregroundColor: const Color(0xff172056),
-              shadowColor: const Color(0xffcbc5ef),
-              onPressed: onTap),
+      excludeFromSemantics: true,
+      onTap: action,
+      child: ShopBanner(
+        title: claimed ? 'Sandıq açıldı!' : 'Gündəlik sandıq',
+        celebrating: claimed,
+        prize: claimed
+            ? null
+            : const AppSvgIcon(AppIconAssets.iziDailyChest, size: 64),
+        value: Row(mainAxisSize: MainAxisSize.min, children: [
+          AppSvgIcon(
+              claimed ? AppIconAssets.statusCorrect : AppIconAssets.diamond,
+              size: 26),
+          const SizedBox(width: 6),
+          Text(
+              claimed
+                  ? 'Sabah yenə gəl'
+                  : amount == null
+                      ? 'Günün mükafatı'
+                      : '+$amount almaz',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  )),
         ]),
+        action: action == null
+            ? null
+            : TactileButton(
+                label: claimed ? 'Almaz qazan' : 'Sandığı aç',
+                icon: claimed
+                    ? PhosphorIconsBold.gift
+                    : PhosphorIconsBold.lockOpen,
+                onPressed: action,
+              ),
       ),
     );
   }
+}
+
+class ShopSection extends StatelessWidget {
+  const ShopSection(this.title, {super.key, this.trailing});
+  final String title;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        header: true,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+          child: Row(children: [
+            Expanded(
+                child: Text(
+              title,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    fontSize: 14,
+                    letterSpacing: .8,
+                    fontWeight: FontWeight.w500,
+                    color: context.palette.muted,
+                  ),
+            )),
+            if (trailing != null) trailing!,
+          ]),
+        ),
+      );
+}
+
+class ShopGroup extends StatelessWidget {
+  const ShopGroup({super.key, required this.children});
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: context.palette.surface,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          side: BorderSide(color: context.palette.border, width: 1.5),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Column(children: [
+            for (final (index, item) in children.indexed) ...[
+              if (index > 0)
+                Divider(
+                    height: 1.5,
+                    thickness: 1.5,
+                    indent: 72,
+                    endIndent: 14,
+                    color: context.palette.border),
+              item,
+            ],
+          ]),
+        ),
+      );
 }

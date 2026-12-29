@@ -152,6 +152,7 @@ Alternativ yol adı (`MOBILE_API` təklifi ilə uyğun):
     "hairColor": 0,
     "hair": 9,
     "glasses": 0,
+  "accessory": 0,
     "detail": 2,
     "backdrop": 0,
     "outfit": 0
@@ -665,7 +666,7 @@ Backend üçün qəbul meyarı: tək-fənn planı seçilən `planSubjectId`-ni h
 
 ### 3.Q İstifadəçi avatarı (Hibrid: parametrik JSON + PNG `fileId`) — **P1**
 
-İzi vektor avatar redaktoru (`AvatarStyle`) 13 tam ədəd parametrindən ibarətdir. Tətbiq saxlama zamanı həm parametrik konfiqurasiyanı, həm də mobile tərəfindən `512×512` ölçüdə render olunmuş PNG faylını backend-ə göndərir.
+İzi vektor avatar redaktoru (`AvatarStyle`) 16 tam ədəd parametrindən ibarətdir. Tətbiq saxlama zamanı həm parametrik konfiqurasiyanı, həm də mobile tərəfindən `512×512` ölçüdə render olunmuş PNG faylını backend-ə göndərir.
 
 #### DB sxemi (`users` cədvəli)
 
@@ -689,7 +690,10 @@ Backend üçün qəbul meyarı: tək-fənn planı seçilən `planSubjectId`-ni h
   "hairColor": 0,
   "hair": 1,
   "glasses": 0,
+  "accessory": 0,
   "detail": 0,
+  "beard": 0,
+  "mustache": 0,
   "backdrop": 0,
   "outfit": 0
 }
@@ -702,15 +706,18 @@ Backend üçün qəbul meyarı: tək-fənn planı seçilən `planSubjectId`-ni h
 | `fabric` | `0..4` | `0` | Milli parça rəngi |
 | `skin` | `0..14` | `11` | Dəri tonu |
 | `shirt` | `0..9` | `0` | Üst geyim rəngi |
-| `top` | `0..5` | `0` | Üst geyim növü |
-| `eyes` | `0..5` | `0` | Baxış |
-| `mouth` | `0..5` | `0` | Təbəssüm |
+| `top` | `0..23` | `0` | Üst geyim növü |
+| `eyes` | `0..17` | `0` | Baxış |
+| `mouth` | `0..17` | `0` | Ağız |
 | `hairColor` | `0..9` | `0` | Saç rəngi |
-| `hair` | `0..9` | `1` | Saç düzümü |
-| `glasses` | `0..5` | `0` | Eynək |
-| `detail` | `0..5` | `0` | Üz detalı |
+| `hair` | `0..27` | `1` | Saç düzümü |
+| `glasses` | `0..19` | `0` | Eynək |
+| `accessory` | `0..18` | `0` | İstəyə bağlıdır. 0 aksesuarsız, 1–12 baş aksesuarı, 13–18 sırğa. Köhnə avatarlarda sahə yoxdursa 0 qəbul edilir. |
+| `detail` | `0..5` | `0` | Üz detalı. Köhnə 3 və 4 dəyərləri mobil tətbiqdə müvafiq olaraq `mustache=1` və `beard=1` kimi oxunur və `detail=0` olur. |
+| `beard` | `0..13` | `0` | Saqqal. 0 saqqalsız, 1 klassik, 2–13 yeni modellər. |
+| `mustache` | `0..13` | `0` | Bığ. 0 bığsız, 1 klassik, 2–13 yeni modellər. Hər iki sahə istəyə bağlıdır və eyni anda seçilə bilər. |
 | `backdrop` | `0..9` | `0` | Fon rəngi |
-| `outfit` | `0..19` | `0` | 6–8 Kəlağayı, Çuxa, Araqçın · 9 Ləzgi · 10 Talış · 11 Arxalıq · 12 Qaqa · 13 Bakı retro · 14 Aşıq · 15 Xan · 16 Şahmatçı · 17 Pilot · 18 Futbolçu · 19 Nar |
+| `outfit` | `0..39` | `0` | 6–8 Kəlağayı, Çuxa, Araqçın · 9 Ləzgi · 10 Talış · 11 Arxalıq · 12 Qaqa · 13 Bakı retro · 14 Aşıq · 15 Xan · 16 Şahmatçı · 17 Pilot · 18 Futbolçu · 19 Nar · 20–25 Peşələr · 26–31 Macəra · 32–39 Təbiət |
 
 - **Server-side XP kilidi:** `outfit == 4` (Kosmonavt) üçün `>= 250 XP`, `outfit == 5` (Çempion) üçün `>= 1000 XP` tələb olunur (istifadəçinin cari `X-Track-Id` və ya bütün istiqamətlərdəki maksimal XP-si üzrə yoxlanıla bilər). Yetərsizsə `403` + `code: "AVATAR_OUTFIT_LOCKED"`.
 
@@ -829,7 +836,7 @@ Backend üçün qəbul meyarı: tək-fənn planı seçilən `planSubjectId`-ni h
 ### 6.F Hibrid avatar saxlanması (3.Q)
 
 - [ ] `PUT /api/v1/users/update` `avatar` (`AvatarConfigDto`) + `profilePhotoFileId` sahələrini bir sorğuda yadda saxlayır (`null` sahələr dəyişmir)
-- [ ] Bütün 13 sahə üçün aralıq yoxlaması və `outfit` XP kilidləri (`4 -> 250 XP`, `5 -> 1000 XP`) serverdə yoxlanır (`403 AVATAR_OUTFIT_LOCKED`)
+- [ ] Bütün 16 sahə üçün aralıq yoxlaması və `outfit` XP kilidləri (`4 -> 250 XP`, `5 -> 1000 XP`) serverdə yoxlanır (`403 AVATAR_OUTFIT_LOCKED`)
 - [ ] `profilePhotoFileId` dəyişəndə faylın sahibliyi yoxlanır və commit-dən sonra köhnə PNG MinIO-dan silinir
 - [ ] `GET /api/v1/gamification/profile` (`ProfileView`) və `GET /api/v1/gamification/leaderboard/{period}` (`Entry`, `Me`) `avatar` + `photoFileId` qaytarır
 - [ ] `GET /api/v1/file-storage/{fileId}/download` / `/url` aktiv avatar şəkilləri üçün digər avtorizə olunmuş istifadəçilərə `403` vermir

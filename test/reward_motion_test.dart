@@ -178,6 +178,22 @@ void main() {
     expect(rewards.state.balance, 25);
   });
 
+  testWidgets('Repeated taps do not charge or open the chest', (tester) async {
+    final rewards = await launch(tester);
+    expect(find.textContaining('dəfə toxun'), findsNothing);
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(chest);
+      await tester.pumpAndSettle();
+      expect(rewards.state.balance, 0);
+      expect(art(tester).hold, 0);
+      expect(find.textContaining('dəfə toxun'), findsNothing);
+    }
+    await holdHint(tester);
+    await tester.pumpAndSettle();
+    expect(rewards.state.balance, rewards.amount(null));
+    expect(chest, findsNothing);
+  });
+
   testWidgets('Early release, cancel and leaving the chest cancel the hold',
       (tester) async {
     final rewards = await launch(tester);

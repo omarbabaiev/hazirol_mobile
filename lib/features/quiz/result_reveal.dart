@@ -1,3 +1,5 @@
+import 'package:hazirol_mobile/core/design_system/widgets/reward_reveal.dart';
+import 'package:hazirol_mobile/features/streak/streak_unfreeze_screen.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reveal_action.dart';
 import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
@@ -25,6 +27,7 @@ class ResultReveal extends StatefulWidget {
     required this.result,
     required this.subject,
     required this.xp,
+    this.xpMultiplier = 1,
     required this.gain,
     this.streak,
     this.details = const SizedBox.shrink(),
@@ -38,6 +41,7 @@ class ResultReveal extends StatefulWidget {
   final QuizAttemptResult result;
   final Subject subject;
   final Future<int>? xp;
+  final int xpMultiplier;
   final CourseGain? gain;
   final RewardState? streak;
   final Widget details;
@@ -54,6 +58,7 @@ class ResultReveal extends StatefulWidget {
 class _ResultRevealState extends State<ResultReveal>
     with SingleTickerProviderStateMixin {
   int step = 0;
+  bool _thawed = false;
   bool _expanded = false;
   late final AnimationController _expandController;
 
@@ -104,14 +109,26 @@ class _ResultRevealState extends State<ResultReveal>
     if (step > 0 && gain == null && !hasInlineSummary) return widget.details;
     final r = widget.result;
     final streak = widget.streak;
+    if (!_thawed &&
+        streak != null &&
+        streak.streak > 0 &&
+        streak.practiceDays.contains(streak.day) &&
+        streak.frozenDays.contains(streak.day - 1)) {
+      return StreakUnfreezeScreen(
+        onComplete: () => setState(() => _thawed = true),
+      );
+    }
     final palette = context.palette;
     final accent = palette.accentFor(widget.subject.accentKey);
     final ink = accent.inkFor(palette.brightness);
     final reduced = MediaQuery.disableAnimationsOf(context);
     final theme = Theme.of(context).textTheme;
     final seconds = r.elapsed.inSeconds;
-    final time =
-        '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}';
+    String timeAt(double p) {
+      final elapsed = (seconds * p).round();
+      return '${elapsed ~/ 60}:${(elapsed % 60).toString().padLeft(2, '0')}';
+    }
+
     final size =
         (MediaQuery.sizeOf(context).shortestSide * .52).clamp(140.0, 230.0);
     return Scaffold(
@@ -147,17 +164,22 @@ class _ResultRevealState extends State<ResultReveal>
                                 child: child)));
                   }
 
-                  final intro = gain == null && !_expanded
-                      ? 1 - Curves.easeInOut.transform(phase(.22, .61))
+                  final perfect = gain == null && r.scorePercent == 100;
+                  final celebrating =
+                      perfect || gain != null || r.earnedStars > 0;
+                  final launch = perfect ? .58 : (gain == null ? .24 : .92);
+                  final jumpTime = phase(launch, .58);
+                  final jump =
+                      celebrating ? 4 * jumpTime * (1 - jumpTime) : 0.0;
+                  final squash = celebrating
+                      ? math.sin(math.pi * phase(launch - .15, .15)) +
+                          .55 * math.sin(math.pi * phase(launch + .58, .17))
                       : 0.0;
-                  final jump = gain == null
-                      ? 0.0
-                      : math.sin(math.pi * phase(1.18, 1.05));
-
                   return AnimatedBuilder(
                     animation: _expandController,
                     builder: (context, _) {
-                      final e = hasInlineSummary ? _expandController.value : 0.0;
+                      final e =
+                          hasInlineSummary ? _expandController.value : 0.0;
                       double expandPhase(double start, double length) =>
                           ((e - start) / length).clamp(0.0, 1.0);
 
@@ -170,45 +192,64 @@ class _ResultRevealState extends State<ResultReveal>
                           ? Curves.easeOut.transform(expandPhase(0.41, 0.59))
                           : 0.0;
 
-                      final mascotStack = Stack(
-                          alignment: Alignment.center,
-                          clipBehavior: Clip.none,
-                          children: [
-                            if (intro > 0)
-                              Transform.rotate(
-                                  angle: -.18,
-                                  child: Container(
-                                      height: size,
-                                      width: double.infinity,
-                                      color: accent.primary
-                                          .withValues(alpha: .28 * intro))),
-                            for (int i = 0; i < 8; i++)
-                              Transform.translate(
-                                  offset: Offset.fromDirection(
-                                      i * math.pi / 4 + .25,
-                                      size *
-                                          (.32 +
-                                              .29 *
-                                                  phase(
-                                                      gain == null ? .45 : 1.44,
-                                                      .95))),
-                                  child: Transform.rotate(
-                                      angle: phase(.5, 2) * math.pi,
-                                      child: Icon(Icons.auto_awesome,
-                                          size: (i.isEven ? 24 : 15) *
-                                              math.sin(math.pi *
-                                                  phase(
-                                                      gain == null ? .45 : 1.44,
-                                                      1.2)),
-                                          color: palette.warning))),
-                            Transform.translate(
-                                offset: Offset(0, -34 * jump),
-                                child: Transform.rotate(
-                                    angle: -.16 * jump,
-                                    child: Transform.scale(
-                                        scale: 1 + .58 * intro + .09 * jump,
-                                        child: fox))),
-                          ]);
+                      final sceneFox = perfect && !reduced
+                          ? HazirolMascot(
+                              size: size,
+                              accent: accent,
+                              mood: t < .48
+                                  ? MascotMood.discovery
+                                  : MascotMood.perfectQuiz,
+                            )
+                          : fox!;
+                      final trophyProgress =
+                          perfect ? (reduced ? 1.0 : phase(.78, .42)) : 0.0;
+                      final mascotStack = CustomPaint(
+                        painter: celebrating && !reduced
+                            ? RewardFlare(phase(launch, 1.08), palette.warning)
+                            : null,
+                        foregroundPainter: perfect && !reduced
+                            ? _PerfectConfetti(phase(.82, 1.3), palette.warning,
+                                accent.primary)
+                            : null,
+                        child: Transform.translate(
+                          offset: Offset(0, -size * .15 * jump),
+                          child: Transform.rotate(
+                            angle: -.085 * jump,
+                            child: Transform.scale(
+                              alignment: Alignment.bottomCenter,
+                              scaleX: 1 + .08 * squash - .035 * jump,
+                              scaleY: 1 - .11 * squash + .07 * jump,
+                              child: Stack(
+                                alignment: Alignment.center,
+                                clipBehavior: Clip.none,
+                                children: [
+                                  sceneFox,
+                                  if (perfect)
+                                    Positioned(
+                                      right: size * .02,
+                                      bottom: size * .06,
+                                      child: ExcludeSemantics(
+                                        child: Opacity(
+                                          opacity: trophyProgress,
+                                          child: Transform.scale(
+                                            scale: Curves.easeOutBack
+                                                .transform(trophyProgress),
+                                            child: Icon(
+                                                Icons.emoji_events_rounded,
+                                                key: const ValueKey(
+                                                    'perfect_result_trophy'),
+                                                color: palette.warning,
+                                                size: size * .32),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
 
                       Widget buildMascotSection() {
                         final section = Padding(
@@ -237,20 +278,20 @@ class _ResultRevealState extends State<ResultReveal>
                       Widget buildHeadlineSection() {
                         final headline = Padding(
                           padding: const EdgeInsets.only(bottom: 36),
-                          child: Text(
-                            intro > .5
-                                ? 'Test bitdi!'
-                                : r.scorePercent == 100
+                          child: RewardSlide(
+                              progress: phase(perfect ? .7 : .16, .44),
+                              child: Text(
+                                r.scorePercent == 100
                                     ? 'Qüsursuz nəticə!'
                                     : r.earnedStars > 0
                                         ? 'Əla iş!'
                                         : 'Bir daha sınayaq!',
-                            textAlign: TextAlign.center,
-                            style: theme.headlineMedium?.copyWith(
-                              color: ink,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
+                                textAlign: TextAlign.center,
+                                style: theme.headlineMedium?.copyWith(
+                                  color: ink,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              )),
                         );
                         if (!hasInlineSummary || e == 0.0) return headline;
                         return ClipRect(
@@ -278,42 +319,68 @@ class _ResultRevealState extends State<ResultReveal>
                               final xp = (snapshot.data ?? 0) > 0
                                   ? snapshot.data
                                   : null;
+                              final boosted =
+                                  xp != null && widget.xpMultiplier > 1;
+                              final bonus = boosted ? phase(.92, .46) : 0.0;
+                              final split =
+                                  widget.xpMultiplier > 1 ? 1.35 : 1.0;
+                              final focus = _expanded
+                                  ? 0.0
+                                  : 1 -
+                                      Curves.easeInOutCubic
+                                          .transform(phase(split, .46));
                               return Row(children: [
                                 ResultStatTile(
+                                    focus: focus,
                                     progress: _expanded
-                                        ? 1.0
-                                        : ((t - 1.15) / .68).clamp(0.0, 1.0),
-                                    title: xp != null ? 'XP' : 'Düzgün',
+                                        ? 1
+                                        : phase(perfect ? 1.05 : .46, .52),
+                                    title: boosted && bonus > 0
+                                        ? '${widget.xpMultiplier}× XP'
+                                        : xp != null
+                                            ? 'XP'
+                                            : 'Düzgün',
                                     icon: xp != null
-                                        ? const AppSvgIcon(
-                                            AppIconAssets.xpBolt,
+                                        ? const AppSvgIcon(AppIconAssets.xpBolt,
                                             size: 28)
                                         : const Icon(
                                             Icons.check_circle_rounded),
-                                    color: palette.warning,
-                                    value: (p) => xp != null
-                                        ? '+${(xp * p).round()}'
-                                        : '${(r.correctCount * p).round()}/${r.totalCount}'),
+                                    color: Color.lerp(palette.warning,
+                                        const Color(0xffb882ff), bonus)!,
+                                    value: (p) {
+                                      if (xp == null) {
+                                        return '${(r.correctCount * p).round()}/${r.totalCount}';
+                                      }
+                                      final base = boosted
+                                          ? xp ~/ widget.xpMultiplier
+                                          : xp;
+                                      final count = boosted
+                                          ? Curves.easeOut
+                                              .transform(phase(.46, .36))
+                                          : p;
+                                      final total = base * count +
+                                          (xp - base) *
+                                              Curves.easeOut.transform(bonus);
+                                      return '+${total.round()}';
+                                    }),
                                 const SizedBox(width: 10),
                                 ResultStatTile(
-                                    progress: _expanded
-                                        ? 1.0
-                                        : ((t - 1.86) / .68).clamp(0.0, 1.0),
+                                    progress:
+                                        _expanded ? 1 : phase(split + .33, .54),
                                     title: 'Dəqiqlik',
-                                    icon: const Icon(
-                                        Icons.track_changes_rounded),
+                                    icon:
+                                        const Icon(Icons.track_changes_rounded),
                                     color: palette.success,
                                     value: (p) =>
                                         '${(r.scorePercent * p).round()}%'),
                                 const SizedBox(width: 10),
                                 ResultStatTile(
-                                    progress: _expanded
-                                        ? 1.0
-                                        : ((t - 2.57) / .68).clamp(0.0, 1.0),
+                                    progress:
+                                        _expanded ? 1 : phase(split + .53, .54),
                                     title: 'Vaxt',
                                     icon: const Icon(Icons.timer_rounded),
                                     color: accent.primary,
-                                    value: (_) => time),
+                                    value: timeAt),
                               ]);
                             },
                           );
@@ -351,7 +418,8 @@ class _ResultRevealState extends State<ResultReveal>
                             )
                           : RevealAction(
                               key: const ValueKey('reveal_next_action'),
-                              progress: t / 3.4,
+                              progress:
+                                  streak == null ? t / 3.4 : phase(1.38, 1.95),
                               child: TactileButton(
                                 label: 'NÖVBƏTİ',
                                 fontSize: FeedbackBannerSheet.buttonFontSize,
@@ -412,38 +480,8 @@ class _ResultRevealState extends State<ResultReveal>
                                               streak.streak > 0 &&
                                               streak.practiceDays
                                                   .contains(streak.day))
-                                            appear(
-                                              2.8,
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                    top: 20),
-                                                child: Column(children: [
-                                                  Row(
-                                                      mainAxisAlignment:
-                                                          MainAxisAlignment
-                                                              .center,
-                                                      children: [
-                                                        const AppSvgIcon(
-                                                            AppIconAssets
-                                                                .streakFlame),
-                                                        const SizedBox(
-                                                            width: 6),
-                                                        Text(
-                                                            '${streak.streak} günlük seriya',
-                                                            style: theme
-                                                                .titleMedium),
-                                                      ]),
-                                                  const SizedBox(height: 8),
-                                                  WeeklyStreakStrip(
-                                                      dates:
-                                                          streak.practiceDays,
-                                                      repairs: {
-                                                        ...streak.repairs,
-                                                        ...streak.frozenDays
-                                                      }),
-                                                ]),
-                                              ),
-                                            ),
+                                            _StreakRecap(
+                                                streak, phase(2.05, 1.35)),
                                         ] else ...[
                                           appear(
                                               .1,
@@ -457,9 +495,8 @@ class _ResultRevealState extends State<ResultReveal>
                                                   style: theme.headlineMedium
                                                       ?.copyWith(
                                                           color: ink,
-                                                          fontWeight:
-                                                              FontWeight
-                                                                  .w900))),
+                                                          fontWeight: FontWeight
+                                                              .w900))),
                                           const SizedBox(height: 18),
                                           appear(
                                             .35,
@@ -520,6 +557,7 @@ class _ResultRevealState extends State<ResultReveal>
 /// Framed animated stat tile matching the Duolingo-inspired result reveal.
 class ResultStatTile extends StatelessWidget {
   const ResultStatTile({
+    this.focus = 0,
     super.key,
     required this.progress,
     required this.title,
@@ -528,7 +566,7 @@ class ResultStatTile extends StatelessWidget {
     required this.value,
   });
 
-  final double progress;
+  final double progress, focus;
   final String title;
   final Widget icon;
   final Color color;
@@ -537,7 +575,7 @@ class ResultStatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = progress.clamp(0.0, 1.0);
-    final pop = Curves.easeOutBack.transform(p);
+
     final palette = context.palette;
     final ink = palette.brightness == Brightness.dark
         ? (color.computeLuminance() < 0.14
@@ -545,70 +583,163 @@ class ResultStatTile extends StatelessWidget {
             : color)
         : Color.lerp(color, Colors.black, .38)!;
     return Expanded(
-      child: Opacity(
-        opacity: (p * 4).clamp(0.0, 1.0),
-        child: Transform.scale(
-          scale: .55 + .45 * pop,
-          child: Container(
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            padding: const EdgeInsets.all(3),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: FittedBox(
-                    child: Text(
-                      title.replaceAll('i', 'İ').toUpperCase(),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                        color: AppColors.onAccent(color),
+      child: LayoutBuilder(
+          builder: (_, box) => Transform.translate(
+                offset: Offset((box.maxWidth + 10) * focus, 0),
+                child: FractionallySizedBox(
+                  widthFactor: 1 + .72 * focus,
+                  child: RewardSlide(
+                    progress: p,
+                    distance: 42,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      padding: const EdgeInsets.all(3),
+                      child: Column(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: FittedBox(
+                              child: Text(
+                                title.replaceAll('i', 'İ').toUpperCase(),
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12,
+                                  color: AppColors.onAccent(color),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: palette.surface,
+                              borderRadius: BorderRadius.circular(13),
+                            ),
+                            child: Column(
+                              children: [
+                                SizedBox(
+                                  height: 28,
+                                  child: Center(
+                                    child: IconTheme(
+                                      data: IconThemeData(color: ink, size: 28),
+                                      child: icon,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    value(Curves.easeOut.transform(p)),
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 21,
+                                      color: ink,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
-                Container(
-                  width: double.infinity,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: palette.surface,
-                    borderRadius: BorderRadius.circular(13),
-                  ),
-                  child: Column(
-                    children: [
-                      SizedBox(
-                        height: 28,
-                        child: Center(
-                          child: IconTheme(
-                            data: IconThemeData(color: ink, size: 28),
-                            child: icon,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          value(Curves.easeOut.transform(p)),
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 21,
-                            color: ink,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+              )),
     );
   }
+}
+
+class _StreakRecap extends StatelessWidget {
+  const _StreakRecap(this.streak, this.t);
+
+  final RewardState streak;
+  final double t;
+
+  @override
+  Widget build(BuildContext context) {
+    final fire = const Interval(.12, .48).transform(t);
+    final pulse = math.sin(math.pi * fire);
+    final days = streak.streak - (fire < .46 ? 1 : 0);
+    final palette = context.palette;
+    return Padding(
+      padding: const EdgeInsets.only(top: 20),
+      child: Column(children: [
+        RewardSlide(
+          progress: const Interval(0, .3).transform(t),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Transform.scale(
+                scale: 1 + .42 * pulse,
+                child: CustomPaint(
+                  painter: RewardFlare(
+                      const Interval(.21, .8).transform(t), palette.warning),
+                  child: AppSvgIcon(AppIconAssets.streakFlame,
+                      size: 30, color: fire < .35 ? palette.muted : null),
+                )),
+            const SizedBox(width: 8),
+            Flexible(
+                child: Transform.scale(
+                    scale: 1 + .12 * pulse,
+                    child: Text('$days günlük seriya',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(
+                                color: Color.lerp(
+                                    palette.muted, palette.ink, fire))))),
+          ]),
+        ),
+        const SizedBox(height: 8),
+        RewardSlide(
+            progress: const Interval(.35, .72).transform(t),
+            child: WeeklyStreakStrip(
+              reveal: const Interval(.44, 1).transform(t),
+              dates: streak.practiceDays,
+              repairs: {...streak.repairs, ...streak.frozenDays},
+            )),
+      ]),
+    );
+  }
+}
+
+/// A finite burst kept on the result timeline, with no repeating ticker.
+class _PerfectConfetti extends CustomPainter {
+  const _PerfectConfetti(this.progress, this.gold, this.accent);
+  final double progress;
+  final Color gold, accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (progress <= 0 || progress >= 1) return;
+    final paint = Paint();
+    for (var i = 0; i < 18; i++) {
+      final angle = math.pi * (1.05 + (i / 17) * .9);
+      final distance = size.width * (.28 + (i % 4) * .07) * progress;
+      final position = size.center(Offset.zero) +
+          Offset.fromDirection(angle, distance) +
+          Offset(0, size.height * .35 * progress * progress);
+      paint.color = (i.isEven ? gold : accent)
+          .withValues(alpha: (1 - progress).clamp(0.0, 1.0));
+      canvas.save();
+      canvas.translate(position.dx, position.dy);
+      canvas.rotate(i.toDouble() + progress * 5);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(
+              const Rect.fromLTWH(-3, -5, 6, 10), const Radius.circular(2)),
+          paint);
+      canvas.restore();
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PerfectConfetti oldDelegate) =>
+      oldDelegate.progress != progress ||
+      oldDelegate.gold != gold ||
+      oldDelegate.accent != accent;
 }

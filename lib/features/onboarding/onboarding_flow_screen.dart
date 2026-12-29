@@ -34,6 +34,7 @@ import 'package:hazirol_mobile/features/quiz/result_reveal.dart';
 import 'package:hazirol_mobile/features/quiz/widgets/answer_streak_overlay.dart';
 import 'package:hazirol_mobile/features/quiz/widgets/feedback_banner_sheet.dart';
 import 'package:hazirol_mobile/features/quiz/widgets/question_feedback_actions.dart';
+import 'package:hazirol_mobile/features/quiz/widgets/question_header.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
 class OnboardingFlowScreen extends StatefulWidget {
@@ -134,23 +135,14 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
     }
     _asking = false;
     _controller.setReminders(enableReminders);
+    final store = AppScope.maybeOf(context)?.profileStore;
     if (enableReminders) {
-      final store = AppScope.maybeOf(context)?.profileStore;
-      if (push != null) {
-        await push.setReminderTime(
-          _controller.reminderHour,
-          _controller.reminderMinute,
-          store: store,
-        );
-      } else if (store != null) {
-        await PushNotificationCoordinator.writeReminderTime(
-          store,
-          _controller.reminderHour,
-          _controller.reminderMinute,
-        );
-      }
-      if (!mounted) return;
+      await store?.write(PushNotificationCoordinator.onboardingTimeKey,
+          _controller.reminderTimeLabel);
+    } else {
+      await store?.remove(PushNotificationCoordinator.onboardingTimeKey);
     }
+    if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => AuthChoiceScreen(
@@ -441,50 +433,6 @@ class _TrackStep extends StatelessWidget {
                     ),
                   ),
                 ],
-                for (final item in const [
-                  ('Sürücülük vəsiqəsi', PhosphorIconsDuotone.car),
-                  ('Dövlət qulluğu', PhosphorIconsDuotone.bank),
-                  ('Şahmat', PhosphorIconsDuotone.crown),
-                ]) ...[
-                  const SizedBox(height: AppSpacing.md),
-                  AnimatedStaggerItem(
-                      index: 1,
-                      child: Semantics(
-                        enabled: false,
-                        button: true,
-                        container: true,
-                        child: Container(
-                          padding: const EdgeInsets.all(AppSpacing.lg),
-                          decoration: BoxDecoration(
-                              color: palette.surface,
-                              borderRadius: BorderRadius.circular(AppRadius.lg),
-                              border:
-                                  Border.all(color: palette.border, width: 2)),
-                          child: Row(children: [
-                            PhosphorIcon(item.$2,
-                                size: 40, color: palette.muted),
-                            const SizedBox(width: AppSpacing.md),
-                            Expanded(
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                  Text(item.$1,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(color: palette.muted)),
-                                  Text('Tezliklə',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(color: palette.muted)),
-                                ])),
-                            const AppSvgIcon(AppIconAssets.nodeLock, size: 22),
-                          ]),
-                        ),
-                      )),
-                ],
               ],
             ),
           ),
@@ -687,6 +635,45 @@ class _DailyGoalStep extends StatelessWidget {
   }
 }
 
+class _DiagnosticHint extends StatefulWidget {
+  const _DiagnosticHint({required this.accent, required this.message});
+
+  final SubjectAccent accent;
+  final String message;
+
+  @override
+  State<_DiagnosticHint> createState() => _DiagnosticHintState();
+}
+
+class _DiagnosticHintState extends State<_DiagnosticHint> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        QuestionHintButton(
+          label: _open ? 'İpucunu gizlət' : 'İzidən ipucu',
+          onPressed: () {
+            setState(() => _open = !_open);
+            if (_open) {
+              AppHaptics.light();
+              Sfx.quizHint.play();
+            }
+          },
+        ),
+        if (_open)
+          MascotSpeechHeader(
+            accent: widget.accent,
+            message: widget.message,
+            mood: MascotMood.hint,
+          ),
+      ],
+    );
+  }
+}
+
 class _DiagnosticQuizStep extends StatelessWidget {
   const _DiagnosticQuizStep({
     required this.controller,
@@ -729,7 +716,7 @@ class _DiagnosticQuizStep extends StatelessWidget {
             onPressed: controller.nextFromQuestion,
           )
         : TactileButton(
-            label: 'YOXLA',
+            label: 'NÖVBƏTİ',
             backgroundColor: accent.primary,
             shadowColor: accent.shadow,
             fontSize: FeedbackBannerSheet.buttonFontSize,
@@ -813,34 +800,13 @@ class _DiagnosticQuizStep extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.md),
               ],
-              Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(question.prompt,
-                        style: Theme.of(context).textTheme.titleLarge),
-                    if (question.hint != null)
-                      ExpansionTile(
-                        key: ValueKey(controller.isChecked),
-                        enabled: !controller.isChecked,
-                        tilePadding: EdgeInsets.zero,
-                        shape: const Border(),
-                        onExpansionChanged: (open) {
-                          if (open) {
-                            AppHaptics.light();
-                            Sfx.quizHint.play();
-                          }
-                        },
-                        title: const Text('İzidən ipucu'),
-                        children: [
-                          MascotSpeechHeader(
-                            accent: accent,
-                            message: question.hint!,
-                            mood: MascotMood.hint,
-                          ),
-                        ],
-                      ),
-                  ]),
-              const SizedBox(height: AppSpacing.sm),
+              QuestionHeader(topic: 'İlkin yoxlama', prompt: question.prompt),
+              if (!controller.isChecked && question.hint != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                _DiagnosticHint(accent: accent, message: question.hint!),
+                const SizedBox(height: AppSpacing.sm),
+              ] else
+                const SizedBox(height: AppSpacing.lg),
               for (var i = 0; i < question.options.length; i++) ...[
                 if (i > 0) const SizedBox(height: AppSpacing.sm + 2),
                 TactileOptionCard(

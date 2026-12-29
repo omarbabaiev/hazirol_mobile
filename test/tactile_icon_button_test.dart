@@ -124,20 +124,40 @@ void main() {
 
   testWidgets('ChunkyProgressBar with animate=false updates immediately',
       (tester) async {
+    final progress = ValueNotifier<int>(25);
+    addTearDown(progress.dispose);
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.dark(),
-        home: const Scaffold(
-          body: ChunkyProgressBar(
-            value: 0.65,
-            animate: false,
-            label: '65%',
+        home: Scaffold(
+          body: ValueListenableBuilder<int>(
+            valueListenable: progress,
+            builder: (_, percent, __) => ChunkyProgressBar(
+              value: percent / 100,
+              animate: false,
+              label: '$percent%',
+            ),
           ),
         ),
       ),
     );
 
-    expect(find.text('65%'), findsNWidgets(2));
-    expect(find.byType(TweenAnimationBuilder<double>), findsNothing);
+    final bar = find.byType(ChunkyProgressBar);
+    final fill =
+        find.descendant(of: bar, matching: find.byType(FractionallySizedBox));
+    expect(find.text('25%'), findsOneWidget);
+    expect(tester.getSize(fill).width,
+        closeTo(tester.getSize(bar).width * .25, .01));
+
+    progress.value = 65;
+    await tester.pump();
+    expect(find.text('25%'), findsNothing);
+    expect(find.text('65%'), findsOneWidget);
+    expect(tester.getSize(fill).width,
+        closeTo(tester.getSize(bar).width * .65, .01));
+    expect(
+        find.descendant(
+            of: bar, matching: find.byType(TweenAnimationBuilder<double>)),
+        findsNothing);
   });
 }

@@ -54,10 +54,7 @@ class SettingsPage extends StatelessWidget {
         leading: close
             ? const IziCloseButton(tooltip: 'Ayarları bağla')
             : const BackButton(),
-        title: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(title,
-                style: settingsLabel(context).copyWith(fontSize: 19))),
+        title: FittedBox(fit: BoxFit.scaleDown, child: Text(title)),
         bottom: PreferredSize(
             preferredSize: const Size.fromHeight(2),
             child: Divider(height: 2, thickness: 2, color: p.border)),
@@ -162,7 +159,8 @@ class SettingsRow extends StatelessWidget {
 
 class SettingsToggle extends StatelessWidget {
   const SettingsToggle(this.label,
-      {super.key, required this.value, required this.onChanged});
+      {super.key, this.description, required this.value, required this.onChanged});
+  final String? description;
   final String label;
   final bool value;
   final ValueChanged<bool>? onChanged;
@@ -179,6 +177,7 @@ class SettingsToggle extends StatelessWidget {
       enabled: onChanged != null,
       child: SettingsRow(
         label,
+        description: description,
         onTap: onChanged == null ? null : () => onChanged!(!value),
         trailing: SizedBox(
             width: 54,

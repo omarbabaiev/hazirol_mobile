@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'avatar_style.dart';
 
+part 'avatar_wardrobe.dart';
+part 'avatar_styling.dart';
+part 'avatar_face.dart';
+
 /// Renders [style] offscreen to a square PNG byte buffer (default 512x512).
 Future<Uint8List> renderAvatarPng(
   AvatarStyle style, {
@@ -162,9 +166,11 @@ class _Illustration {
           dark(fabric, .28));
     }
     if (suit != 1 && suit != 4 && !wearsScarf(suit)) {
+      if (cut >= 10) backLocks();
       if (cut == 3 || cut == 7) box(37, 49, 166, 176, 56, dark(hair));
-      if (cut == 4 && suit < 7) dot(120, 40, 33, dark(hair));
-      if (cut == 6 && suit < 7) both(() => dot(58, 51, 33, dark(hair)));
+      final showBuns = suit < 7 && !const {1, 2}.contains(s[Feature.accessory]);
+      if (cut == 4 && showBuns) dot(120, 40, 33, dark(hair));
+      if (cut == 6 && showBuns) both(() => dot(58, 51, 33, dark(hair)));
     }
     body();
     c.save();
@@ -190,7 +196,7 @@ class _Illustration {
     } else {
       box(52, 57, 136, 133, 47, skin);
     }
-    if (s[Feature.detail] == 4) {
+    if (s[Feature.beard] == 1) {
       shape(
           Path()
             ..moveTo(52, 121)
@@ -202,7 +208,9 @@ class _Illustration {
             ..quadraticBezierTo(56, 197, 52, 148)
             ..close(),
           hair);
-      box(96, 143, 48, 26, 13, skin);
+      box(96, 143, 48, s[Feature.mustache] == 0 ? 32 : 36, 13, skin);
+    } else if (s[Feature.beard] > 1) {
+      beard(s[Feature.beard]);
     }
     if (wearsScarf(suit)) {
       shape(
@@ -219,6 +227,7 @@ class _Illustration {
     }
     face();
     headwear();
+    accessory();
     c.restore();
     if (suit == ashig) saz();
   }
@@ -236,6 +245,7 @@ class _Illustration {
       pomegranate => ruby,
       qaqa => charcoal,
       bakuRetro => tweed,
+      >= chef => costumeColor,
       _ when isNationalOutfit(suit) => fabric,
       _ => s.color(Feature.shirt)
     };
@@ -284,6 +294,17 @@ class _Illustration {
     }
     c.restore();
     box(95, 164, 50, 54, 24, shade);
+    if (top >= 6 || suit >= chef) {
+      c.save();
+      c.clipPath(body);
+      if (top >= 6) {
+        garment(top, color);
+      } else {
+        uniform(color);
+      }
+      c.restore();
+      return;
+    }
     if (isNationalOutfit(suit)) traditionalCoat();
     if (suit == qaqa || suit == bakuRetro) cityJacket();
     if (suit == chess || suit == football) {
@@ -460,6 +481,7 @@ class _Illustration {
 
   void fringe() {
     if (cut == 0) return;
+    if (cut >= 10) return frontLocks();
     if (cut == 2) {
       for (final (x, y, r) in const <(double, double, double)>[
         (58, 81, 25),
@@ -553,6 +575,10 @@ class _Illustration {
       _ => -pose.rise * .5,
     };
     for (final x in [96.0, 144.0]) {
+      if (eyes >= 6) {
+        expressiveEye(eyes, x, brow);
+        continue;
+      }
       final closed = eyes == 2 || eyes == 1 && x > 120;
       if (closed || pose.blink > .88) {
         shape(
@@ -615,13 +641,6 @@ class _Illustration {
         });
       case 2:
         both(() => box(65, 138, 24, 11, 6, Color(0x99ee5965)));
-      case 3:
-        both(() => shape(
-            Path()
-              ..moveTo(120, 145)
-              ..cubicTo(109, 137, 99, 151, 90, 146)
-              ..quadraticBezierTo(97, 164, 120, 150),
-            hair));
       case 5:
         star(163, 148, 10, gold);
     }
@@ -632,8 +651,16 @@ class _Illustration {
       AvatarMood.defeat => -1,
       _ => s[Feature.mouth],
     };
-    final y = s[Feature.detail] == 3 ? 158.0 : 151.0;
+    final mustacheId = s[Feature.mustache];
+    final y = switch (mustacheId) {
+      0 => 151.0,
+      3 || 7 || 10 => 160.0,
+      _ => 158.0,
+    };
+    if (mustacheId != 0) mustache(mustacheId);
     switch (mouth) {
+      case >= 6:
+        expressiveMouth(mouth, y);
       case -1:
         shape(
             Path()
@@ -673,6 +700,7 @@ class _Illustration {
     }
     final g = s[Feature.glasses];
     if (g == 0) return;
+    if (g >= 6) return eyewear(g);
     final rim = [ink, ink, navy, ink, Color(0xffc73d63), Color(0xff057e86)][g];
     box(116, 114, 8, 6, 3, rim);
     both(() {
@@ -1001,6 +1029,7 @@ class _Illustration {
   }
 
   void headwear() {
+    if (suit >= chef) return costumeHat();
     switch (suit) {
       case ashig:
         papakh();

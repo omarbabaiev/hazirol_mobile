@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/features/feed/activity_view.dart';
 import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
 import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
 import 'package:hazirol_mobile/data/mock/mock_leaderboard_repository.dart';
@@ -138,143 +139,45 @@ void openProfile(
 }
 
 class FeedActivity extends StatelessWidget {
-  const FeedActivity({super.key, required this.following});
+  const FeedActivity({super.key, required this.following, this.unread = true});
+  final bool unread;
   final Map<FeedPerson, ValueNotifier<bool>> following;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
-    final isDark = p.brightness == Brightness.dark;
-    final badgeBg = isDark ? const Color(0xFF482A16) : const Color(0xFFFFE8CE);
-    final badgeInk = isDark ? const Color(0xFFFFB966) : const Color(0xFF843700);
-
-    return Scaffold(
-      backgroundColor: p.canvas,
-      appBar: AppBar(
-        centerTitle: true,
-        title: const Text('Bildirişlər'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(2),
-          child: Divider(height: 2, thickness: 2, color: p.border),
-        ),
-      ),
+    return ActivityScaffold(
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+        padding: const EdgeInsets.only(bottom: 28),
         children: [
-          Center(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(
-                color: badgeBg,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(
-                'Nümunə bildirişlər',
-                style: theme.labelMedium?.copyWith(
-                  color: badgeInk,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+          const ActivityHeading('Bu gün'),
+          ActivityRow(
+            art: const ActivityAvatar(FeedAvatar(FeedPerson.aysel, radius: 25)),
+            title: FeedPerson.aysel.name,
+            detail: 'Nəticəni bəyəndi',
+            time: '12 dəq',
+            unread: unread,
+            onTap: () => openProfile(
+                context, FeedPerson.aysel, following[FeedPerson.aysel]!),
           ),
-          const SizedBox(height: 14),
-          Container(
-            decoration: BoxDecoration(
-              color: p.surface,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: AppColors.iziOrange, width: 2),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0xFFD36A0A),
-                  offset: Offset(0, 3),
-                ),
-              ],
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: () => openProfile(
-                    context, FeedPerson.aysel, following[FeedPerson.aysel]!),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: [
-                      const FeedAvatar(FeedPerson.aysel),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Aysel nəticəni bəyəndi',
-                              style: theme.titleMedium,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '12 dəq əvvəl',
-                              style: theme.bodySmall?.copyWith(color: p.muted),
-                            ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: AppColors.iziOrange,
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Icon(Icons.chevron_right_rounded, color: p.muted),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+            child: Text('Nümunə bildirişlər',
+                textAlign: TextAlign.center,
+                style: theme.bodyMedium?.copyWith(color: p.muted)),
           ),
-          const SizedBox(height: 20),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-            decoration: BoxDecoration(
-              color: p.surface,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: p.borderStrong, width: 1.8),
-              boxShadow: [
-                BoxShadow(color: p.border, offset: const Offset(0, 3)),
-              ],
-            ),
-            child: Column(
-              children: [
-                Image.asset(
-                  'assets/images/izi_wink.png',
-                  height: 82,
-                  excludeFromSemantics: true,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  'Bütün bildirişləri gördün!',
-                  textAlign: TextAlign.center,
-                  style: theme.titleMedium,
-                ),
-              ],
-            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
+            child: Text('Tanıya biləcəyin insanlar', style: theme.titleMedium),
           ),
-          const SizedBox(height: 24),
-          Text(
-            'Tanıya biləcəyin insanlar',
-            style: theme.titleMedium,
-          ),
-          const SizedBox(height: 10),
           for (final person in [
             FeedPerson.murad,
             FeedPerson.nigar,
             FeedPerson.omar
           ]) ...[
             Container(
-              margin: const EdgeInsets.only(bottom: 10),
+              margin: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               decoration: BoxDecoration(
                 color: p.surface,
                 borderRadius: BorderRadius.circular(18),

@@ -238,7 +238,10 @@ Mövcud `UpdateUserRequest`-ə əlavə:
   "hairColor": 0,
   "hair": 1,
   "glasses": 0,
+  "accessory": 0,
   "detail": 0,
+  "beard": 0,
+  "mustache": 0,
   "backdrop": 0,
   "outfit": 0
 }
@@ -250,15 +253,18 @@ Mövcud `UpdateUserRequest`-ə əlavə:
 | `fabric` | `0..4` | `0` | Milli parça rəngi |
 | `skin` | `0..14` | `11` | Dəri tonu |
 | `shirt` | `0..9` | `0` | Üst geyim rəngi |
-| `top` | `0..5` | `0` | Üst geyim növü |
-| `eyes` | `0..5` | `0` | Baxış |
-| `mouth` | `0..5` | `0` | Təbəssüm |
+| `top` | `0..23` | `0` | Üst geyim növü |
+| `eyes` | `0..17` | `0` | Baxış |
+| `mouth` | `0..17` | `0` | Ağız |
 | `hairColor` | `0..9` | `0` | Saç rəngi |
-| `hair` | `0..9` | `1` | Saç düzümü |
-| `glasses` | `0..5` | `0` | Eynək |
-| `detail` | `0..5` | `0` | Üz detalı |
+| `hair` | `0..27` | `1` | Saç düzümü |
+| `glasses` | `0..19` | `0` | Eynək |
+| `accessory` | `0..18` | `0` | İstəyə bağlıdır. 0 aksesuarsız, 1–12 baş aksesuarı, 13–18 sırğa. Köhnə avatarlarda sahə yoxdursa 0 qəbul edilir. |
+| `detail` | `0..5` | `0` | Üz detalı. Köhnə 3 və 4 dəyərləri mobil tətbiqdə müvafiq olaraq `mustache=1` və `beard=1` kimi oxunur və `detail=0` olur. |
+| `beard` | `0..13` | `0` | Saqqal. 0 saqqalsız, 1 klassik, 2–13 yeni modellər. |
+| `mustache` | `0..13` | `0` | Bığ. 0 bığsız, 1 klassik, 2–13 yeni modellər. Hər iki sahə istəyə bağlıdır və eyni anda seçilə bilər. |
 | `backdrop` | `0..9` | `0` | Fon rəngi |
-| `outfit` | `0..19` | `0` | `0..5` əsas/xüsusi, `6..19` milli və tematik kostyumlar |
+| `outfit` | `0..39` | `0` | `0..5` əsas/xüsusi, `6..19` milli və tematik kostyumlar, `20..25` peşələr, `26..31` macəra, `32..39` təbiət |
 
 **Server-side XP kilidi:**
 - `outfit == 4` (Kosmonavt) → minimum **`250 XP`** tələb edir (Gümüş liqa).
@@ -290,7 +296,7 @@ X-Track-Id: <trackId>
   "surname": "Məmmədova",
   "displayName": "Aynur Məmmədova",
   "photoFileId": "uuid-or-null",
-  "avatar": { "version": 1, "look": 1, "fabric": 0, "skin": 11, "shirt": 0, "top": 0, "eyes": 0, "mouth": 0, "hairColor": 0, "hair": 9, "glasses": 0, "detail": 2, "backdrop": 0, "outfit": 0 },
+  "avatar": { "version": 1, "look": 1, "fabric": 0, "skin": 11, "shirt": 0, "top": 0, "eyes": 0, "mouth": 0, "hairColor": 0, "hair": 9, "glasses": 0, "accessory": 0, "detail": 2, "beard": 0, "mustache": 0, "backdrop": 0, "outfit": 0 },
   "registeredAt": "2026-10-01T00:00:00Z",
   "totalXp": 1280,
   "rankTier": "RUBY",

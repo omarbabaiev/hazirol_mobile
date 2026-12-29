@@ -1,3 +1,4 @@
+import 'izi_guide.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -20,6 +21,33 @@ double duoCurveAlignment(int step) {
   return (math.sin(step * 1.35) * -0.46).clamp(-0.46, 0.46);
 }
 
+class PathNodeGlossPainter extends CustomPainter {
+  const PathNodeGlossPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 78, size.height / 64);
+    final paint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.22)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.2
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawArc(
+      const Rect.fromLTWH(10, 7, 58, 46),
+      math.pi * 1.12,
+      math.pi * 0.44,
+      false,
+      paint,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(PathNodeGlossPainter oldDelegate) => false;
+}
+
 /// Interactive İzi mascot standing on a subtle ground pad beside the path.
 class DuoSideMascot extends StatelessWidget {
   const DuoSideMascot({
@@ -30,6 +58,8 @@ class DuoSideMascot extends StatelessWidget {
     this.earnedStars = 0,
     required this.pathAlignment,
     this.muted = false,
+    this.guide = false,
+    this.guideOrigin,
   });
 
   final MascotMood mood;
@@ -39,7 +69,8 @@ class DuoSideMascot extends StatelessWidget {
   final double pathAlignment;
   static const topicLabelWidth = 176.0;
   final double size;
-  final bool muted;
+  final bool muted, guide;
+  final GlobalKey? guideOrigin;
 
   String get _pose => switch (mood) {
         MascotMood.sleeping => 'sleep',
@@ -51,12 +82,23 @@ class DuoSideMascot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = context.palette.brightness == Brightness.dark;
-    Widget fox = Image.asset(
-      'assets/images/izi_map_$_pose.png',
-      width: size,
-      height: size,
-      excludeFromSemantics: true,
-    );
+    final deps = AppScope.maybeOf(context);
+    Widget fox = guide && !muted
+        ? (deps == null
+            ? IziGuide(size: size, onPath: true)
+            : ListenableBuilder(
+                listenable: Listenable.merge([
+                  deps.rewards,
+                  deps.outfitRevision,
+                  deps.authRepository.changes
+                ]),
+                builder: (_, __) => IziGuide(size: size, onPath: true)))
+        : Image.asset(
+            'assets/images/izi_map_$_pose.png',
+            width: size,
+            height: size,
+            excludeFromSemantics: true,
+          );
     if (muted) {
       // Map luminance to a narrow blue-grey range, keeping the eyes visible.
       final base = dark ? 12.0 : 83.0;
@@ -80,6 +122,7 @@ class DuoSideMascot extends StatelessWidget {
       );
     }
     final mascot = HazirolMascot(
+      idleMotion: !muted,
       mood: mood,
       artwork: SizedBox(
         width: size,
@@ -139,11 +182,61 @@ class DuoSideMascot extends StatelessWidget {
         child: SizedBox(
           width: space,
           child: Center(
-            child: FittedBox(fit: BoxFit.scaleDown, child: mascot),
+            child: guideOrigin == null || !guide
+                ? FittedBox(fit: BoxFit.scaleDown, child: mascot)
+                : _GuideWalk(
+                    origin: guideOrigin!,
+                    child: FittedBox(fit: BoxFit.scaleDown, child: mascot)),
           ),
         ),
       );
     });
+  }
+}
+
+/// Measure after layout so chest rows and multi-line labels count toward the hop.
+class _GuideWalk extends StatefulWidget {
+  const _GuideWalk({required this.origin, required this.child});
+  final GlobalKey origin;
+  final Widget child;
+  @override
+  State<_GuideWalk> createState() => _GuideWalkState();
+}
+
+class _GuideWalkState extends State<_GuideWalk> {
+  Offset? start;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || MediaQuery.disableAnimationsOf(context)) return;
+      final from = widget.origin.currentContext?.findRenderObject();
+      final to = context.findRenderObject();
+      if (from is! RenderBox ||
+          to is! RenderBox ||
+          !from.hasSize ||
+          !to.hasSize) {
+        setState(() => start = Offset.zero);
+        return;
+      }
+      final delta =
+          to.globalToLocal(from.localToGlobal(from.size.center(Offset.zero))) -
+              to.size.center(Offset.zero);
+      setState(() => start = delta.isFinite ? delta : Offset.zero);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
+    if (start == null) return Opacity(opacity: 0, child: widget.child);
+    return TweenAnimationBuilder<double>(
+        duration: const Duration(milliseconds: 920),
+        tween: Tween(begin: 0, end: 1),
+        child: widget.child,
+        builder: (_, v, child) => Transform.translate(
+            offset: start! * (1 - Curves.easeInOut.transform(v)),
+            child: child));
   }
 }
 
@@ -243,75 +336,75 @@ class DuoPathChestNode extends StatelessWidget {
               child: SizedBox(
                 width: 96,
                 height: 82,
-              child: Stack(
-                alignment: Alignment.center,
-                clipBehavior: Clip.none,
-                children: [
-                  if (unlocked && !claimed)
-                    Container(
-                      width: 72,
-                      height: 54,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(AppRadius.xl),
-                        boxShadow: [
-                          BoxShadow(
-                            color: (accent?.primary ?? AppColors.primary)
-                                .withValues(alpha: isDark ? 0.28 : 0.20),
-                            blurRadius: 18,
-                            spreadRadius: 2,
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (!unlocked)
-                    Opacity(
-                      opacity: isDark ? 0.42 : 0.50,
-                      child: ColorFiltered(
-                        colorFilter: _greyscaleFilter,
-                        child: const AppSvgIcon(
-                          AppIconAssets.iziDailyChest,
-                          size: 68,
-                        ),
-                      ),
-                    )
-                  else if (claimed)
-                    const RewardAnimation(
-                      RewardMotion.legendaryChest,
-                      size: 86,
-                      controller: AlwaysStoppedAnimation(1.0),
-                    )
-                  else
-                    const AppSvgIcon(
-                      AppIconAssets.iziDailyChest,
-                      size: 72,
-                    ),
-                  if (claimed)
-                    Positioned(
-                      right: 8,
-                      bottom: 6,
-                      child: Container(
-                        width: 24,
-                        height: 24,
+                child: Stack(
+                  alignment: Alignment.center,
+                  clipBehavior: Clip.none,
+                  children: [
+                    if (unlocked && !claimed)
+                      Container(
+                        width: 72,
+                        height: 54,
                         decoration: BoxDecoration(
-                          color: AppColors.success,
-                          shape: BoxShape.circle,
-                          border: Border.all(
-                            color: palette.canvas,
-                            width: 2,
-                          ),
-                        ),
-                        child: const Icon(
-                          Icons.check_rounded,
-                          size: 14,
-                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(AppRadius.xl),
+                          boxShadow: [
+                            BoxShadow(
+                              color: (accent?.primary ?? AppColors.primary)
+                                  .withValues(alpha: isDark ? 0.28 : 0.20),
+                              blurRadius: 18,
+                              spreadRadius: 2,
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                ],
+                    if (!unlocked)
+                      Opacity(
+                        opacity: isDark ? 0.42 : 0.50,
+                        child: ColorFiltered(
+                          colorFilter: _greyscaleFilter,
+                          child: const AppSvgIcon(
+                            AppIconAssets.iziDailyChest,
+                            size: 68,
+                          ),
+                        ),
+                      )
+                    else if (claimed)
+                      const RewardAnimation(
+                        RewardMotion.legendaryChest,
+                        size: 86,
+                        controller: AlwaysStoppedAnimation(1.0),
+                      )
+                    else
+                      const AppSvgIcon(
+                        AppIconAssets.iziDailyChest,
+                        size: 72,
+                      ),
+                    if (claimed)
+                      Positioned(
+                        right: 8,
+                        bottom: 6,
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: AppColors.success,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: palette.canvas,
+                              width: 2,
+                            ),
+                          ),
+                          child: const Icon(
+                            Icons.check_rounded,
+                            size: 14,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
         ),
       ),
     );
@@ -396,45 +489,47 @@ class _DuoPathTrophyNodeState extends State<DuoPathTrophyNode> {
                     AppHaptics.light();
                     widget.onTap!();
                   },
-          child: AnimatedContainer(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 85),
-            curve: Curves.easeOut,
-            margin: EdgeInsets.only(
-                top: _pressed ? 3 : 0, bottom: _pressed ? 0 : 3),
-            width: 132,
-            height: 86,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                CustomPaint(
-                  size: const Size(132, 86),
-                  painter: _UnitTrophyPainter(
-                    bodyColor: bodyColor,
-                    shadeColor: shadeColor,
-                    leafColor: leafColor,
-                    highlighted: widget.completed,
+            child: AnimatedContainer(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 85),
+              curve: Curves.easeOut,
+              margin: EdgeInsets.only(
+                  top: _pressed ? 3 : 0, bottom: _pressed ? 0 : 3),
+              width: 132,
+              height: 86,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  CustomPaint(
+                    size: const Size(132, 86),
+                    painter: _UnitTrophyPainter(
+                      bodyColor: bodyColor,
+                      shadeColor: shadeColor,
+                      leafColor: leafColor,
+                      highlighted: widget.completed,
+                    ),
                   ),
-                ),
-                Positioned(
-                  top: 23,
-                  child: widget.crowned
-                      ? const AppSvgIcon(AppIconAssets.crown, size: 26)
-                      : Text(
-                          '${widget.unitNumber}',
-                          style:
-                              Theme.of(context).textTheme.titleLarge?.copyWith(
-                                    color: numberColor,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 20,
-                                  ),
-                        ),
-                ),
-              ],
+                  Positioned(
+                    top: 23,
+                    child: widget.crowned
+                        ? const AppSvgIcon(AppIconAssets.crown, size: 26)
+                        : Text(
+                            '${widget.unitNumber}',
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleLarge
+                                ?.copyWith(
+                                  color: numberColor,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 20,
+                                ),
+                          ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
         ),
       ),
     );

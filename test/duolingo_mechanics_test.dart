@@ -539,6 +539,10 @@ void main() {
         dependencies: deps,
         child: MaterialApp(theme: AppTheme.dark(), home: screen)));
     await tester.pumpAndSettle();
+    if (screen is QuizScreen && screen.practiceIds.isEmpty) {
+      await tester.tap(find.byKey(const Key('quiz_start_with_energy')));
+      await tester.pumpAndSettle();
+    }
   }
 
   Future<void> tap(WidgetTester tester, String label) async {
@@ -565,7 +569,7 @@ void main() {
     await show(tester, await quizScreen(), profileStore: failing);
     for (final q in questions) {
       await tap(tester, q.correctOptionId);
-      await tap(tester, 'YOXLA');
+      await tap(tester, 'NÖVBƏTİ');
       await tap(tester, q == questions.last ? 'NƏTİCƏYƏ BAX' : 'DAVAM ET');
     }
     expect(failing.failures, greaterThan(0));
@@ -623,32 +627,36 @@ void main() {
     start();
     await show(tester, await quizScreen());
     final energy = AppScope.of(tester.element(find.byType(QuizScreen))).energy;
-    await energy.consume(energy.state.current - 1);
+    await energy.consume(energy.state.current - questions.length);
     for (final q in questions) {
       final wrong = q.correctOptionId == 'A' ? 'B' : 'A';
       await tap(tester, q == questions.last ? wrong : q.correctOptionId);
-      await tap(tester, 'YOXLA');
+      await tap(tester, 'NÖVBƏTİ');
       await tap(tester, 'DAVAM ET');
     }
     expect(energy.state.current, 0);
     expect(find.text('Enerjin bitdi'), findsNothing);
     expect(find.text('Səhv təkrarı'), findsOneWidget);
     await tap(tester, questions.last.correctOptionId);
-    await tap(tester, 'YOXLA');
+    await tap(tester, 'NÖVBƏTİ');
     expect(find.text('NƏTİCƏYƏ BAX'), findsOneWidget);
     expect(energy.state.current, 0);
   });
 
   testWidgets(
-      'Quiz renders plain prompt without speech bubble and hint in dock instead of skip',
+      'Quiz shows the hint under the prompt and a centered next action',
       (tester) async {
     start();
     await show(tester, await quizScreen());
     expect(find.byType(IziSpeechBubble), findsNothing);
     expect(find.text('Keç'), findsNothing);
     expect(find.text('İpucu (0)'), findsOneWidget);
+    expect(tester.getCenter(find.text('NÖVBƏTİ')).dx,
+        tester.getCenter(find.byType(QuizScreen)).dx);
+    expect(tester.getBottomLeft(find.text('İpucu (0)')).dy,
+        lessThan(tester.getTopLeft(find.text('A')).dy));
     await tap(tester, questions.first.correctOptionId);
-    await tap(tester, 'YOXLA');
+    await tap(tester, 'NÖVBƏTİ');
     await tester.tap(find.byTooltip('Sualı bildir'));
     await tester.pumpAndSettle();
     await tap(tester, 'Sual aydın deyil');
@@ -669,13 +677,13 @@ void main() {
     expect(rewards.state.balance, 0);
     expect(rewards.state.hintCount, 0);
     await tap(tester, 'A');
-    await tap(tester, 'YOXLA');
+    await tap(tester, 'NÖVBƏTİ');
     await tap(tester, 'DAVAM ET');
     expect(find.text('Səhv təkrarı'), findsOneWidget);
     expect(find.text(questions.first.hint!), findsOneWidget);
     expect(find.text('İpucu (0)'), findsNothing);
     await tap(tester, questions.first.correctOptionId);
-    await tap(tester, 'YOXLA');
+    await tap(tester, 'NÖVBƏTİ');
     await tap(tester, 'NƏTİCƏYƏ BAX');
     expect(progress.attemptCount, 0);
     expect(find.text('0%'), findsOneWidget);
@@ -691,12 +699,19 @@ void main() {
     await tap(tester, 'İpucu (1)');
     expect(find.text(questions.first.hint!), findsOneWidget);
     await tap(tester, questions.first.correctOptionId);
-    await tap(tester, 'YOXLA');
+    await tap(tester, 'NÖVBƏTİ');
     await tap(tester, 'DAVAM ET');
     await tap(tester, 'İpucu (0)');
     expect(find.textContaining('10 almaz çatmır'), findsOneWidget);
     expect(find.text('Al · 10 almaz'), findsNothing);
     expect(find.text(questions[1].hint!), findsNothing);
+  });
+
+  testWidgets('Shop hides the wardrobe but keeps inventory', (tester) async {
+    start();
+    await show(tester, const ShopScreen(), profileStore: store);
+    expect(find.text('İnventar'), findsOneWidget);
+    expect(find.text('İzinin geyimləri'), findsNothing);
   });
 
   testWidgets('Shop chest switches to free tasks after one claim',
@@ -800,7 +815,7 @@ void main() {
     await show(tester, await quizScreen());
     for (final q in questions) {
       await tap(tester, q.correctOptionId);
-      await tap(tester, 'YOXLA');
+      await tap(tester, 'NÖVBƏTİ');
       await tap(tester, q == questions.last ? 'NƏTİCƏYƏ BAX' : 'DAVAM ET');
     }
     for (var i = 0; i < 20 && find.text('NÖVBƏTİ').evaluate().isNotEmpty; i++) {
@@ -836,7 +851,7 @@ void main() {
     expect(quiz.practiceIds, {questions.first.id});
     expect(find.text('1/1'), findsOneWidget);
     await tap(tester, questions.first.correctOptionId);
-    await tap(tester, 'YOXLA');
+    await tap(tester, 'NÖVBƏTİ');
     await tap(tester, 'NƏTİCƏYƏ BAX');
     expect(progress.dueReviewCount, 0);
     expect(progress.attemptCount, 1);

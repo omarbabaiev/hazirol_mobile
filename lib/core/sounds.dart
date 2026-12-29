@@ -29,6 +29,8 @@ enum Sfx {
   quizCorrect('assets/sounds/quiz/quiz_correct.wav'),
   quizHint('assets/sounds/quiz/quiz_hint.wav'),
   quizNext('assets/sounds/quiz/quiz_next.wav'),
+  progressBreak('assets/sounds/quiz/progress_break.wav'),
+  progressRestore('assets/sounds/quiz/progress_restore.wav'),
   quizWrong('assets/sounds/quiz/quiz_wrong.wav'),
   dailyGoalComplete('assets/sounds/streak/daily_goal_complete.wav'),
   streakFire('assets/sounds/streak/streak_fire.wav'),
@@ -43,6 +45,7 @@ enum Sfx {
   star1('assets/sounds/xp/star_1.wav'),
   star2('assets/sounds/xp/star_2.wav'),
   star3('assets/sounds/xp/star_3.wav'),
+  podium('assets/sounds/xp/podium.wav'),
   xpCount('assets/sounds/xp/xp_count.wav'),
   xpGain('assets/sounds/xp/xp_gain.wav');
 
@@ -96,6 +99,8 @@ enum Sfx {
     uiButtonTap,
     quizCorrect,
     quizWrong,
+    progressBreak,
+    progressRestore,
     quizNext,
     quizHint,
     combo3,
@@ -104,13 +109,15 @@ enum Sfx {
   ];
 
   static int _generation = 0;
-  void play() {
+
+  /// Completes when the native player has handled the start request.
+  Future<void> play() async {
     if (!enabled.value ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
     }
     _generation++;
-    _send('play', path);
+    await _send('play', path);
   }
 
   void playLoop(

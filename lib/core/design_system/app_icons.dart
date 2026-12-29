@@ -30,6 +30,7 @@ abstract final class AppIconAssets {
   static const nodeCheck = '$_dir/node_check.svg';
   static const nodeBook = '$_dir/node_book.svg';
   static const nodeLock = '$_dir/node_lock.svg';
+  static const quizTopic = '$_dir/quiz_topic.svg';
   static const unitNotes = '$_dir/unit_notes.svg';
 
   // Gamification & status
@@ -40,6 +41,7 @@ abstract final class AppIconAssets {
   static const starFilled = '$_dir/star_filled.svg';
   static const starEmpty = '$_dir/star_empty.svg';
   static const crown = '$_dir/crown.svg';
+  static const podium = '$_dir/podium.svg';
   static const streakFlame = '$_dir/streak_flame.svg';
   static const diamond = '$_dir/diamond.svg';
   static const xpBolt = '$_dir/xp_bolt.svg';

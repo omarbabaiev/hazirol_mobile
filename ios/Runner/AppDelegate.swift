@@ -1,10 +1,12 @@
 import WidgetKit
+import Photos
+import MessageUI
 import Flutter
 import UIKit
 import AVFoundation
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, MFMessageComposeViewControllerDelegate {
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -12,6 +14,44 @@ import AVFoundation
     GeneratedPluginRegistrant.register(with: self)
     animateLaunchFace()
     if let controller = window?.rootViewController as? FlutterViewController {
+      installShare(controller)
+      FlutterMethodChannel(name: "izi/app_icon", binaryMessenger: controller.binaryMessenger)
+        .setMethodCallHandler { call, result in
+          // WidgetKit can display the scheduled expressions while UIKit is suspended.
+          let defaults = UserDefaults(suiteName: "group.com.hazirol.mobile")
+          if call.method == "scheduleIcons", let deadlines = call.arguments as? [String: Int] {
+            defaults?.set(deadlines, forKey: "iconSchedule")
+            WidgetCenter.shared.reloadTimelines(ofKind: "StudyWidget")
+            result(nil)
+            return
+          }
+          guard call.method == "setIcon", let name = call.arguments as? String,
+                ["IziClassic", "IziWink", "IziStar", "IziCool",
+                 "IziSad", "IziAngry", "IziSpooky"].contains(name) else {
+            result(FlutterMethodNotImplemented)
+            return
+          }
+          if defaults?.object(forKey: "iconSchedule") != nil {
+            defaults?.removeObject(forKey: "iconSchedule")
+            WidgetCenter.shared.reloadTimelines(ofKind: "StudyWidget")
+          }
+          let app = UIApplication.shared
+          let target = name == "IziClassic" ? nil : name
+          guard app.alternateIconName != target else { result(nil); return }
+          guard app.supportsAlternateIcons, app.applicationState == .active else {
+            result(FlutterError(code: "unavailable", message: nil, details: nil))
+            return
+          }
+          app.setAlternateIconName(target) { error in
+            DispatchQueue.main.async {
+              if let error {
+                result(FlutterError(code: "icon", message: error.localizedDescription, details: nil))
+              } else {
+                result(nil)
+              }
+            }
+          }
+        }
       FlutterMethodChannel(name: "com.hazirol.mobile/widgets", binaryMessenger: controller.binaryMessenger)
         .setMethodCallHandler { call, result in
           guard call.method == "refresh", let data = call.arguments as? [String: Int] else {
@@ -30,6 +70,76 @@ import AVFoundation
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
+  private func installShare(_ controller: FlutterViewController) {
+    FlutterMethodChannel(name: "izi/share", binaryMessenger: controller.binaryMessenger)
+      .setMethodCallHandler { [weak controller] call, result in
+        guard let controller,
+              let args = call.arguments as? [String: Any],
+              let png = args["png"] as? FlutterStandardTypedData,
+              let text = args["text"] as? String else { result("fallback"); return }
+        switch call.method {
+        case "save":
+          PHPhotoLibrary.requestAuthorization(for: .addOnly) { access in
+            guard access == .authorized || access == .limited else {
+              DispatchQueue.main.async { result("denied") }
+              return
+            }
+            PHPhotoLibrary.shared().performChanges({
+              PHAssetCreationRequest.forAsset().addResource(with: .photo, data: png.data, options: nil)
+            }) { saved, _ in
+              DispatchQueue.main.async {
+                if saved { result("saved") }
+                else { result(FlutterError(code: "save", message: nil, details: nil)) }
+              }
+            }
+          }
+        case "instagram":
+          guard let appID = args["metaAppId"] as? String,
+                !appID.isEmpty, appID.allSatisfy({ $0.isASCII && $0.isNumber }),
+                let url = URL(string: "instagram-stories://share?source_application=\(appID)"),
+                UIApplication.shared.canOpenURL(url) else {
+            result("fallback")
+            return
+          }
+          UIPasteboard.general.setItems(
+            [["com.instagram.sharedSticker.backgroundImage": png.data]],
+            options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+          UIApplication.shared.open(url) { result($0 ? "opened" : "fallback") }
+        case "messages":
+          guard MFMessageComposeViewController.canSendText(),
+                MFMessageComposeViewController.canSendAttachments() else { result("fallback"); return }
+          let composer = MFMessageComposeViewController()
+          composer.messageComposeDelegate = self
+          composer.body = text
+          guard composer.addAttachmentData(png.data, typeIdentifier: "public.png", filename: "izi.png")
+            else { result("fallback"); return }
+          controller.present(composer, animated: true) { result("opened") }
+        default:
+          // iOS has no public API for selecting another app's share extension.
+          let apps = ["whatsapp": ("WhatsApp", "whatsapp://send"),
+                      "facebook": ("Facebook", "fb://feed")]
+          guard let (name, scheme) = apps[call.method], let url = URL(string: scheme),
+                UIApplication.shared.canOpenURL(url) else { result("fallback"); return }
+          let alert = UIAlertController(title: name,
+            message: "Şəkli kopyalayıb \(name) tətbiqində yapışdıra bilərsən. Mətn və linklə göndərmək üçün paylaşım menyusunu seç.",
+            preferredStyle: .alert)
+          alert.addAction(UIAlertAction(title: "Kopyala və aç", style: .default) { _ in
+            UIPasteboard.general.setItems([["public.png": png.data]],
+              options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(300)])
+            UIApplication.shared.open(url) { result($0 ? "opened" : "fallback") }
+          })
+          alert.addAction(UIAlertAction(title: "Paylaşım menyusu", style: .default) { _ in result("fallback") })
+          alert.addAction(UIAlertAction(title: "Ləğv et", style: .cancel) { _ in result("cancelled") })
+          controller.present(alert, animated: true)
+        }
+      }
+  }
+
+  func messageComposeViewController(_ controller: MFMessageComposeViewController,
+                                    didFinishWith result: MessageComposeResult) {
+    controller.dismiss(animated: true)
+  }
+
   private func animateLaunchFace() {
     guard !UIAccessibility.isReduceMotionEnabled,
           let controller = window?.rootViewController as? FlutterViewController,
@@ -38,9 +148,7 @@ import AVFoundation
           let face = splash.subviews.compactMap({ $0 as? UIImageView }).first,
           let open = face.image?.cgImage else { return }
 
-    let key = FlutterDartProject.lookupKey(forAsset: "assets/images/izi_wink.png")
-    guard let path = Bundle.main.path(forResource: key, ofType: nil),
-          let wink = UIImage(contentsOfFile: path)?.cgImage else { return }
+    guard let wink = UIImage(named: "izi_launch_wink_face")?.cgImage else { return }
 
     // Flutter removes its own splash on the first frame, even mid-wink.
     // Let rendering and the storyboard animation finish in either order.
@@ -71,7 +179,7 @@ import AVFoundation
     // Use the group's local clock so startup work before the first commit
     // can't consume the pause or the wink.
     let motion = CAAnimationGroup()
-    hop.beginTime = 0.25
+    hop.beginTime = 0.10
     hop.duration = 0.65
     blink.beginTime = hop.beginTime
     blink.duration = hop.duration

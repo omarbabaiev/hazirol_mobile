@@ -3,10 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/data/repositories/leaderboard_repository.dart';
+import 'package:hazirol_mobile/features/leaderboard/league_header.dart';
 import 'package:hazirol_mobile/features/leaderboard/weekly_changes.dart';
 import 'package:hazirol_mobile/features/rewards/highlights.dart';
-
-import 'package:hazirol_mobile/features/leaderboard/league_header.dart';
 
 void main() {
   testWidgets('Climb shows the real weekly scores and account league',
@@ -20,7 +19,9 @@ void main() {
               period: LeaderboardPeriod.weekly,
               since: monday,
               myPosition: rank,
+              previousPosition: rank == 6 ? 9 : null,
               myXp: 127,
+              myRankTier: 'GOLD',
               entries: const [
                 LeaderboardEntry(id: 'b', name: 'Nigar', position: 7, xp: 118),
                 LeaderboardEntry(id: 'c', name: 'Emil', position: 20, xp: 4),
@@ -41,62 +42,80 @@ void main() {
         tester.widget<LeagueCup>(find.byType(LeagueCup)).league, League.gold);
   });
 
-  testWidgets('League progress changes at a threshold and ends at İzi',
+  testWidgets('LeagueHeader shows Duolingo tier rules without XP progress bar',
       (tester) async {
-    Widget page(int xp) => MaterialApp(
-        theme: AppTheme.dark(),
-        home: Scaffold(body: LeagueHeader(xp: xp, onNewWeek: () {})));
-    await tester.pumpWidget(page(480));
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: const Scaffold(
+        body: LeagueHeader(
+          rankTier: 'GOLD',
+          promotionZoneSize: 10,
+          demotionZoneSize: 5,
+        ),
+      ),
+    ));
     await tester.pumpAndSettle();
-    expect(find.text('Qızıl liqasına 20 XP qalıb'), findsOneWidget);
-    await tester.pumpWidget(page(500));
+    expect(find.text('Qızıl liqası'), findsOneWidget);
+    expect(find.text('İlk 10 yüksəlir · Son 5 düşür'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: const Scaffold(
+        body: LeagueHeader(
+          rankTier: 'BRONZE',
+          promotionZoneSize: 15,
+          demotionZoneSize: 0,
+        ),
+      ),
+    ));
     await tester.pumpAndSettle();
-    expect(find.text('Zümrüd liqasına 250 XP qalıb'), findsOneWidget);
-    await tester.pumpWidget(page(2500));
+    expect(find.text('Bürünc liqası'), findsOneWidget);
+    expect(find.text('İlk 15 növbəti liqaya yüksəlir'), findsOneWidget);
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: const Scaffold(
+        body: LeagueHeader(
+          rankTier: 'IZI',
+          promotionZoneSize: 0,
+          demotionZoneSize: 5,
+        ),
+      ),
+    ));
     await tester.pumpAndSettle();
-    expect(find.text('Ən yüksək liqadasan!'), findsOneWidget);
+    expect(find.text('İzi liqası'), findsOneWidget);
+    expect(find.text('Ən yüksək liqa · Son 5 düşür'), findsOneWidget);
   });
 
   final week = DateTime.utc(2026, 12, 14);
-  LeaderboardBoardData board(int xp, int position,
-          {int day = 0, bool mock = false, bool confirmed = true}) =>
-      LeaderboardBoardData(
-          period: LeaderboardPeriod.weekly,
-          entries: const [],
-          since: confirmed ? week.add(Duration(days: day)) : null,
-          myXp: xp,
-          myPosition: position,
-          isMock: mock);
-  test('One award per weekly best, scoped by account, period and source', () {
+  test('Only server position changes are shown and nothing is persisted', () {
     final store = MemoryKeyValueStore();
     final changes = WeeklyChanges(store)..select('a');
-    changes.observe('a', board(480, 6), week);
+    final board = LeaderboardBoardData(
+        period: LeaderboardPeriod.weekly,
+        entries: const [],
+        since: week,
+        myPosition: 2,
+        previousPosition: 5,
+        myRankTier: 'GOLD');
+    changes.observe('a', board, week, leagueXp: 510);
+    expect(changes.take().map((e) => e.effect),
+        [Highlight.climb, Highlight.podium]);
+    changes.observe('a', board, week, leagueXp: 510);
     expect(changes.hasPending, isFalse);
-    changes.observe('a', board(510, 2), week);
-    final awards = changes.take();
-    expect(awards.map((e) => e.effect),
-        [Highlight.promotion, Highlight.climb, Highlight.podium]);
-    expect(awards.first.sample, isFalse);
-    expect(awards.first.from, 480);
-    expect(awards.first.to, 510);
-    final again = WeeklyChanges(store)..select('a');
-    again.observe('a', board(480, 6), week);
-    again.observe('a', board(510, 2), week);
-    expect(again.hasPending, isFalse);
-    again.observe('a', board(1000, 1, day: 7), week);
-    expect(again.hasPending, isFalse);
-    again.observe('a', board(1500, 1, mock: true), week);
-    expect(again.hasPending, isFalse);
-    again.observe('a', board(1850, 1, mock: true), week);
-    expect(again.hasPending, isTrue);
-    again.select('b');
-    again.observe('a', board(2900, 1), week);
-    again.observe('b', board(1900, 1), week);
-    expect(again.hasPending, isFalse);
-    again.observe('b', board(2400, 1, confirmed: false), week);
-    expect(again.hasPending, isFalse);
+    expect(store.read<Map>('league_changes:a'), isNull);
+    changes.observe(
+        'a',
+        LeaderboardBoardData(
+            period: LeaderboardPeriod.weekly,
+            entries: const [],
+            since: week,
+            myPosition: 1,
+            myRankTier: 'GOLD'),
+        week);
+    expect(changes.hasPending, isFalse);
   });
-
   testWidgets(
       'Hidden leaderboard waits for a visible destination and shows once',
       (tester) async {
@@ -108,13 +127,20 @@ void main() {
             enabled: enabled,
             child: const Scaffold(body: Text('Test'))));
     await tester.pumpWidget(root(false));
-    changes.observe('a', board(490, 5), week);
-    changes.observe('a', board(510, 5), week);
+    changes.observe(
+        'a',
+        LeaderboardBoardData(
+            period: LeaderboardPeriod.weekly,
+            entries: const [],
+            since: week,
+            myPosition: 5,
+            previousPosition: 8),
+        week);
     await tester.pumpAndSettle();
-    expect(find.text('Qızıl liqası'), findsNothing);
+    expect(find.text('Reytinqdə yüksəliş'), findsNothing);
     await tester.pumpWidget(root(true));
     await tester.pumpAndSettle();
-    expect(find.text('Qızıl liqası'), findsOneWidget);
+    expect(find.text('Reytinqdə yüksəliş'), findsOneWidget);
     await tester.tap(find.text('Keç'));
     await tester.pumpAndSettle();
     expect(find.text('Test'), findsOneWidget);

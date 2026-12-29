@@ -116,7 +116,7 @@ void main() {
     expect(tester.hasRunningAnimations, isFalse);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('İzi əfsanəsi'), 280);
+    await tester.scrollUntilVisible(find.text('HazırOl əfsanəsi'), 280);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
@@ -595,14 +595,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(const Key('quiz_start_with_energy')));
+      await tester.pumpAndSettle();
+
       for (final q in questions) {
         final correctText =
             q.options.firstWhere((o) => o.id == q.correctOptionId).text;
         await tester.ensureVisible(find.text(correctText));
         await tester.tap(find.text(correctText));
         await tester.pump();
-        await tester.ensureVisible(find.text('YOXLA'));
-        await tester.tap(find.text('YOXLA'));
+        await tester.ensureVisible(find.text('NÖVBƏTİ'));
+        await tester.tap(find.text('NÖVBƏTİ'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
         final continueLabel = q == questions.last ? 'NƏTİCƏYƏ BAX' : 'DAVAM ET';

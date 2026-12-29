@@ -77,6 +77,8 @@ abstract final class ApiConstants {
   static const attemptsInProgress = '$_v1/exam/attempts/in-progress';
   static String attempt(String id) =>
       '$_v1/exam/attempts/${Uri.encodeComponent(id)}';
+  static String attemptAbandon(String id) =>
+      '$_v1/exam/attempts/${Uri.encodeComponent(id)}/abandon';
   static String attemptFinish(String id) =>
       '$_v1/exam/attempts/${Uri.encodeComponent(id)}/finish';
   static String attemptResult(String id) =>
@@ -146,11 +148,14 @@ abstract final class ApiConstants {
   static const gamificationMedals = '$_v1/gamification/medals';
   static const gamificationXpHistory = '$_v1/gamification/xp-history';
   static const checkIn = '$_v1/gamification/check-in';
-  static const leaderboardDaily = '$_v1/gamification/leaderboard/daily';
-  static const leaderboardWeekly = '$_v1/gamification/leaderboard/weekly';
-  static const leaderboardMonthly = '$_v1/gamification/leaderboard/monthly';
-  static const leaderboardYearly = '$_v1/gamification/leaderboard/yearly';
-  static const leaderboardAllTime = '$_v1/gamification/leaderboard/all-time';
+  static const pairAttempts = '$_v1/gamification/pair-challenge/attempts';
+  static String pairComplete(String id, int level) =>
+      '$pairAttempts/${Uri.encodeComponent(id)}/levels/$level/complete';
+  static const leaguesCurrent = '$_v1/gamification/leagues/current';
+  static String leagueResultAcknowledge(String resultId) =>
+      '$_v1/gamification/leagues/results/${Uri.encodeComponent(resultId)}/acknowledge';
+  static const leagueResultsHistory =
+      '$_v1/gamification/leagues/results/history';
   static String publicProfile(String userId) =>
       '$_v1/gamification/users/${Uri.encodeComponent(userId)}/public';
 
@@ -175,16 +180,22 @@ abstract final class ApiConstants {
 
   // Social
   static const socialFeed = '$_v1/social/feed';
+  static String socialPost(String postId) =>
+      '$_v1/social/posts/${Uri.encodeComponent(postId)}';
   static const socialStories = '$_v1/social/stories';
   static String socialStorySeen(String storyId) =>
       '$_v1/social/stories/${Uri.encodeComponent(storyId)}/seen';
   static const socialActivity = '$_v1/social/activity';
   static const socialActivityRead = '$_v1/social/activity/read';
+  static const socialActivityReadBatch = '$_v1/social/activity/read-batch';
   static String socialPostAnswer(String postId) =>
       '$_v1/social/posts/${Uri.encodeComponent(postId)}/answer';
   static String socialPostKudos(String postId) =>
       '$_v1/social/posts/${Uri.encodeComponent(postId)}/kudos';
   static const socialSuggestions = '$_v1/social/suggestions';
+  static const socialSuggestionsHidden = '$_v1/social/suggestions/hidden';
+  static String socialSuggestionHidden(String userId) =>
+      '$_v1/social/suggestions/hidden/${Uri.encodeComponent(userId)}';
   static const socialUsersSearch = '$_v1/social/users/search';
   static String socialUserFollow(String userId) =>
       '$_v1/social/users/${Uri.encodeComponent(userId)}/follow';
@@ -192,6 +203,14 @@ abstract final class ApiConstants {
       '$_v1/social/users/${Uri.encodeComponent(userId)}/followers';
   static String socialUserFollowing(String userId) =>
       '$_v1/social/users/${Uri.encodeComponent(userId)}/following';
+  static const socialBlocks = '$_v1/social/blocks';
+  static String socialUserBlock(String userId) =>
+      '$_v1/social/users/${Uri.encodeComponent(userId)}/block';
+  static const socialMutes = '$_v1/social/mutes';
+  static String socialUserMute(String userId) =>
+      '$_v1/social/users/${Uri.encodeComponent(userId)}/mute';
+  static String socialUserReport(String userId) =>
+      '$_v1/social/users/${Uri.encodeComponent(userId)}/report';
 
   // Mobile
   static const mobileHome = '$_v1/mobile/home';

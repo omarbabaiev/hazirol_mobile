@@ -157,7 +157,7 @@ void main() {
     expect(infoText.style?.color, Colors.white);
   });
 
-  testWidgets('Shop exposes energy refill and Energy ad card shows TEZLİKLƏ',
+  testWidgets('Shop exposes energy refill and hides unavailable energy ads',
       (tester) async {
     final store = MemoryKeyValueStore();
     final auth = MockAuthRepository(store: store);
@@ -189,8 +189,8 @@ void main() {
     await tester.tap(refill);
     await tester.pumpAndSettle();
     expect(find.byType(EnergyScreen), findsOneWidget);
-    expect(find.text('TEZLİKLƏ'), findsOneWidget);
-    expect(find.byKey(const Key('energy_watch_ad_card')), findsOneWidget);
+    expect(find.text('TEZLİKLƏ'), findsNothing);
+    expect(find.byKey(const Key('energy_watch_ad_card')), findsNothing);
     expect(
         find.descendant(
           of: find.byKey(const Key('energy_refill_card')),

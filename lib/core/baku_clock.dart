@@ -5,6 +5,11 @@ abstract final class BakuClock {
 
   static DateTime now() => calendar(DateTime.now());
 
+  static Duration untilNextWeek(DateTime instant) {
+    final baku = calendar(instant);
+    return monday(baku).add(const Duration(days: 7)).difference(baku);
+  }
+
   static DateTime monday(DateTime date) =>
       DateTime.utc(date.year, date.month, date.day - date.weekday + 1);
 }

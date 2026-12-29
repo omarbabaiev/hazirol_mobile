@@ -311,3 +311,52 @@ class DiamondSky extends CustomPainter {
       celebrating != oldDelegate.celebrating ||
       focus != oldDelegate.focus;
 }
+
+/// A single shower of gems, launched from behind the selected pack.
+class TreasureReveal extends StatelessWidget {
+  const TreasureReveal(this.pack, {super.key, required this.width});
+  final DemoCredit pack;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final art = Treasure(pack, width: width);
+    if (MediaQuery.disableAnimationsOf(context)) return art;
+    return RepaintBoundary(
+        child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 1420),
+            builder: (_, t, child) =>
+                CustomPaint(painter: _GemSpray(t), child: child),
+            child: art));
+  }
+}
+
+class _GemSpray extends CustomPainter {
+  const _GemSpray(this.phase);
+  final double phase;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    if (w == 0 || phase >= 1) return;
+    final origin = size.center(Offset.zero);
+    for (int i = 0; i < 10; i++) {
+      final t = ((phase - .12 - .038 * i) / .52).clamp(0.0, 1.0);
+      if (t == 0 || t == 1) continue;
+      final side = i.isEven ? -1 : 1;
+      final x = side * (.36 + (i % 5) * .09) * Curves.easeOut.transform(t);
+      final y = (.62 + (i % 3) * .13) * 4 * t * (t - 1) + .32 * t;
+      final pos = origin + Offset(x, y) * w;
+      final r = w * .067 * math.sin(t * math.pi);
+      if (i % 3 == 0) {
+        _glint(canvas, pos, r, _shine);
+      } else {
+        _gem(canvas, pos.dx, pos.dy, r, side * (t * 3 - 1.4));
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GemSpray oldDelegate) => oldDelegate.phase != phase;
+}

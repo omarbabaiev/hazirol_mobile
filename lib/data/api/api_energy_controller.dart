@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:hazirol_mobile/core/app_logger.dart';
 
 import 'package:hazirol_mobile/core/baku_clock.dart';
 import 'package:hazirol_mobile/core/network/api_client.dart';
@@ -109,7 +110,7 @@ class ApiEnergyController extends EnergyController {
         'adBonusStep': snap.adBonusStep,
         'adsRemainingToday': snap.adsRemainingToday,
         'cachedDayOrdinal': snap.cachedDayOrdinal ?? _todayOrdinal,
-      }).catchError((Object _) {}),
+      }).catchError((Object e) => logIgnoredError('api_energy_controller.persist_snapshot', e)),
     );
   }
 
@@ -212,15 +213,20 @@ class ApiEnergyController extends EnergyController {
     final unlimited = jBool(json['unlimited']);
     final lastRecharge = jDate(json['lastRechargeAt']) ?? now;
     final secondsUntilFull = jIntOrNull(json['secondsUntilFull']);
-    final effectiveLastRecharge = (!unlimited &&
-            current < max &&
-            secondsUntilFull != null &&
-            secondsUntilFull >= 0)
-        ? now.subtract(
-            EnergyController.rechargeInterval * (max - current) -
-                Duration(seconds: secondsUntilFull),
-          )
-        : lastRecharge;
+    final nextRecharge = jDate(json['nextRechargeAt']);
+    var effectiveLastRecharge = lastRecharge;
+    if (!unlimited && current < max) {
+      // Anchor both the countdown and projected balance to the same deadline.
+      if (nextRecharge != null) {
+        effectiveLastRecharge =
+            nextRecharge.subtract(EnergyController.rechargeInterval);
+      } else if (secondsUntilFull != null && secondsUntilFull >= 0) {
+        effectiveLastRecharge = now.subtract(
+          EnergyController.rechargeInterval * (max - current) -
+              Duration(seconds: secondsUntilFull),
+        );
+      }
+    }
 
     final next = _RemoteEnergySnapshot(
       current: current,
@@ -312,6 +318,7 @@ class ApiEnergyController extends EnergyController {
     return true;
   }
 
+  @override
   Future<bool> claimAdReward(String nonce) async {
     if (!_auth.isAuthenticated) return false;
     final expectedUserId = _auth.currentUser?.id;

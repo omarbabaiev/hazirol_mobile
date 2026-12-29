@@ -100,6 +100,14 @@ class RewardDemo extends StatelessWidget {
                       const Text(
                           'Sınaq rejimi · Hesabındakı xallar və almazlar dəyişmir.',
                           textAlign: TextAlign.center),
+                      _Tile(
+                          label: 'Animasiya laboratoriyası',
+                          detail: 'Sürət, təkrar və kadr vaxtı',
+                          art: const Icon(Icons.slow_motion_video_rounded),
+                          onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                  builder: (_) => const AnimationLab()))),
                       heading('Animasiya kolleksiyaları'),
                       for (final group in Collection.values)
                         _Tile(

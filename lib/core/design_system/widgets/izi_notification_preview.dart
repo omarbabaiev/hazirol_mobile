@@ -8,7 +8,7 @@ class IziNotificationPreviewCard extends StatelessWidget {
   const IziNotificationPreviewCard({
     super.key,
     this.accent,
-    this.badgeLabel = 'Hazır Ol • Nümunə',
+    this.badgeLabel = 'HazırOl • Nümunə',
     this.timeLabel = '20:00',
     this.title = 'İzi ilə məşq vaxtıdır',
     this.body = 'Bir az vaxtın var? Gəl, bir sualdan başlayaq.',

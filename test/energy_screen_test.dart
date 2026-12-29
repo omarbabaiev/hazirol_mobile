@@ -1,5 +1,16 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:hazirol_mobile/data/api/api_extras_repository.dart';
+import 'package:in_app_purchase/in_app_purchase.dart';
+// The fake implements the platform contract used by the purchase plugin.
+// ignore: depend_on_referenced_packages
+import 'package:in_app_purchase_platform_interface/in_app_purchase_platform_interface.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/features/energy/energy_charge.dart';
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/features/energy/pro_plans.dart';
+import 'package:hazirol_mobile/features/energy/quiz_energy_options.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/app/hazirol_app.dart';
@@ -19,7 +30,9 @@ import 'package:hazirol_mobile/features/quiz/quiz_screen.dart';
 
 Future<AppDependencies> _buildDeps({
   bool signedIn = true,
+  DateTime Function()? energyClock,
   MemoryKeyValueStore? store,
+  ApiExtrasRepository? extras,
 }) async {
   final kv = store ?? MemoryKeyValueStore();
   final auth = MockAuthRepository(store: kv);
@@ -39,10 +52,109 @@ Future<AppDependencies> _buildDeps({
     progressRepository: progress,
     themeController: ThemeController(store: kv),
     highlightStore: kv,
+    energyController: EnergyController(kv, auth: auth, now: energyClock),
+    extrasRepository: extras,
   );
 }
 
+Future<void> _seedDiamonds(AppDependencies deps) async {
+  final user = deps.authRepository.currentUser!;
+  final day = DateTime.utc(
+        DateTime.now().year,
+        DateTime.now().month,
+        DateTime.now().day,
+      ).millisecondsSinceEpoch ~/
+      Duration.millisecondsPerDay;
+  await deps.profileStore.write('v3_rewards_${user.accountKey}', {
+    'day': day,
+    'streak': 3,
+    'balance': 100,
+    'dailyClaimed': false,
+    'goalClaimed': false,
+    'topics': <String>[],
+    'repairedStreak': 0,
+    'best': 3,
+    'repairs': <int>[],
+    'frozenDays': <int>[],
+    'freezeCount': 0,
+    'hintCount': 0,
+  });
+  await deps.rewards.refreshDiamonds();
+}
+
+class _PurchaseStore extends InAppPurchasePlatform {
+  final updates = StreamController<List<PurchaseDetails>>.broadcast();
+  final completed = <PurchaseDetails>[];
+  @override
+  Stream<List<PurchaseDetails>> get purchaseStream => updates.stream;
+  @override
+  Future<bool> isAvailable() async => true;
+  @override
+  Future<void> completePurchase(PurchaseDetails purchase) async {
+    completed.add(purchase);
+  }
+}
+
+class _PurchaseBackend implements ApiExtrasRepository {
+  bool verify = false;
+  int attempts = 0;
+  @override
+  Future<Map<String, dynamic>?> fetchStorefront() async => {
+        'subscriptions': [
+          {
+            'code': 'FULL_YEARLY',
+            'current': true,
+            'storeProductIds': {'GOOGLE': 'yearly'}
+          }
+        ]
+      };
+  @override
+  Future<bool> verifyProPurchase(
+      {required String store,
+      required String productId,
+      required String token}) async {
+    attempts++;
+    return verify;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  test('late PRO purchase stays pending until backend verification succeeds',
+      () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    InAppPurchase.instance;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    final platform = _PurchaseStore();
+    InAppPurchasePlatform.instance = platform;
+    final backend = _PurchaseBackend();
+    final deps = await _buildDeps(extras: backend);
+    final coordinator = deps.proPurchases;
+    coordinator.start();
+    final purchase = PurchaseDetails(
+      purchaseID: 'purchase',
+      productID: 'yearly',
+      transactionDate: null,
+      status: PurchaseStatus.restored,
+      verificationData: PurchaseVerificationData(
+          localVerificationData: '',
+          serverVerificationData: 'token',
+          source: 'google_play'),
+    )..pendingCompletePurchase = true;
+    platform.updates.add([purchase]);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(backend.attempts, greaterThan(0));
+    expect(platform.completed, isEmpty);
+    backend.verify = true;
+    await coordinator.retry();
+    expect(platform.completed, [purchase]);
+    coordinator.dispose();
+    await platform.updates.close();
+    debugDefaultTargetPlatformOverride = null;
+  });
+
   test('EnergyController recharges over time and claims daily +5 bonus',
       () async {
     var now = DateTime(2026, 12, 19, 12, 0);
@@ -90,8 +202,8 @@ void main() {
     expect(find.text('Enerji'), findsOneWidget);
     expect(find.text('YÜKLƏNİR'), findsOneWidget);
     expect(find.text('6 / 25'), findsOneWidget);
-    expect(find.text('İZİ PLUS'), findsOneWidget);
-    expect(find.text('Limitsiz enerji'), findsOneWidget);
+    expect(find.text('İZİ PLUS'), findsNothing);
+    expect(find.text('Limitsiz enerji'), findsNothing);
     expect(find.text('Enerjini tam bərpa et'), findsOneWidget);
     expect(find.text('PULSUZ'), findsOneWidget);
     expect(find.byKey(const Key('energy_free_badge_dot')), findsOneWidget);
@@ -143,30 +255,7 @@ void main() {
       (tester) async {
     final deps = await _buildDeps();
     final rewards = deps.rewards as LocalRewardRepository;
-    // Earn 60+ diamonds via daily + topic chests? Direct claim mock:
-    // Use store seeding for deterministic 100 diamonds.
-    final user = deps.authRepository.currentUser!;
-    final day = DateTime.utc(
-          DateTime.now().year,
-          DateTime.now().month,
-          DateTime.now().day,
-        ).millisecondsSinceEpoch ~/
-        Duration.millisecondsPerDay;
-    await deps.profileStore.write('v3_rewards_${user.accountKey}', {
-      'day': day,
-      'streak': 3,
-      'balance': 100,
-      'dailyClaimed': false,
-      'goalClaimed': false,
-      'topics': <String>[],
-      'repairedStreak': 0,
-      'best': 3,
-      'repairs': <int>[],
-      'frozenDays': <int>[],
-      'freezeCount': 0,
-      'hintCount': 0,
-    });
-    await rewards.refreshDiamonds();
+    await _seedDiamonds(deps);
 
     await tester.pumpWidget(
       AppScope(
@@ -188,7 +277,7 @@ void main() {
   });
 
   testWidgets(
-      'Low balance suggests a pack, supports cancellation and returns to energy',
+      'Low balance opens free rewards and lets the learner opt into demo packs',
       (tester) async {
     final deps = await _buildDeps();
     await tester.pumpWidget(AppScope(
@@ -199,6 +288,9 @@ void main() {
     await tester.tap(find.byKey(const Key('energy_refill_card')));
     await tester.pumpAndSettle();
     expect(find.text('60 almaz çatmır'), findsOneWidget);
+    expect(find.text('Gündəlik sandıq'), findsOneWidget);
+    await tester.tap(find.text('Almaz al'));
+    await tester.pumpAndSettle();
     final buy = find.text('120 almaz al · 1.99 ₼');
     await tester.tap(buy);
     await tester.pumpAndSettle();
@@ -218,8 +310,7 @@ void main() {
     expect(deps.rewards.state.balance, 60);
   });
 
-  testWidgets(
-      'Upcoming offers stay informative with large text and do not grant energy',
+  testWidgets('Only usable offers are displayed with large text',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 640);
@@ -241,21 +332,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
     final initial = deps.energy.state.current;
-    for (final (key, title) in const [
-      ('energy_watch_ad_card', 'Reklam izlə · +5 enerji'),
-      ('energy_super_card', 'İZİ Plus · Limitsiz enerji'),
-    ]) {
-      final card = find.byKey(Key(key));
-      await tester.ensureVisible(card);
-      await tester.pumpAndSettle();
-      await tester.tap(card);
-      await tester.pumpAndSettle();
-      expect(find.text(title), findsOneWidget);
-      Navigator.of(tester.element(find.text(title))).pop();
-      await tester.pumpAndSettle();
-      expect(find.text(title), findsNothing);
-      expect(deps.energy.state.current, initial);
-    }
+    expect(find.byKey(const Key('energy_watch_ad_card')), findsNothing);
+    expect(find.byKey(const Key('energy_super_card')), findsNothing);
+    expect(find.byKey(const Key('energy_refill_card')), findsOneWidget);
+    expect(deps.energy.state.current, initial);
     expect(tester.takeException(), isNull);
   });
 
@@ -285,8 +365,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-      'App stays locked to dark theme with no theme picker in Settings',
+  testWidgets('App stays locked to dark theme with no theme picker in Settings',
       (tester) async {
     final guestDeps = await _buildDeps(signedIn: false);
     expect(guestDeps.themeController.mode, ThemeMode.dark);
@@ -353,6 +432,213 @@ void main() {
     expect(controller.state.lastRechargeAt.toUtc(), now.toUtc());
   });
 
+  test('PRO includes only available full plans for the selected store', () {
+    final catalog = {
+      'subscriptions': [
+        {
+          'code': 'FULL_MONTHLY',
+          'storeProductIds': {'APPLE': 'a', 'GOOGLE': 'g'}
+        },
+        {
+          'code': 'FULL_YEARLY',
+          'current': true,
+          'storeProductIds': {'APPLE': 'y'}
+        },
+        {
+          'code': 'SINGLE_SUBJECT_MONTHLY',
+          'storeProductIds': {'APPLE': 's'}
+        },
+      ]
+    };
+    expect(proProducts(catalog, 'APPLE'), {'a': 'Aylıq'});
+    expect(proProducts(catalog, 'APPLE', includeCurrent: true),
+        {'a': 'Aylıq', 'y': 'İllik'});
+    expect(proProducts(catalog, 'GOOGLE'), {'g': 'Aylıq'});
+  });
+
+  test('Demo rewards persist and reset daily separately from the free claim',
+      () async {
+    var now = DateTime(2026, 12, 19, 12);
+    final store = MemoryKeyValueStore();
+    final energy = EnergyController(store, now: () => now);
+    addTearDown(energy.dispose);
+    for (var i = 0; i < 3; i++) {
+      expect(await energy.claimAdReward('ad-$i'), isTrue);
+    }
+    expect(energy.state.current, 21);
+    await energy.consume(1);
+    expect(await energy.claimAdReward('extra'), isFalse);
+    expect(energy.state.current, 20);
+    expect(energy.state.hasFreeClaim, isTrue);
+    now = now.add(const Duration(days: 1));
+    expect(energy.state.adsRemainingToday, 3);
+  });
+
+  testWidgets('Quiz refill spends diamonds once on a small screen',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final deps = await _buildDeps();
+    await _seedDiamonds(deps);
+    await tester.pumpWidget(AppScope(
+        dependencies: deps,
+        child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: Builder(
+                builder: (ctx) => Scaffold(
+                    body: TextButton(
+                        onPressed: () => showLowEnergySheet(ctx),
+                        child: const Text('Aç')))))));
+    await tester.tap(find.text('Aç'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('energy_offer_refill')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('60 ALMAZLA BƏRPA ET'));
+    await tester.pumpAndSettle();
+    expect(deps.energy.state.isFull, isTrue);
+    expect(deps.rewards.state.balance, 40);
+    expect(find.byKey(const Key('quiz_start_with_energy')), findsNothing);
+  });
+
+  testWidgets('Empty sheet counts down to one energy, then unlocks start',
+      (tester) async {
+    var now = DateTime(2026, 12, 27, 9);
+    final deps = await _buildDeps(energyClock: () => now);
+    await deps.energy.refillFull();
+    await deps.energy.consume(25);
+    now = now.add(const Duration(minutes: 58, seconds: 59));
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(AppScope(
+      dependencies: deps,
+      child: MaterialApp(
+        theme: AppTheme.dark(),
+        home: Builder(
+            builder: (ctx) => Scaffold(
+                body: TextButton(
+                    onPressed: () => showLowEnergySheet(ctx),
+                    child: const Text('Aç')))),
+      ),
+    ));
+    await tester.tap(find.text('Aç'));
+    await tester.pumpAndSettle();
+    expect(find.text('01:01'), findsOneWidget);
+    expect(find.byKey(const Key('quiz_start_with_energy')), findsNothing);
+    now = now.add(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('00:59'), findsOneWidget);
+    now = now.add(const Duration(seconds: 59));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(deps.energy.state.current, 1);
+    expect(find.text('60:00'), findsOneWidget);
+    now = now.add(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('59:59'), findsOneWidget);
+    expect(find.image(const AssetImage('assets/images/izi_energy.png')),
+        findsOneWidget);
+    expect(find.text('1 ENERJİ İLƏ BAŞLA'), findsOneWidget);
+    await tester.tap(find.text('1 ENERJİ İLƏ BAŞLA'));
+    await tester.pumpAndSettle();
+    expect(find.byType(QuizEnergyOptions), findsNothing);
+  });
+
+  testWidgets(
+      'İzi energy sheet keeps the timer and actions accessible at 2x text',
+      (tester) async {
+    final deps = await _buildDeps();
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(AppScope(
+      dependencies: deps,
+      child: MaterialApp(
+        theme: AppTheme.dark(),
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: child!),
+        home: Builder(
+            builder: (ctx) => Scaffold(
+                body: TextButton(
+                    onPressed: () => showLowEnergySheet(ctx),
+                    child: const Text('Aç')))),
+      ),
+    ));
+    await tester.tap(find.text('Aç'));
+    await tester.pumpAndSettle();
+    expect(find.text('Növbəti +1 enerji'), findsOneWidget);
+    expect(find.byKey(const Key('next_energy_countdown')), findsOneWidget);
+    final start = find.byKey(const Key('quiz_start_with_energy'));
+    await tester.ensureVisible(start);
+    await tester.pumpAndSettle();
+    await tester.tap(start);
+    await tester.pumpAndSettle();
+    expect(find.byType(QuizEnergyOptions), findsNothing);
+  });
+
+  for (final current in [0, 5, 10, 11]) {
+    testWidgets('Quiz entry at $current energy', (tester) async {
+      final deps = await _buildDeps();
+      await tester.binding.setSurfaceSize(const Size(360, 740));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await deps.energy.refillFull();
+      await deps.energy.consume(deps.energy.state.max - current);
+      final subject = (await deps.catalogRepository.getSubjects()).first;
+      final topic = (await deps.catalogRepository.getTopics(subject.id)).first;
+      final quiz = topic.quizzes.first;
+      await tester.pumpWidget(AppScope(
+        dependencies: deps,
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: QuizScreen(
+              // A +5 refill at the entry gate already showed these offers.
+              energyPromptShown: current == 5,
+              quizId: quiz.id,
+              topicId: topic.id,
+              subject: subject,
+              quizTitle: quiz.title),
+        ),
+      ));
+      await tester.pumpAndSettle();
+      final start = find.byKey(const Key('quiz_start_with_energy'));
+      expect(find.byKey(const Key('next_energy_countdown')),
+          current == 0 || current == 10 ? findsOneWidget : findsNothing);
+      if (current == 0) {
+        expect(find.text('Enerjin bitdi'), findsOneWidget);
+        expect(find.byKey(const Key('energy_offer_pro')), findsOneWidget);
+        expect(find.byKey(const Key('energy_offer_refill')), findsOneWidget);
+        expect(find.byKey(const Key('energy_offer_ad')), findsOneWidget);
+      } else if (current == 5) {
+        expect(find.byType(QuizEnergyOptions), findsNothing);
+      } else if (current == 10) {
+        expect(start, findsOneWidget);
+        expect(find.text('PRO'), findsOneWidget);
+        expect(find.text('Tam bərpa'), findsOneWidget);
+        expect(find.text('+5 enerji'), findsOneWidget);
+        await tester.tap(find.text('HazırOl PRO-YA KEÇ'));
+        await tester.pumpAndSettle();
+        expect(find.text('HazırOl PRO'), findsOneWidget);
+        await tester.tap(find.text('Bağla'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('energy_offer_ad')));
+        await tester.pumpAndSettle();
+        final watch = find.widgetWithText(TactileButton, 'REKLAMA BAX');
+        await tester.tap(watch);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.tap(find.text('Bağla'));
+        await tester.pumpAndSettle();
+        expect(deps.energy.state.current, 10);
+        await tester.tap(watch);
+        await tester.pumpAndSettle();
+        expect(deps.energy.state.current, 15);
+        expect(deps.energy.state.adsRemainingToday, 2);
+        expect(deps.energy.state.hasFreeClaim, isTrue);
+      }
+      expect(start, findsNothing);
+    });
+  }
+
   testWidgets(
       'Five correct answers grant energy and play charge before results',
       (tester) async {
@@ -379,6 +665,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('6 ENERJİ İLƏ BAŞLA'));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('quiz_energy_button')), findsOneWidget);
     expect(deps.energy.state.current, 6);
 
@@ -388,9 +676,9 @@ void main() {
       await tester.ensureVisible(option);
       await tester.tap(option);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('YOXLA'));
+      await tester.tap(find.text('NÖVBƏTİ'));
       await tester.pumpAndSettle();
-      expect(deps.energy.state.current, i == 4 ? 12 : 6);
+      expect(deps.energy.state.current, i == 4 ? 7 : 5 - i);
       await tester.tap(find.text(
           i + 1 == session.questions.length ? 'NƏTİCƏYƏ BAX' : 'DAVAM ET'));
       if (i == 4) {
@@ -401,10 +689,11 @@ void main() {
       }
       await tester.pumpAndSettle();
     }
-    expect(deps.energy.state.current, 12);
+    expect(deps.energy.state.current, 7);
     expect(await deps.energy.claimFree(), 5);
     expect(await deps.energy.grantStreakBonus(), 6);
-    expect(await deps.energy.grantStreakBonus(), 2);
+    expect(await deps.energy.grantStreakBonus(), 6);
+    expect(await deps.energy.grantStreakBonus(), 1);
     expect(await deps.energy.grantStreakBonus(), 0);
   });
 
@@ -438,13 +727,15 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('6 ENERJİ İLƏ BAŞLA'));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('quiz_energy_button')), findsOneWidget);
     expect(deps.energy.state.current, 6);
 
     await tester.ensureVisible(find.text(wrongOption.id));
     await tester.tap(find.text(wrongOption.id));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('YOXLA'));
+    await tester.tap(find.text('NÖVBƏTİ'));
     await tester.pumpAndSettle();
 
     expect(deps.energy.state.current, 5);
@@ -504,26 +795,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(practiceResult, isTrue);
 
-    // Regular quiz opens out-of-energy sheet -> open Energy -> claim free +5.
     await tester.tap(find.text('Start regular'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('out_of_energy_sheet')), findsOneWidget);
     expect(find.text('Enerjin bitdi'), findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('out_of_energy_open_button')));
+    for (final offer in ['pro', 'refill', 'ad']) {
+      expect(find.byKey(Key('energy_offer_$offer')), findsOneWidget);
+    }
+    expect(find.byKey(const Key('quiz_start_with_energy')), findsNothing);
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('0 / 25'), findsOneWidget);
-    expect(find.image(const AssetImage('assets/images/izi_energy_empty.png')),
-        findsOneWidget);
+    expect(guardResult, isFalse);
+    expect(deps.energy.state.current, 0);
 
-    await tester.tap(find.byKey(const Key('energy_free_card')));
+    await tester.tap(find.text('Start regular'));
     await tester.pumpAndSettle();
-    expect(find.text('5 / 25'), findsOneWidget);
-    expect(find.image(const AssetImage('assets/images/izi_energy.png')),
-        findsOneWidget);
-
-    await tester.tap(find.byKey(const Key('energy_close_button')));
+    await tester.tap(find.byKey(const Key('energy_offer_ad')));
     await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TactileButton, 'REKLAMA BAX'));
+    await tester.pumpAndSettle();
+    expect(deps.energy.state.current, 5);
     expect(guardResult, isTrue);
   });
 }

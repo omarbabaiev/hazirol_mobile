@@ -127,7 +127,7 @@ void main() {
               body: const SizedBox.expand(),
               isChecked: checked,
               actionButton: TactileButton(
-                label: checked ? 'NÖVBƏTİ' : 'YOXLA',
+                label: checked ? 'DAVAM ET' : 'NÖVBƏTİ',
                 fontSize: FeedbackBannerSheet.buttonFontSize,
                 fontWeight: FeedbackBannerSheet.buttonFontWeight,
                 letterSpacing: FeedbackBannerSheet.buttonLetterSpacing,
@@ -149,12 +149,12 @@ void main() {
         );
 
     await tester.pumpWidget(buildDock(false));
-    final initialY = tester.getCenter(find.text('YOXLA')).dy;
+    final initialY = tester.getCenter(find.text('NÖVBƏTİ')).dy;
     await tester.pumpWidget(buildDock(true));
     await tester.pump(const Duration(milliseconds: 100));
-    expect(tester.getCenter(find.text('NÖVBƏTİ')).dy, initialY);
+    expect(tester.getCenter(find.text('DAVAM ET')).dy, initialY);
     await tester.pumpAndSettle();
-    expect(tester.getCenter(find.text('NÖVBƏTİ')).dy, initialY);
+    expect(tester.getCenter(find.text('DAVAM ET')).dy, initialY);
   });
 
   testWidgets(

@@ -295,13 +295,14 @@ void main() {
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
-    expect(find.text('90 almaz'), findsOneWidget);
-    expect(find.text('Promo kod'), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.text('2.99 AZN'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
+    final balance = find.byType(DiamondCount);
+    expect(find.text('Balansım'), findsOneWidget);
+    expect(tester.widget<DiamondCount>(balance).wallet, same(rewards));
+    expect(find.descendant(of: balance, matching: find.text('90')),
+        findsOneWidget);
+    expect(find.text('Alışdan sonra 140'), findsOneWidget);
+    expect(find.text('Promo kod'), findsNothing);
+    expect(find.text('2.99 AZN').hitTestable(), findsOneWidget);
     expect(find.text('50 almaz'), findsWidgets);
     expect(find.text('2.99 AZN'), findsOneWidget);
   });

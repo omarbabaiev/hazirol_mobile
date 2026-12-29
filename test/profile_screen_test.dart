@@ -12,7 +12,9 @@ import 'package:hazirol_mobile/data/mock/mock_quiz_repository.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/features/profile/profile_screen.dart';
 import 'package:hazirol_mobile/features/profile/avatar/animated_avatar.dart';
+import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
 import 'package:hazirol_mobile/features/achievements/widgets/achievement_badge_art.dart';
+import 'mock_url_launcher.dart';
 
 void main() {
   testWidgets('Profile, weekly follows, invite and medals fit a narrow screen',
@@ -58,46 +60,48 @@ void main() {
     expect(find.text('Profilə keç'), findsOneWidget);
     await tester.tap(find.text('Profilə keç'));
     await tester.pumpAndSettle();
-    expect(find.byType(AnimatedAvatar), findsOneWidget);
-    expect(find.textContaining('İLDƏN İZİ-DƏDİR'), findsOneWidget);
+    final profileAvatar =
+        tester.widget<AnimatedAvatar>(find.byType(AnimatedAvatar));
+    expect(profileAvatar.gaze, Offset.zero);
+    expect(find.textContaining('İLDƏN HAZIROL-DADIR'), findsOneWidget);
     expect(find.text('İzləyicilər'), findsOneWidget);
     expect(find.text('ÜMUMİ BAXIŞ'), findsOneWidget);
     expect(find.byType(AchievementBadgeArt), findsNWidgets(3));
     expect(find.text('30 sual'), findsNothing);
     await tester.tap(find.byTooltip('Ayarlar'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Gündəlik hədəf'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('30 sual'));
-    await tester.pumpAndSettle();
-    expect(
-      find.text(
-        'Bugünkü hədəfin 10 sualdır. Dəyişiklik sabahdan qüvvəyə minəcək.',
-      ),
-      findsOneWidget,
-    );
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    final urls = recordLaunchedUrls(tester);
     await tester.ensureVisible(find.text('İstifadə qaydaları'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('İstifadə qaydaları'));
     await tester.pumpAndSettle();
-    expect(find.text('İstifadə qaydaları'), findsAtLeastNWidgets(1));
-    await tester.tap(find.byTooltip('Bağla'));
-    await tester.pumpAndSettle();
+    expect(urls.single, 'https://hazirol.az/terms-and-conditions');
+    urls.clear();
     await tester.ensureVisible(find.text('Məxfilik siyasəti'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Məxfilik siyasəti'));
     await tester.pumpAndSettle();
-    expect(find.text('Məxfilik siyasəti'), findsAtLeastNWidgets(1));
-    await tester.tap(find.byTooltip('Bağla'));
-    await tester.pumpAndSettle();
+    expect(urls.single, 'https://hazirol.az/privacy-policy');
     await tester.tap(find.byTooltip('Ayarları bağla'));
     await tester.pumpAndSettle();
-    expect(auth.currentUser!.dailyGoalQuestions, 30);
-    expect(deps.rewards.state.goalFor(auth.currentUser!.dailyGoalQuestions), 10);
+    expect(auth.currentUser!.dailyGoalQuestions, 10);
+    expect(
+        deps.rewards.state.goalFor(auth.currentUser!.dailyGoalQuestions), 10);
     expect(find.byType(Switch), findsNothing);
+    await tester.ensureVisible(find.byTooltip('Dəvət QR kodu'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Dəvət QR kodu'));
+    await tester.pumpAndSettle();
+    final qr =
+        find.bySemanticsLabel('Dəvət linkini açmaq üçün QR kodu skan et');
+    final avatar = find.descendant(of: qr, matching: find.byType(MemberAvatar));
+    expect(tester.getCenter(avatar), tester.getCenter(qr));
+    expect(tester.getCenter(find.text('Paylaş')).dy,
+        tester.getCenter(find.text('Kopyala')).dy);
+    await tester.tap(find.byTooltip('Paylaş'));
+    await tester.pumpAndSettle();
+    expect(find.text('Dəvəti paylaş'), findsOneWidget);
+    await tester.tap(find.byTooltip('Bağla').last);
     await tester.pumpAndSettle();
     expect(find.text('Kopyala'), findsOneWidget);
     String? copied;
@@ -117,12 +121,16 @@ void main() {
     expect(find.text('Dəvət linki kopyalandı'), findsOneWidget);
     await tester.tap(find.byTooltip('Bağla'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Dost tap'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Dost tap'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'Tural');
     await tester.pumpAndSettle();
     expect(find.text('Tural Əliyev'), findsOneWidget);
     await tester.tap(find.byTooltip('İzlə').first);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('İzlədiklərim'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('İzlədiklərim'));
     await tester.pumpAndSettle();
@@ -132,6 +140,8 @@ void main() {
     await tester.tap(find.byTooltip('Bağla'));
     await tester.pumpAndSettle();
     expect(find.text('1'), findsOneWidget);
+    await tester.ensureVisible(find.text('İzlədiklərim'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('İzlədiklərim'));
     await tester.pumpAndSettle();
     expect(find.text('Tural Əliyev'), findsOneWidget);
@@ -161,5 +171,8 @@ void main() {
     await tester.tap(find.text('İlk test'));
     await tester.pumpAndSettle();
     expect(find.text('Növbəti hədəf'), findsOneWidget);
+    await tester.tap(find.text('Məşqə başla'));
+    await tester.pumpAndSettle();
+    expect(find.text('Profilə keç'), findsOneWidget);
   });
 }

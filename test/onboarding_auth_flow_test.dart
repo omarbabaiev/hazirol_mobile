@@ -22,6 +22,7 @@ import 'package:hazirol_mobile/features/onboarding/onboarding_controller.dart';
 import 'package:hazirol_mobile/features/onboarding/onboarding_flow_screen.dart';
 import 'package:hazirol_mobile/features/quiz/result_reveal.dart';
 import 'package:hazirol_mobile/features/quiz/widgets/feedback_banner_sheet.dart';
+import 'mock_url_launcher.dart';
 
 AppDependencies _buildTestDeps(MemoryKeyValueStore store) {
   final authRepository = MockAuthRepository(store: store);
@@ -140,7 +141,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Hazır Ol!'), findsOneWidget);
+    expect(find.text('HazırOl'), findsOneWidget);
     expect(find.textContaining('Salam, mən İzi\n'), findsOneWidget);
     expect(find.text('BAŞLA'), findsOneWidget);
     expect(find.text('ARTIQ HESABIM VAR'), findsOneWidget);
@@ -169,7 +170,7 @@ void main() {
       await tester.tap(find.text(chosenAnswers[i]));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('YOXLA'));
+      await tester.tap(find.text('NÖVBƏTİ'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('3 ARDICIL DÜZ!'), i == 2 ? findsWidgets : findsNothing);
@@ -208,7 +209,7 @@ void main() {
         final nextPrompt = find.text(MockSeedData
             .diagnosticQuestionsByTrack['track_mag']![i + 1].prompt);
         final top = tester.getTopLeft(nextPrompt);
-        final button = tester.getCenter(find.text('YOXLA'));
+        final button = tester.getCenter(find.text('NÖVBƏTİ'));
         await tester.pumpAndSettle();
         final counter = find.text('${i + 2}/3');
         expect(counter, findsOneWidget);
@@ -221,7 +222,7 @@ void main() {
         final settled = tester.getTopLeft(nextPrompt);
         expect(settled.dy, top.dy);
         expect(settled.dx, lessThan(top.dx));
-        expect(tester.getCenter(find.text('YOXLA')), button);
+        expect(tester.getCenter(find.text('NÖVBƏTİ')), button);
       } else {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 1700));
@@ -291,9 +292,13 @@ void main() {
     expect(find.bySemanticsLabel('Gündəlik hədəf: 0/20'), findsOneWidget);
     expect(find.byType(NavigationBar), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Profil'));
+    await tester.tap(find.byKey(const Key('home_avatar_profile_button')));
     await tester.pumpAndSettle();
-    expect(find.text('Aysel Məmmədova'), findsOneWidget);
+    // A suggested friend may share the account owner's full name.
+    expect(
+        find.descendant(
+            of: find.byType(AppBar), matching: find.text('Aysel Məmmədova')),
+        findsOneWidget);
     final user = deps.authRepository.currentUser!;
     expect(user.dailyGoalQuestions, 20);
     expect(user.diagnosticScorePercent, 100);
@@ -311,7 +316,7 @@ void main() {
     await tester.tap(find.text('Çıx'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Hazır Ol!'), findsOneWidget);
+    expect(find.text('HazırOl'), findsOneWidget);
   });
 
   test('An empty question set offers a way back and no XP', () {
@@ -402,8 +407,8 @@ void main() {
     await tap('İzidən ipucu');
     expect(hint, findsOneWidget);
     await tap('A');
-    final checkCenter = tester.getCenter(find.text('YOXLA'));
-    await tester.tap(find.text('YOXLA'));
+    final checkCenter = tester.getCenter(find.text('NÖVBƏTİ'));
+    await tester.tap(find.text('NÖVBƏTİ'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
     expect(tester.getCenter(find.text('NÖVBƏTİ')).dy, checkCenter.dy);
@@ -424,10 +429,10 @@ void main() {
     expect(hint, findsNothing);
     for (final label in [
       'B',
-      'YOXLA',
+      'NÖVBƏTİ',
       'NÖVBƏTİ',
       'E',
-      'YOXLA',
+      'NÖVBƏTİ',
       'NƏTİCƏMƏ BAX'
     ]) {
       await tap(label);
@@ -488,7 +493,7 @@ void main() {
   });
 
   testWidgets(
-      'login screen validates, toggles password visibility, shows legal sheets, and logs in',
+      'login screen validates, toggles password visibility, opens legal URLs, and logs in',
       (tester) async {
     final store = MemoryKeyValueStore();
     final deps = _buildTestDeps(store);
@@ -507,19 +512,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(deps.authRepository.isAuthenticated, isFalse);
 
-    // Legal sheets open for İstifadə qaydaları and Məxfilik siyasəti.
+    final urls = recordLaunchedUrls(tester);
     await tester.ensureVisible(find.textContaining('İstifadə qaydaları'));
     await tester.tapOnText(find.textRange.ofSubstring('İstifadə qaydaları'));
     await tester.pumpAndSettle();
-    expect(find.text('İstifadə qaydaları'), findsAtLeastNWidgets(1));
-    await tester.tap(find.byTooltip('Bağla'));
-    await tester.pumpAndSettle();
+    expect(urls.single, 'https://hazirol.az/terms-and-conditions');
+    urls.clear();
 
     await tester.tapOnText(find.textRange.ofSubstring('Məxfilik siyasəti'));
     await tester.pumpAndSettle();
-    expect(find.text('Məxfilik siyasəti'), findsAtLeastNWidgets(1));
-    await tester.tap(find.byTooltip('Bağla'));
-    await tester.pumpAndSettle();
+    expect(urls.single, 'https://hazirol.az/privacy-policy');
 
     // Password visibility toggle switches tooltip & obscureText.
     final passwordFieldFinder = find.byKey(const Key('login_password_field'));
@@ -598,12 +600,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(MockSeedData.tracks.single.id, 'track_mag');
-    expect(find.text('Tezliklə'), findsNWidgets(3));
-    for (final title in ['Sürücülük vəsiqəsi', 'Dövlət qulluğu', 'Şahmat']) {
-      await tester.ensureVisible(find.text(title));
-      await tester.tap(find.text(title));
-      await tester.pumpAndSettle();
-      expect(find.text('Magistratura'), findsOneWidget);
+    expect(find.text('Magistratura'), findsOneWidget);
+    for (final title in [
+      'Tezliklə',
+      'Sürücülük vəsiqəsi',
+      'Dövlət qulluğu',
+      'Şahmat'
+    ]) {
+      expect(find.text(title), findsNothing);
     }
     await tester.tap(find.text('DAVAM ET'));
     await tester.pumpAndSettle();

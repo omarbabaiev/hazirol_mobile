@@ -13,6 +13,7 @@ enum MascotMood {
   celebrating('mascot_fox_celebrate'),
   welcomeBack('izi_welcome_back', 0.66),
   thinking('izi_thinking', 0.66),
+  pleading('izi_pleading', 0.44),
   hint('izi_hint', 0.66),
   wink('izi_wink', 0.44),
   clapping('izi_clapping', 0.66),
@@ -50,7 +51,8 @@ enum MascotMood {
   }) {
     if (goalReached) return takeBreak;
     if (returningAfterBreak) return comeback;
-    if (hour >= 5 && hour < 12) return goodMorning;
+    if (hour >= 5 && hour < 8) return wakeup;
+    if (hour >= 8 && hour < 12) return goodMorning;
     if (hour >= 22 || hour < 5) return goodNight;
     return happy;
   }
@@ -67,6 +69,7 @@ class HazirolMascot extends StatefulWidget {
     this.showShadowPad = true,
     this.repeat = false,
     this.decorative = false,
+    this.idleMotion = false,
     this.artwork,
   });
 
@@ -77,6 +80,7 @@ class HazirolMascot extends StatefulWidget {
   final bool showShadowPad;
   final bool repeat;
   final bool decorative;
+  final bool idleMotion;
 
   /// Custom artwork that keeps İzi's tap feedback and entrance animation.
   final Widget? artwork;
@@ -88,6 +92,21 @@ class HazirolMascot extends StatefulWidget {
 class _HazirolMascotState extends State<HazirolMascot>
     with TickerProviderStateMixin {
   late final _pose = AnimationController(vsync: this);
+  late final _breath = AnimationController(
+      vsync: this, duration: const Duration(milliseconds: 2400));
+
+  void _syncBreath() {
+    if (widget.idleMotion &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.of(context) &&
+        WidgetsBinding.instance is WidgetsFlutterBinding) {
+      if (!_breath.isAnimating) _breath.repeat(reverse: true);
+    } else {
+      _breath.stop();
+      _breath.value = 0;
+    }
+  }
+
   late final AnimationController _boingController;
   late final Animation<double> _boingScale;
 
@@ -142,6 +161,7 @@ class _HazirolMascotState extends State<HazirolMascot>
   @override
   void didUpdateWidget(covariant HazirolMascot oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.idleMotion != widget.idleMotion) _syncBreath();
     if (oldWidget.mood != widget.mood || oldWidget.repeat != widget.repeat) {
       _syncPose(restart: true);
     }
@@ -151,6 +171,7 @@ class _HazirolMascotState extends State<HazirolMascot>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final reduced = MediaQuery.disableAnimationsOf(context);
+    _syncBreath();
     if (reduced) {
       _pose.stop();
       _pose.value = widget.mood.poster;
@@ -164,6 +185,7 @@ class _HazirolMascotState extends State<HazirolMascot>
   @override
   void dispose() {
     _pose.dispose();
+    _breath.dispose();
     _boingController.dispose();
     super.dispose();
   }
@@ -180,7 +202,8 @@ class _HazirolMascotState extends State<HazirolMascot>
 
   @override
   Widget build(BuildContext context) {
-    final palette = context.palette;
+    final palette =
+        Theme.of(context).extension<AppPalette>() ?? AppPalette.dark;
     final activeColor = widget.accent?.primary ?? palette.primary;
     final isDark = palette.brightness == Brightness.dark;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
@@ -268,8 +291,19 @@ class _HazirolMascotState extends State<HazirolMascot>
           ),
     );
 
+    final animatedContent = widget.idleMotion
+        ? AnimatedBuilder(
+            animation: _breath,
+            child: content,
+            builder: (_, child) => Transform.scale(
+              alignment: Alignment.bottomCenter,
+              scaleY: 1 + .025 * Curves.easeInOut.transform(_breath.value),
+              child: child,
+            ),
+          )
+        : content;
     if (widget.decorative || widget.size < 48) {
-      return ExcludeSemantics(child: content);
+      return ExcludeSemantics(child: animatedContent);
     }
 
     return Semantics(
@@ -287,7 +321,7 @@ class _HazirolMascotState extends State<HazirolMascot>
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _triggerBoing,
-          child: content,
+          child: animatedContent,
         ),
       ),
     );

@@ -109,6 +109,7 @@ class _TopicsScreenState extends State<TopicsScreen>
             (_) => QuizScreen(
               quizId: quiz.id,
               topicId: topic.id,
+              topicTitle: topic.title,
               subject: widget.subject,
               quizTitle: quiz.title,
             ),
@@ -118,14 +119,17 @@ class _TopicsScreenState extends State<TopicsScreen>
     );
     _isOpeningSheet = false;
     if (launchedFromPreview || !mounted || selectedQuiz == null) return;
+    final wasEmpty = AppScope.of(context).energy.state.isEmpty;
     if (!await ensureEnergyToStart(context)) return;
     if (!mounted) return;
 
     await Navigator.of(context).push(
       lessonFadeRoute(
         (_) => QuizScreen(
+          energyPromptShown: wasEmpty,
           quizId: selectedQuiz.id,
           topicId: topic.id,
+          topicTitle: topic.title,
           subject: widget.subject,
           quizTitle: selectedQuiz.title,
         ),
@@ -404,7 +408,7 @@ class _TopStatsBar extends StatelessWidget {
                   Semantics(
                       button: true,
                       label:
-                          '${wallet.state.balance} almaz. Almaz mağazasını aç',
+                          '${wallet.state.balance} almaz. Almaz paketlərini aç',
                       child: InkWell(
                           borderRadius: BorderRadius.circular(18),
                           onTap: () => showDiamondSheet(context),
@@ -556,7 +560,7 @@ class _UnitBannerCard extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       '${subject.name} • Yol',
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                             color: AppColors.onAccent(accent.primary),
                           ),
                     ),

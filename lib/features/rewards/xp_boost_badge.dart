@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/core/design_system/widgets/reward_reveal.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -70,7 +71,17 @@ class _XpBoostBadgeState extends State<XpBoostBadge> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          const AppSvgIcon(AppIconAssets.xpBolt, size: 18),
+          TweenAnimationBuilder<double>(
+              key: ValueKey(seconds ~/ 4),
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 740),
+              tween: Tween(begin: 0, end: 1),
+              builder: (_, t, child) => CustomPaint(
+                  painter: RewardFlare(t, const Color(0xffad61ff)),
+                  child: Transform.scale(
+                      scale: 1 + .8 * t * (1 - t), child: child)),
+              child: const AppSvgIcon(AppIconAssets.xpBolt, size: 18)),
           const SizedBox(width: 4),
           Text('2× XP · $time',
               style: Theme.of(context)

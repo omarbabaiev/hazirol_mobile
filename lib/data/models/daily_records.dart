@@ -152,6 +152,21 @@ enum WeeklyMetric { correct, stars, perfect, days, topics, improved }
 /// Calendar weeks start on Monday. Only this week's quiz IDs are retained.
 class WeeklyRecords {
   int? _monday;
+  WeeklyRecords? _previous;
+  final _answers = List<int>.filled(7, 0);
+
+  WeeklyRecords? forWeek(int day) {
+    final monday = day - (day + 3) % 7;
+    if (_monday == monday) return this;
+    return _previous?._monday == monday ? _previous : null;
+  }
+
+  // Older saved totals have no daily breakdown.
+  List<int>? get answers =>
+      _answers.where((n) => n > 0).length == (_current[WeeklyMetric.days] ?? 0)
+          ? List.unmodifiable(_answers)
+          : null;
+
   final _current = <WeeklyMetric, int>{};
   final _best = <WeeklyMetric, PersonalBest>{};
   final _topics = <String>{};
@@ -161,6 +176,8 @@ class WeeklyRecords {
   int _steadyWeeks = 0;
   int _strongDays = 0;
 
+  int current(WeeklyMetric metric, int day) =>
+      _monday == day - (day + 3) % 7 ? _current[metric] ?? 0 : 0;
   int get recoveries => _recoveries;
   int get steadyWeeks => _steadyWeeks;
   int get strongDays => _strongDays;
@@ -187,6 +204,13 @@ class WeeklyRecords {
     // Day zero (1970-01-01) was a Thursday.
     final monday = day - (day + 3) % 7;
     if (_monday != monday) {
+      _previous = _monday == monday - 7
+          ? (WeeklyRecords()
+            .._monday = _monday
+            .._current.addAll(_current)
+            .._answers.setAll(0, _answers))
+          : null;
+      _answers.fillRange(0, 7, 0);
       _monday = monday;
       _current.clear();
       _topics.clear();
@@ -204,6 +228,7 @@ class WeeklyRecords {
     count(WeeklyMetric.stars, stars);
     if (perfect) count(WeeklyMetric.perfect);
     if (correct + wrong <= 0) return;
+    _answers[day - monday] += correct + wrong;
     if (answeredToday == 0) {
       count(WeeklyMetric.days);
       if (_current[WeeklyMetric.days] == 3) _steadyWeeks++;
@@ -224,6 +249,8 @@ class WeeklyRecords {
 
   Map<String, dynamic> _toJson() => {
         'monday': _monday,
+        'answers': _answers.toList(),
+        if (_previous != null) 'previous': _previous!._toJson(),
         'topicsSeen': _topics.toList(),
         'quizStars': Map<String, int>.of(_stars),
         'raised': _improved.toList(),
@@ -241,6 +268,13 @@ class WeeklyRecords {
   void _restore(Map? data) {
     if (data == null) return;
     _monday = data['monday'] as int?;
+    final answers = data['answers'];
+    if (answers is List && answers.length == 7) {
+      _answers.setAll(0, answers.cast<int>());
+    }
+    if (data['previous'] is Map) {
+      _previous = WeeklyRecords().._restore(data['previous'] as Map);
+    }
     _topics
         .addAll((data['topicsSeen'] as List? ?? const []).whereType<String>());
     _improved.addAll((data['raised'] as List? ?? const []).whereType<String>());

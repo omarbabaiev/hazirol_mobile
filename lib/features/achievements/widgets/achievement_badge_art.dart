@@ -203,7 +203,20 @@ class _BadgeCrestPainter extends CustomPainter {
     canvas.restore();
 
     // 2. Outer metallic/enamel rim
-    canvas.drawPath(crest, Paint()..color = rimColor);
+    final rim = Paint()..color = rimColor;
+    if (tier > 0) {
+      final legendary = tier >= 3 && shape == BadgeFrameShape.shield;
+      rim.shader = SweepGradient(colors: [
+        rimColor,
+        Colors.white,
+        rimColor,
+        if (legendary) const Color(0xffb08cff),
+        lipColor,
+        Colors.white,
+        rimColor
+      ]).createShader(const Rect.fromLTWH(0, 0, 100, 100));
+    }
+    canvas.drawPath(crest, rim);
 
     // 3. Main gradient body scaled inside rim
     canvas.save();

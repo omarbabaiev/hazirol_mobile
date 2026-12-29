@@ -9,17 +9,15 @@ import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
 import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
 import 'package:hazirol_mobile/data/models/question.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/network_image_view.dart';
 
-/// Opens the native share sheet with the question prompt and answer options.
+/// Keep the answer and explanation private when sharing a challenge.
 Future<void> shareQuestion(
   BuildContext context,
   Question question, {
   String? quizTitle,
 }) async {
-  final box = context.findRenderObject() as RenderBox?;
-  final origin =
-      box == null ? null : box.localToGlobal(Offset.zero) & box.size;
   final header = quizTitle == null || quizTitle.isEmpty
       ? 'İzi · Sual'
       : 'İzi · $quizTitle';
@@ -29,13 +27,51 @@ Future<void> shareQuestion(
   final message = optionsText.isEmpty
       ? '$header\n\n${question.prompt}'
       : '$header\n\n${question.prompt}\n\n$optionsText';
-  try {
-    await Share.share(message, sharePositionOrigin: origin);
-  } catch (_) {
-    if (context.mounted) {
-      showIziNotice(context, 'Paylaşım açılmadı.');
-    }
+  final images = <ImageProvider>[];
+  Widget illustration(String url, double height) {
+    final uri = NetworkImageView.resolveUri(url);
+    const missing =
+        Icon(Icons.broken_image_outlined, color: AppColors.lightText);
+    if (uri == null) return missing;
+    final image = NetworkImage(uri.toString(),
+        headers: NetworkImageView.headersFor(context, uri));
+    images.add(image);
+    return Image(
+        image: image,
+        height: height,
+        fit: BoxFit.contain,
+        errorBuilder: (_, __, ___) => missing);
   }
+
+  await showIziShare(context,
+      heading: 'Sualı paylaş',
+      title: question.prompt,
+      message: message,
+      images: images,
+      art: question.imageUrl?.trim().isNotEmpty == true
+          ? illustration(question.imageUrl!, 90)
+          : null,
+      body: Column(children: [
+        for (final option in question.options)
+          Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [
+                CircleAvatar(
+                    radius: 14,
+                    backgroundColor: AppColors.primaryLight,
+                    child: Text(option.id,
+                        style: const TextStyle(
+                            color: AppColors.lightText,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold))),
+                const SizedBox(width: 10),
+                Expanded(
+                    child: Text(option.text,
+                        style: const TextStyle(fontSize: 18))),
+                if (option.imageUrl?.trim().isNotEmpty == true)
+                  Flexible(child: illustration(option.imageUrl!, 56)),
+              ])),
+      ]));
 }
 
 /// Shows the question report picker (submitting to backend in API mode,
@@ -214,20 +250,13 @@ void _showSupportShareSheet(
           TactileButton(
             label: 'Dəstək üçün paylaş',
             onPressed: () async {
-              final box = ctx.findRenderObject() as RenderBox?;
-              final origin = box == null
-                  ? null
-                  : box.localToGlobal(Offset.zero) & box.size;
-              try {
-                await Share.share(
-                  'İzi · Sual bildirimi\nTest: ${quizTitle ?? 'İlkin yoxlama'}\nSual ID: ${question.id}\nMətn: ${question.prompt}',
-                  sharePositionOrigin: origin,
-                );
-              } catch (_) {
-                if (ctx.mounted) {
-                  showIziNotice(ctx, 'Paylaşım açılmadı.');
-                }
-              }
+              await showIziShare(ctx,
+                  heading: 'Dəstək üçün paylaş',
+                  title: 'Sual bildirimi',
+                  detail:
+                      'Test: ${quizTitle ?? 'İlkin yoxlama'}\nSual ID: ${question.id}\n${question.prompt}',
+                  message:
+                      'İzi · Sual bildirimi\nTest: ${quizTitle ?? 'İlkin yoxlama'}\nSual ID: ${question.id}\nMətn: ${question.prompt}');
             },
           ),
         ],

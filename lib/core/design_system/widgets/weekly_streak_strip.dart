@@ -9,10 +9,12 @@ class WeeklyStreakStrip extends StatelessWidget {
   const WeeklyStreakStrip({
     super.key,
     this.activeDays = 1,
+    this.reveal,
     this.dates,
     this.repairs = const {},
   });
 
+  final double? reveal;
   final int activeDays;
   final Set<int>? dates;
   final Set<int> repairs;
@@ -34,6 +36,9 @@ class WeeklyStreakStrip extends StatelessWidget {
       children: [
         for (var i = 0; i < _dayLabels.length; i++)
           _DayDot(
+            reveal: reveal == null
+                ? null
+                : ((reveal! * 10 - i) / 4).clamp(0.0, 1.0),
             label: _dayLabels[i],
             active: dates?.contains(monday + i) ??
                 (i <= today && i > today - activeDays),
@@ -47,12 +52,14 @@ class WeeklyStreakStrip extends StatelessWidget {
 
 class _DayDot extends StatelessWidget {
   const _DayDot({
+    required this.reveal,
     required this.label,
     required this.active,
     required this.repaired,
     required this.palette,
   });
 
+  final double? reveal;
   final String label;
   final bool active, repaired;
   final AppPalette palette;
@@ -89,7 +96,13 @@ class _DayDot extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (active && !reduce)
+          if (reveal != null && !reduce)
+            Transform.scale(
+                scale: (repaired || active)
+                    ? Curves.easeOutBack.transform(reveal!)
+                    : 1,
+                child: dot)
+          else if (active && !reduce)
             TweenAnimationBuilder<double>(
               tween: Tween<double>(begin: 0.4, end: 1.0),
               duration: const Duration(milliseconds: 520),

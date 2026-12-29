@@ -1,10 +1,11 @@
-import 'package:hazirol_mobile/core/baku_clock.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/izi_tab_title.dart';
+import 'package:hazirol_mobile/core/baku_clock.dart';
+import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_tab_title.dart';
 
 enum League {
   bronze('Bürünc', 0, '#BE591B', '#FF8D22', '#FFD18E'),
@@ -22,16 +23,38 @@ enum League {
   final String name, shadow, face, light;
   final int xp;
 
+  static League? fromTier(String? tier) {
+    final code = tier?.trim().toUpperCase();
+    return values.where((item) => item.code == code).firstOrNull;
+  }
+
+  // This enum's name is the localized label, not the API code.
+  String get code => EnumName(this).name.toUpperCase();
+  static League resolve(int xp, String? tier) => fromTier(tier) ?? forXp(xp);
+
   static League forXp(int xp) =>
       values.lastWhere((l) => xp >= l.xp, orElse: () => bronze);
 }
 
 class LeagueHeader extends StatefulWidget {
-  const LeagueHeader(
-      {super.key, required this.xp, required this.onNewWeek, this.onShowCup});
-  final int xp;
-  final VoidCallback onNewWeek;
-  final VoidCallback? onShowCup;
+  const LeagueHeader({
+    super.key,
+    this.rankTier,
+    this.endsAt,
+    this.promotionZoneSize = 0,
+    this.demotionZoneSize = 0,
+    this.onShowPodium,
+  });
+
+  final String? rankTier;
+  final DateTime? endsAt;
+  final int promotionZoneSize;
+  final int demotionZoneSize;
+  final VoidCallback? onShowPodium;
+
+  /// Pure Duolingo rule: league tier is strictly owned by the weekly cohort
+  /// state on the backend (defaulting to Bronze), never inferred from total XP.
+  League get active => League.fromTier(rankTier) ?? League.bronze;
 
   @override
   State<LeagueHeader> createState() => _LeagueHeaderState();
@@ -41,7 +64,8 @@ class _LeagueHeaderState extends State<LeagueHeader>
     with WidgetsBindingObserver {
   static DateTime _nextMonday(DateTime now) =>
       DateTime.utc(now.year, now.month, now.day + 8 - now.weekday);
-  DateTime _end = _nextMonday(BakuClock.now());
+
+  DateTime _fallbackEnd = _nextMonday(BakuClock.now());
   late final Timer _timer;
   final _activeCup = GlobalKey();
 
@@ -55,7 +79,7 @@ class _LeagueHeaderState extends State<LeagueHeader>
   @override
   void didUpdateWidget(LeagueHeader oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (League.forXp(oldWidget.xp) != League.forXp(widget.xp)) {
+    if (oldWidget.active != widget.active) {
       _revealActive();
     }
   }
@@ -75,8 +99,7 @@ class _LeagueHeaderState extends State<LeagueHeader>
 
   void _tick() {
     final next = _nextMonday(BakuClock.now());
-    if (next != _end) widget.onNewWeek();
-    setState(() => _end = next);
+    setState(() => _fallbackEnd = next);
   }
 
   @override
@@ -86,70 +109,90 @@ class _LeagueHeaderState extends State<LeagueHeader>
     super.dispose();
   }
 
+  String _zoneRuleText(League active) {
+    final promo = widget.promotionZoneSize;
+    final demo = widget.demotionZoneSize;
+    if (promo > 0 && demo > 0) {
+      return 'İlk $promo yüksəlir · Son $demo düşür';
+    }
+    if (promo > 0) {
+      return 'İlk $promo növbəti liqaya yüksəlir';
+    }
+    if (demo > 0 && active == League.values.last) {
+      return 'Ən yüksək liqa · Son $demo düşür';
+    }
+    if (demo > 0) {
+      return 'Son $demo aşağı liqaya düşür';
+    }
+    return 'Həftəlik liqa yarışı';
+  }
+
   @override
   Widget build(BuildContext context) {
-    final active = League.forXp(widget.xp);
-    final next =
-        active == League.values.last ? null : League.values[active.index + 1];
-    final remaining = _end.difference(BakuClock.now());
-    final time = remaining.inHours >= 24
-        ? '${(remaining.inHours / 24).ceil()} GÜN'
-        : remaining.inMinutes >= 60
-            ? '${(remaining.inMinutes / 60).ceil()} SAAT'
-            : '${remaining.inMinutes.clamp(1, 60)} DƏQ';
+    final active = widget.active;
+    final remaining = widget.endsAt != null
+        ? widget.endsAt!.toUtc().difference(DateTime.now().toUtc())
+        : _fallbackEnd.difference(BakuClock.now());
+    final safeMinutes = remaining.isNegative ? 1 : remaining.inMinutes;
+    final safeHours = remaining.isNegative ? 0 : remaining.inHours;
+    final time = safeHours >= 24
+        ? '${(safeHours / 24).ceil()} GÜN'
+        : safeMinutes >= 60
+            ? '${(safeMinutes / 60).ceil()} SAAT'
+            : '${safeMinutes.clamp(1, 60)} DƏQ';
     final compact = MediaQuery.sizeOf(context).height < 530;
-    final accent = context.palette.brightness == Brightness.dark
-        ? AppColors.iziOrange
-        : const Color(0xFFA44D00);
+    final countdownColor = context.palette.muted;
+
     return Padding(
       padding: EdgeInsets.only(bottom: compact ? 4 : 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        IziTabTitle('${active.name} liqası'),
         Row(children: [
-          const SizedBox(width: 20),
-          Icon(Icons.timelapse_rounded, size: 17, color: accent),
-          const SizedBox(width: 5),
-          Flexible(
-              child: Text('Həftənin sonuna ${time.toLowerCase()}',
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: accent,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500))),
+          Expanded(child: IziTabTitle('${active.name} liqası')),
+          if (widget.onShowPodium != null)
+            Padding(
+              padding: EdgeInsets.only(right: 14, top: compact ? 0 : 8),
+              child: IconButton(
+                tooltip: 'Podium',
+                onPressed: widget.onShowPodium,
+                icon: const AppSvgIcon(AppIconAssets.podium, size: 34),
+              ),
+            ),
         ]),
-        if (!compact)
-          Padding(
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        next == null
-                            ? 'Ən yüksək liqadasan!'
-                            : '${next.name} liqasına ${next.xp - widget.xp} XP qalıb',
-                        style: Theme.of(context).textTheme.labelLarge),
-                    const SizedBox(height: 6),
-                    TweenAnimationBuilder<double>(
-                      key: ValueKey(active),
-                      tween: Tween(
-                          begin: 0,
-                          end: next == null
-                              ? 1.0
-                              : ((widget.xp - active.xp) /
-                                      (next.xp - active.xp))
-                                  .clamp(0.0, 1.0)),
-                      curve: Curves.easeOutCubic,
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 650),
-                      builder: (_, value, __) => LinearProgressIndicator(
-                          value: value,
-                          minHeight: 7,
-                          color: accent,
-                          backgroundColor: context.palette.border,
-                          borderRadius: BorderRadius.circular(6)),
-                    ),
-                  ])),
-        SizedBox(height: compact ? 4 : 14),
+        Padding(
+          padding: const EdgeInsets.only(left: 20, right: 20, top: 2),
+          child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 4,
+            children: [
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.timelapse_rounded, size: 16, color: countdownColor),
+                const SizedBox(width: 5),
+                Semantics(
+                  label: 'Həftənin sonuna $time qalıb',
+                  child: Text(
+                    time,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: countdownColor,
+                        fontSize: 14,
+                        height: 1,
+                        letterSpacing: .2,
+                        fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ]),
+              if (!compact)
+                Text(
+                  _zoneRuleText(active),
+                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: countdownColor,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+            ],
+          ),
+        ),
+        SizedBox(height: compact ? 6 : 14),
         SizedBox(
           height: compact ? 56 : 100,
           child: SingleChildScrollView(
@@ -163,7 +206,7 @@ class _LeagueHeaderState extends State<LeagueHeader>
                       child: Semantics(
                         selected: league == active,
                         label:
-                            '${league.name} liqası, ${league.xp} XP${league.index > active.index ? ", kilidli" : ""}',
+                            '${league.name} liqası${league.index > active.index ? ", kilidli" : ""}',
                         child: Align(
                           alignment: Alignment.bottomCenter,
                           child: FractionallySizedBox(

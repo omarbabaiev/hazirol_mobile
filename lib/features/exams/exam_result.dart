@@ -25,6 +25,9 @@ class _ExamResult extends StatelessWidget {
 
     final count = plan.items.length;
     final missed = count - run.correct;
+    final topics = _scores(run).entries.toList()
+      ..sort((a, b) => (a.value.correct * b.value.count)
+          .compareTo(b.value.correct * a.value.count));
     return Scaffold(
         appBar:
             AppBar(leading: const IziBackButton(), title: const Text('Nəticə')),
@@ -38,17 +41,23 @@ class _ExamResult extends StatelessWidget {
                           ? MascotMood.clapping
                           : MascotMood.encouraging,
                       size: 86)),
-              Text(plan.title,
-                  style: text.titleLarge, textAlign: TextAlign.center),
-              Text('${run.correct}/$count',
-                  style: text.headlineLarge, textAlign: TextAlign.center),
-              Text(
-                  '${missed - run.blanks} səhv · ${run.blanks} boş · ${_duration(run.end!.difference(run.start))}',
-                  textAlign: TextAlign.center),
-              Text(
-                  '${cupLabel(run.correct)} · ${run.charged} almaz',
-                  style: text.titleMedium,
-                  textAlign: TextAlign.center),
+              RewardEntrance(
+                  order: 0,
+                  child: Text(plan.title,
+                      style: text.titleLarge, textAlign: TextAlign.center)),
+              RewardEntrance(
+                  order: 1,
+                  child: Text('${run.correct}/$count',
+                      style: text.headlineLarge, textAlign: TextAlign.center)),
+              RewardEntrance(
+                  order: 2,
+                  child: Text(
+                      '${missed - run.blanks} səhv · ${run.blanks} boş · ${_duration(run.end!.difference(run.start))}',
+                      textAlign: TextAlign.center)),
+              RewardEntrance(
+                  order: 3,
+                  child: Text('${cupLabel(run.correct)} · ${run.charged} almaz',
+                      style: text.titleMedium, textAlign: TextAlign.center)),
               if (run.expired(run.end!))
                 const Text('Vaxt bitdi. Sınaq avtomatik təhvil verildi.',
                     textAlign: TextAlign.center),
@@ -64,7 +73,14 @@ class _ExamResult extends StatelessWidget {
                   variant: TactileButtonVariant.neutral,
                   onPressed: () => _review(context, false)),
               const _Heading('Mövzular'),
-              for (final e in _scores(run).entries)
+              if (missed > 0 && topics.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                      'Əvvəlcə «${ExamBank.topics[topics.first.key]}» mövzusunu təkrarla.',
+                      style: text.titleMedium),
+                ),
+              for (final e in topics)
                 Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(

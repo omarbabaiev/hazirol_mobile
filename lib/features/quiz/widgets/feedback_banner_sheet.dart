@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/features/quiz/widgets/izi_reaction.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
@@ -16,6 +17,7 @@ class FeedbackBannerSheet extends StatelessWidget {
     required this.isLastQuestion,
     required this.isSubmitting,
     required this.onContinue,
+    this.reaction,
     this.run = 0,
     this.skipped = false,
     this.continueLabel,
@@ -36,6 +38,7 @@ class FeedbackBannerSheet extends StatelessWidget {
     'Afərin!',
   ];
 
+  final IziReaction? reaction;
   final bool skipped;
   final int run;
   final bool isCorrect;
@@ -188,6 +191,7 @@ class FeedbackBannerSheet extends StatelessWidget {
                 fontWeight: FontWeight.w400,
               ),
         ),
+        if (reaction != null) IziAnswerNote(reaction!),
       ],
       ),
     );
@@ -276,14 +280,12 @@ class QuizDockLayout extends StatefulWidget {
     required this.body,
     required this.isChecked,
     required this.actionButton,
-    this.leadingAction,
     this.feedback,
   });
 
   final Widget body;
   final bool isChecked;
   final Widget actionButton;
-  final Widget? leadingAction;
   final FeedbackBannerSheet? feedback;
 
   @override
@@ -387,25 +389,7 @@ class _QuizDockLayoutState extends State<QuizDockLayout>
                   AppSpacing.xl,
                   AppSpacing.lg,
                 ),
-                child: !widget.isChecked && widget.leadingAction != null
-                    ? (MediaQuery.textScalerOf(context).scale(16) > 20
-                        ? Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              widget.leadingAction!,
-                              const SizedBox(height: AppSpacing.sm),
-                              widget.actionButton,
-                            ],
-                          )
-                        : Row(
-                            children: [
-                              widget.leadingAction!,
-                              const SizedBox(width: AppSpacing.md),
-                              Expanded(child: widget.actionButton),
-                            ],
-                          ))
-                    : widget.actionButton,
+                child: widget.actionButton,
               ),
             ),
           ),

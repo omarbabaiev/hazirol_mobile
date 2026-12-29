@@ -13,7 +13,10 @@ void main() {
   test('Avatar preferences persist separately for each account', () async {
     final store = MemoryKeyValueStore();
     final avatars = AvatarStore(store);
-    expect(Feature.outfit.count, 20);
+    expect(Feature.outfit.count, 40);
+    expect(Feature.top.count, 24);
+    expect(Feature.outfit.labels[19], 'Nar');
+    expect(Feature.top.labels[5], 'Şərf');
     final style = const AvatarStyle()
         .withChoice(Feature.hair, 4)
         .withChoice(Feature.eyes, 1)
@@ -64,6 +67,36 @@ void main() {
     expect(bytes, isNotNull);
     expect(bytes!.length, greaterThan(100));
     expect(bytes.sublist(0, 8), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+  });
+
+  test('Old facial hair migrates to independently editable layers', () {
+    final beard = AvatarStyle.read({'detail': 4});
+    final mustache = AvatarStyle.read({'detail': 3});
+    expect(beard[Feature.beard], 1);
+    expect(mustache[Feature.mustache], 1);
+    expect(beard.withChoice(Feature.beard, 0), const AvatarStyle());
+    expect(mustache.withChoice(Feature.mustache, 0), const AvatarStyle());
+    expect(AvatarStyle.read({'eyes': 18, 'mouth': 18, 'beard': 14, 'mustache': 14}),
+        const AvatarStyle());
+  });
+
+  test('Avatar styles render distinctly and round-trip', () async {
+    const base = AvatarStyle();
+    expect(AvatarStyle.read({'hair': 9, 'glasses': 5})[Feature.accessory], 0);
+    expect(AvatarStyle.read({'hair': 28, 'glasses': 20, 'accessory': 19}), base);
+    for (final feature in [
+      Feature.hair, Feature.glasses, Feature.accessory,
+      Feature.eyes, Feature.mouth, Feature.beard, Feature.mustache,
+    ]) {
+      final images = <String>{};
+      for (var i = 0; i < feature.count; i++) {
+        final style = base.withChoice(feature, i);
+        expect(AvatarStyle.read(style.toBackendJson()), style);
+        final png = await renderAvatarPng(style, size: 128);
+        expect(images.add(String.fromCharCodes(png)), isTrue,
+            reason: feature.labels[i]);
+      }
+    }
   });
 
   test('Look presets keep skin, glasses and national outfit', () {
@@ -143,13 +176,41 @@ void main() {
       await tap(find.byTooltip('Saç'));
       await tester.drag(find.text('Saç düzümü'), const Offset(0, -145));
       await tester.pumpAndSettle();
-      await tap(option('hair-3'));
+      await tap(option('hair-27'));
+      expect(preview()[Feature.hair], 27);
+      await tap(find.byTooltip('Mimika'));
+      await tap(option('eyes-17'));
+      await tap(find.text('Ağız'));
+      await tap(option('mouth-17'));
+      await tap(find.byTooltip('Saqqal və bığ'));
+      await tap(option('beard-13'));
+      await tap(find.text('Bığ'));
+      await tap(option('mustache-13'));
+      await tap(find.byTooltip('Eynək'));
+      await tap(option('glasses-19'));
+      await tap(find.byTooltip('Aksesuarlar'));
+      await tap(option('accessory-18'));
+      expect(preview()[Feature.accessory], 18);
+      expect(preview()[Feature.glasses], 19);
       await tap(find.text('KOSTYUMLAR'));
       for (var id = 6; id < Feature.outfit.count; id++) {
         expect(option('outfit-$id'), findsOneWidget);
         final saved = const AvatarStyle().withChoice(Feature.outfit, id);
         expect(AvatarStyle.read(saved.toBackendJson()), saved);
       }
+      await tap(option('outfit-$strawberry'));
+      expect(preview().outfit, strawberry);
+      await tap(find.text('AVATAR'));
+      await tap(find.byTooltip('Geyim'));
+      await tap(option('shirt-2'));
+      await tester.dragUntilVisible(option('top-23'),
+          option('clothes'), const Offset(0, -120));
+      await tester.pumpAndSettle();
+      await tap(option('top-23'));
+      expect(preview().outfit, 0);
+      expect(preview()[Feature.top], 23);
+      expect(preview()[Feature.shirt], 2);
+      await tap(find.text('KOSTYUMLAR'));
       await tap(option('outfit-12'));
       expect(preview().outfit, qaqa);
       await tap(option('outfit-4'));
@@ -161,11 +222,19 @@ void main() {
               .onPressed,
           isNull);
       await tap(find.byTooltip('Geri al'));
-      expect(preview()[Feature.hair], 3);
+      expect(preview()[Feature.hair], 27);
       await tap(option('outfit-1'));
       await tap(find.text('Saxla'));
       expect(style[Feature.skin], 2);
       expect(style.outfit, 1);
+      expect(style[Feature.eyes], 17);
+      expect(style[Feature.mouth], 17);
+      expect(style[Feature.beard], 13);
+      expect(style[Feature.mustache], 13);
+      expect(style[Feature.top], 23);
+      expect(style[Feature.accessory], 18);
+      expect(style[Feature.glasses], 19);
+      expect(AvatarStyle.read(style.toBackendJson()), style);
       await tap(find.text('Aç'));
       expect(preview(), style);
       await tap(find.byTooltip('Təsadüfi görünüş'));

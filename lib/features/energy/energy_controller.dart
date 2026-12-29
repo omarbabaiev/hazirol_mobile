@@ -2,6 +2,7 @@ import 'package:hazirol_mobile/core/baku_clock.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hazirol_mobile/data/repositories/auth_repository.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
+import 'package:hazirol_mobile/core/app_logger.dart';
 
 /// Immutable snapshot of a learner's energy state.
 @immutable
@@ -31,7 +32,8 @@ class EnergyState {
   bool get isFull => unlimited || current >= max;
   bool get isEmpty => !unlimited && current <= 0;
   bool get hasEnergy => unlimited || current > 0;
-  bool get hasFreeClaim => !unlimited && !isFull && freeClaimDay != todayOrdinal;
+  bool get hasFreeClaim =>
+      !unlimited && !isFull && freeClaimDay != todayOrdinal;
   bool get freeClaimedToday => freeClaimDay == todayOrdinal;
   double get fraction => unlimited
       ? 1.0
@@ -111,6 +113,7 @@ class EnergyController extends ChangeNotifier {
   EnergyState _readRaw(DateTime now) {
     final raw = _store.read<Map<dynamic, dynamic>>(_storageKey());
     final today = _dayOrdinal(_calendar());
+    final adsLeft = raw?['adDay'] == today ? (raw?['adsLeft'] as int? ?? 3) : 3;
     if (raw == null) {
       // Anchor initial timer so a fresh session mirrors ~18h 31m remaining.
       final seeded = EnergyState(
@@ -119,6 +122,7 @@ class EnergyController extends ChangeNotifier {
         lastRechargeAt: now.subtract(const Duration(minutes: 29)),
         freeClaimDay: null,
         todayOrdinal: today,
+        adsRemainingToday: adsLeft,
       );
 
       return seeded;
@@ -137,6 +141,7 @@ class EnergyController extends ChangeNotifier {
         lastRechargeAt: now,
         freeClaimDay: freeClaimDay,
         todayOrdinal: today,
+        adsRemainingToday: adsLeft,
       );
     }
 
@@ -151,6 +156,7 @@ class EnergyController extends ChangeNotifier {
         lastRechargeAt: savedAt,
         freeClaimDay: freeClaimDay,
         todayOrdinal: today,
+        adsRemainingToday: adsLeft,
       );
     }
 
@@ -163,11 +169,14 @@ class EnergyController extends ChangeNotifier {
       lastRechargeAt: nextAt,
       freeClaimDay: freeClaimDay,
       todayOrdinal: today,
+      adsRemainingToday: adsLeft,
     );
   }
 
   Map<String, dynamic> _encode(EnergyState state) => {
         'current': state.current,
+        'adDay': _store.read<Map>(_storageKey())?['adDay'],
+        'adsLeft': _store.read<Map>(_storageKey())?['adsLeft'],
         'refillRevision':
             _store.read<Map>(_storageKey())?['refillRevision'] ?? 0,
         'lastRechargeAt': state.lastRechargeAt.toUtc().toIso8601String(),
@@ -178,14 +187,27 @@ class EnergyController extends ChangeNotifier {
     final now = _now();
     final value = _readRaw(now);
     if (_store.read<Map>(_storageKey()) == null) {
-      _serial(() async {
+      _serial<void>(() async {
         final key = _storageKey();
         if (_store.read<Map>(key) == null) {
           await _store.write(key, _encode(value));
         }
-      }).catchError((Object _) {});
+      }).catchError((Object e) => logIgnoredError('energy_controller.persist_snapshot', e));
     }
     return value;
+  }
+
+  Duration timeUntilNext(EnergyState snapshot) {
+    if (snapshot.isFull) return Duration.zero;
+    final remaining =
+        snapshot.lastRechargeAt.add(rechargeInterval).difference(_now());
+    return remaining.isNegative ? Duration.zero : remaining;
+  }
+
+  /// Expose the time-based balance immediately, even when remote sync is throttled.
+  void onRechargeDue() {
+    notifyListeners();
+    sync();
   }
 
   /// Re-read inside the queue so regeneration never overwrites a later spend.
@@ -210,10 +232,17 @@ class EnergyController extends ChangeNotifier {
   /// Grants the daily free +5 energy bonus if eligible.
   Future<int> claimFree() => _grant(bonusStep, daily: true);
 
-  Future<int> _grant(int amount, {required bool daily}) => _serial(() async {
+  Future<bool> claimAdReward(String nonce) async =>
+      await _grant(bonusStep, daily: false, ad: true) > 0;
+
+  Future<int> _grant(int amount, {required bool daily, bool ad = false}) =>
+      _serial(() async {
         final now = _now();
         final current = _readRaw(now);
-        if (amount <= 0 || current.isFull || (daily && !current.hasFreeClaim)) {
+        if ((ad && current.adsRemainingToday <= 0) ||
+            amount <= 0 ||
+            current.isFull ||
+            (daily && !current.hasFreeClaim)) {
           return 0;
         }
 
@@ -227,7 +256,12 @@ class EnergyController extends ChangeNotifier {
           freeClaimDay: daily ? current.todayOrdinal : current.freeClaimDay,
           todayOrdinal: current.todayOrdinal,
         );
-        await _store.write(_storageKey(), _encode(next));
+        final data = _encode(next);
+        if (ad) {
+          data['adDay'] = current.todayOrdinal;
+          data['adsLeft'] = current.adsRemainingToday - 1;
+        }
+        await _store.write(_storageKey(), data);
         notifyListeners();
         return gained;
       });

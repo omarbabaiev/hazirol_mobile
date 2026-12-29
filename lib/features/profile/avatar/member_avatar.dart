@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/network_image_view.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:hazirol_mobile/core/network/api_constants.dart';
 import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
 import 'package:hazirol_mobile/features/profile/avatar/avatar_view.dart';
@@ -22,6 +23,7 @@ class MemberAvatar extends StatelessWidget {
     this.photoFileId,
     this.isCurrentUser = false,
     this.backdropScale = 1.0,
+    this.initialsWhileLoading = false,
   });
 
   final String userId;
@@ -33,6 +35,7 @@ class MemberAvatar extends StatelessWidget {
   final String? photoFileId;
   final bool isCurrentUser;
   final double backdropScale;
+  final bool initialsWhileLoading;
 
   @override
   Widget build(BuildContext context) {
@@ -124,8 +127,10 @@ class MemberAvatar extends StatelessWidget {
           fit: BoxFit.cover,
           cacheWidth: cachePx > 0 ? cachePx : null,
           cacheHeight: cachePx > 0 ? cachePx : null,
-          loadingBuilder: (_, child, progress) =>
-              progress == null ? child : _initialsCircle(context),
+          frameBuilder: initialsWhileLoading
+              ? (_, child, frame, __) =>
+                  frame == null ? _initialsCircle(context) : child
+              : IziImageSkeleton.avatarFrame,
           errorBuilder: (_, __, ___) => _initialsCircle(context),
         ),
       ),

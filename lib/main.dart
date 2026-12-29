@@ -44,13 +44,13 @@ Future<void> main() async {
     store: store,
     syncPostLoginWithServer: true,
   );
-  unawaited(PushNotificationCoordinator(authRepository, store: store).init());
 
   final progressRepository = ApiProgressRepository(
     client: authRepository.client,
     auth: authRepository,
     store: store,
   );
+  unawaited(PushNotificationCoordinator(authRepository, store: store).init());
   final catalogRepository = ApiCatalogRepository(
     client: authRepository.client,
     auth: authRepository,
@@ -63,6 +63,7 @@ Future<void> main() async {
     store: store,
     auth: authRepository,
     catalog: catalogRepository,
+    onDailySolvedSynced: progressRepository.observeRewardDailySolved,
   );
   final energyController = ApiEnergyController(
     client: authRepository.client,
@@ -84,21 +85,19 @@ Future<void> main() async {
   );
   final themeController = ThemeController(store: store);
 
-  runApp(
-    HazirolApp(
-      dependencies: AppDependencies(
-        rewards: rewardRepository,
-        authRepository: authRepository,
-        catalogRepository: catalogRepository,
-        quizRepository: quizRepository,
-        progressRepository: progressRepository,
-        themeController: themeController,
-        highlightStore: store,
-        leaderboardRepository: leaderboardRepository,
-        socialRepository: socialRepository,
-        extrasRepository: extrasRepository,
-        energyController: energyController,
-      ),
-    ),
+  final dependencies = AppDependencies(
+    rewards: rewardRepository,
+    authRepository: authRepository,
+    catalogRepository: catalogRepository,
+    quizRepository: quizRepository,
+    progressRepository: progressRepository,
+    themeController: themeController,
+    highlightStore: store,
+    leaderboardRepository: leaderboardRepository,
+    socialRepository: socialRepository,
+    extrasRepository: extrasRepository,
+    energyController: energyController,
   );
+  dependencies.proPurchases.start();
+  runApp(HazirolApp(dependencies: dependencies));
 }

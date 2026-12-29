@@ -50,6 +50,10 @@ class QuizController extends ChangeNotifier {
   int get retryTurn => _retryTurn;
   int _retryRun = 0;
   int _progressBurstCount = 0;
+  int _wrongRun = 0;
+  bool _recovered = false;
+  int get wrongRun => _wrongRun;
+  bool get recovered => _recovered;
 
   bool get isInRetryPhase => _inRetryPhase;
   int get progressBurstCount => _progressBurstCount;
@@ -63,6 +67,9 @@ class QuizController extends ChangeNotifier {
   bool _isChecked = false;
   bool _isCompleted = false;
   bool _isServerGraded = false;
+  Set<String> _locked = const {};
+  bool _allAnswersLocked = false;
+  bool get allAnswersLocked => _allAnswersLocked;
   bool _finishFailed = false;
   bool _disposed = false;
   String? _attemptId;
@@ -119,12 +126,21 @@ class QuizController extends ChangeNotifier {
       _inRetryPhase &&
       _answers.any((a) => a.isBlank && a.question.id == _retryQuestion?.id);
 
+  int get _nextIndex {
+    var index = _currentIndex + 1;
+    while (
+        index < _questions.length && _locked.contains(_questions[index].id)) {
+      index++;
+    }
+    return index;
+  }
+
   bool get hasPendingRetries =>
-      _currentIndex == _questions.length - 1 && _retryQueue.isNotEmpty;
+      _nextIndex >= _questions.length && _retryQueue.isNotEmpty;
 
   bool get isLastQuestion =>
       _questions.isNotEmpty &&
-      _currentIndex == _questions.length - 1 &&
+      _nextIndex >= _questions.length &&
       _retryQueue.isEmpty;
 
   bool get isCurrentCorrect {
@@ -161,6 +177,8 @@ class QuizController extends ChangeNotifier {
     _retryTotal = 0;
     _retryTurn = 0;
     _progressBurstCount = 0;
+    _wrongRun = 0;
+    _recovered = false;
     _serverChecks.clear();
     _finishFailed = false;
     _loadError = null;
@@ -172,8 +190,11 @@ class QuizController extends ChangeNotifier {
       final session = sessionLoader != null
           ? await sessionLoader!()
           : await _quizRepository.startSession(quizId);
+      if (_disposed) return;
       _attemptId = session.attemptId;
       _isServerGraded = session.isServerGraded;
+      _locked = session.lockedQuestionIds;
+      _allAnswersLocked = session.allAnswersLocked;
       _expiresAt = session.expiresAt;
       _questions = [...session.questions];
       if (!session.isServerGraded) {
@@ -322,12 +343,26 @@ class QuizController extends ChangeNotifier {
 
   void skipQuestion() {
     if (!canSkip) return;
+    _wrongRun = 0;
+    _recovered = false;
     final question = currentQuestion!;
     _selectedOptionId = null;
     _answers.add(AnsweredQuestion(
         question: question, selectedOptionId: '', outcome: 'BLANK'));
     _retryQueue.addLast(question);
     _isChecked = true;
+    _safeNotify();
+  }
+
+  // Count only confirmed turns, including retries without changing the score.
+  void _publishAnswer(bool correct) {
+    _isChecked = true;
+    _recovered = correct && _wrongRun >= 2;
+    _wrongRun = correct ? 0 : _wrongRun + 1;
+    if (correct) _progressBurstCount++;
+    final run = currentRun;
+    AppHaptics.answer(correct, run);
+    Sfx.answer(correct, run);
     _safeNotify();
   }
 
@@ -348,12 +383,7 @@ class QuizController extends ChangeNotifier {
     if (!answer.isCorrect && !_retryQueue.any((q) => q.id == question.id)) {
       _retryQueue.addLast(question);
     }
-    _isChecked = true;
-    final run = currentRun;
-    if (answer.isCorrect) _progressBurstCount++;
-    AppHaptics.answer(answer.isCorrect, run);
-    Sfx.answer(answer.isCorrect, run);
-    _safeNotify();
+    _publishAnswer(answer.isCorrect);
   }
 
   /// Submits and immediately checks the answer for untimed server-graded
@@ -379,12 +409,7 @@ class QuizController extends ChangeNotifier {
       if (!answer.isCorrect && !_retryQueue.any((q) => q.id == question.id)) {
         _retryQueue.addLast(question);
       }
-      _isChecked = true;
-      final run = currentRun;
-      if (answer.isCorrect) _progressBurstCount++;
-      AppHaptics.answer(answer.isCorrect, run);
-      Sfx.answer(answer.isCorrect, run);
-      _safeNotify();
+      _publishAnswer(answer.isCorrect);
       return ServerAnswerResult(
         questionId: question.id,
         outcome: answer.isCorrect ? 'CORRECT' : 'WRONG',
@@ -448,7 +473,7 @@ class QuizController extends ChangeNotifier {
       _isSubmitting = false;
       if (!isLastQuestion) {
         AppHaptics.light();
-        _currentIndex += 1;
+        _currentIndex = _nextIndex;
         _selectedOptionId = currentQuestion != null
             ? _selectedByQuestion[currentQuestion!.id]
             : null;
@@ -477,12 +502,7 @@ class QuizController extends ChangeNotifier {
     }
 
     _isSubmitting = false;
-    _isChecked = true;
-    final run = currentRun;
-    if (check.isCorrect) _progressBurstCount++;
-    AppHaptics.answer(check.isCorrect, run);
-    Sfx.answer(check.isCorrect, run);
-    _safeNotify();
+    _publishAnswer(check.isCorrect);
     return check;
   }
 
@@ -491,8 +511,8 @@ class QuizController extends ChangeNotifier {
 
     if (!isLastQuestion) {
       Sfx.quizNext.play();
-      if (_currentIndex < _questions.length - 1) {
-        _currentIndex++;
+      if (_nextIndex < _questions.length) {
+        _currentIndex = _nextIndex;
       } else {
         if (!_inRetryPhase) {
           _retryTotal = _retryQueue.length;
@@ -501,7 +521,8 @@ class QuizController extends ChangeNotifier {
         _retryTurn++;
         _retryQuestion = _retryQueue.removeFirst();
       }
-      _selectedOptionId = null;
+      _selectedOptionId =
+          _inRetryPhase ? null : _selectedByQuestion[currentQuestion?.id];
       _isChecked = false;
       _safeNotify();
       return null;
@@ -583,7 +604,7 @@ class QuizController extends ChangeNotifier {
 
     if (!isLastQuestion) {
       AppHaptics.light();
-      _currentIndex += 1;
+      _currentIndex = _nextIndex;
       _selectedOptionId = currentQuestion != null
           ? _selectedByQuestion[currentQuestion!.id]
           : null;

@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/features/achievements/achievement_definitions.dart';
 import 'package:hazirol_mobile/data/repositories/leaderboard_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
@@ -39,8 +40,8 @@ enum Highlight {
   month(Collection.streaks, '30 günlük seriya', 'Əfsanəvi sandıq qazandın!',
       Sfx.chestOpen,
       motion: RewardMotion.month),
-  hundred(Collection.streaks, '100 günlük seriya', 'Qızıl alov sənindir!',
-      Sfx.streakFire,
+  hundred(Collection.streaks, '100 günlük seriya',
+      '100 gündür öyrənməyə davam edirsən!', Sfx.streakFire,
       motion: RewardMotion.hundred),
   year(Collection.streaks, '365 günlük seriya', 'Bir il fasiləsiz məşq!',
       Sfx.lessonPerfect,
@@ -132,19 +133,40 @@ class HighlightItem {
       {this.from = 0,
       this.to = 0,
       this.sample = true,
+      this.recordSuffix = '%',
       this.customTitle,
       this.customDetail,
       this.board,
       this.leagueXp,
+      this.previousLeague,
+      this.previousTier = 0,
       this.badgeProgress});
   final LeaderboardBoardData? board;
   final int? leagueXp;
   final Highlight effect;
   final int from, to;
   final bool sample;
+  final String recordSuffix;
   final String? customTitle, customDetail;
   final AchievementProgress? badgeProgress;
-  League get league => League.forXp(to);
+  final int previousTier;
+  final League? previousLeague;
+  League get league => League.resolve(
+      to,
+      board?.myRankTier ??
+          board?.entries
+              .where((row) => row.isCurrentUser)
+              .firstOrNull
+              ?.rankTier);
+
+  // The XP counter runs between 8% and 56% of the promotion timeline.
+  double get unlockAt {
+    if (previousLeague != null) return .56;
+    if (to <= from || League.forXp(from) == league) return 0;
+    final threshold = (league.xp - from) / (to - from);
+    return (.08 + .48 * threshold).clamp(.24, .56);
+  }
+
   String get title =>
       customTitle ??
       (effect == Highlight.promotion ? '${league.name} liqası' : effect.title);
@@ -173,6 +195,11 @@ class HighlightItem {
     return [
       for (final e in Highlight.values.where((e) => e.group == group))
         switch (e) {
+          Highlight.badge => HighlightItem(e,
+              previousTier: 1,
+              badgeProgress: AchievementProgress(
+                  spec: AchievementCatalog.all.first,
+                  value: AchievementCatalog.all.first.tiers[1].target)),
           Highlight.answers => const HighlightItem(Highlight.answers, to: 15),
           Highlight.jump => const HighlightItem(Highlight.jump, to: 10),
           Highlight.corrected =>

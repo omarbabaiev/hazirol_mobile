@@ -50,8 +50,15 @@ class _HighlightArt extends StatelessWidget {
             child: stack([
               Positioned.fill(
                   child: CustomPaint(
-                      painter: RewardSky(t,
-                          window(effect == Highlight.promotion ? .38 : .1, .96),
+                      painter: RewardSky(
+                          t,
+                          window(
+                              effect == Highlight.promotion
+                                  ? item.unlockAt
+                                  : effect == Highlight.badge
+                                      ? .29
+                                      : .1,
+                              .96),
                           active: !calm,
                           tint: counted
                               ? const Color(0xffac82ff)
@@ -73,9 +80,10 @@ class _HighlightArt extends StatelessWidget {
 
   Widget _league() {
     final xp = (item.from + (item.to - item.from) * window(.08, .56)).round();
-    final previous = League.forXp(item.from);
-    final unlocked = xp >= item.league.xp;
-    final jump = math.sin(math.pi * window(.52, .84));
+    final previous = item.previousLeague ?? League.forXp(item.from);
+    final unlockAt = item.unlockAt;
+    final unlocked = t >= unlockAt;
+    final jump = math.sin(math.pi * window(unlockAt, unlockAt + .26));
     return stack([
       if (unlocked) ..._leagueEffects(),
       if (previous != item.league && t < .32)
@@ -86,10 +94,16 @@ class _HighlightArt extends StatelessWidget {
             1 - window(.14, .32)),
       if (previous == item.league || t >= .18)
         move(
-            0,
+            previous == item.league
+                ? 0
+                : 140 * (1 - Curves.easeOutCubic.transform(window(.18, .39))),
             -22 - 14 * jump,
-            SizedBox(
-                height: 185, child: LeagueCup(item.league, locked: !unlocked)),
+            CustomPaint(
+                painter: RewardFlare(
+                    window(unlockAt, unlockAt + .39), const Color(0xffffcc54)),
+                child: SizedBox(
+                    height: 185,
+                    child: LeagueCup(item.league, locked: !unlocked))),
             (previous == item.league ? pop(0, .38) : pop(.18, .38)) *
                 (.8 + .2 * pop(.39, .59))),
       if (unlocked)
@@ -97,7 +111,7 @@ class _HighlightArt extends StatelessWidget {
             91,
             47 - 30 * jump,
             const HazirolMascot(size: 112, mood: MascotMood.highFive),
-            pop(.4, .65)),
+            pop(unlockAt, unlockAt + .25)),
       move(
           0,
           115,
@@ -111,7 +125,7 @@ class _HighlightArt extends StatelessWidget {
 
   Iterable<Widget> _leagueEffects() sync* {
     final league = item.league;
-    final p = Curves.easeOut.transform(window(.39, .9));
+    final p = Curves.easeOut.transform(window(item.unlockAt, .94));
     final icon = switch (league) {
       League.emerald ||
       League.diamond ||
@@ -314,8 +328,9 @@ class _HighlightArt extends StatelessWidget {
           -111,
           SizedBox(
               height: 94,
-              child: LeagueCup(
-                  League.forXp(item.leagueXp ?? self?.xp ?? board?.myXp ?? 0))),
+              child: LeagueCup(League.resolve(
+                  item.leagueXp ?? self?.xp ?? board?.myXp ?? 0,
+                  board?.myRankTier ?? self?.rankTier))),
           pop(0, .28)),
       for (final (i, entry) in nearby.indexed)
         move(
@@ -331,7 +346,9 @@ class _HighlightArt extends StatelessWidget {
           0,
           y(above) + 56 * lower * (1 - p),
           row(current, 'Sən', self?.xp ?? board?.myXp, true),
-          1 + .04 * math.sin(math.pi * p)),
+          1 +
+              .04 * math.sin(math.pi * p) +
+              .045 * math.sin(math.pi * window(.68, .87))),
     ]);
   }
 
@@ -344,7 +361,8 @@ class _HighlightArt extends StatelessWidget {
         Opacity(opacity: ice, child: motion(RewardMotion.streakFreeze, 205)),
         if (change > 0 && change < 1)
           motion(effect.motion!, 235, value: change),
-        move(0, 125, label('14 gün')),
+        if (item.sample || item.to > 0)
+          move(0, 125, label('${item.to > 0 ? item.to : 14} gün')),
       ]);
     }
     final days = switch (effect) {
@@ -354,7 +372,13 @@ class _HighlightArt extends StatelessWidget {
       _ => 365
     };
     return stack([
-      move(0, -20, motion(effect.motion!, 220), pop(.02, .39)),
+      move(
+          0,
+          -20,
+          CustomPaint(
+              painter: RewardFlare(window(.19, .71), const Color(0xffffb641)),
+              child: motion(effect.motion!, 220)),
+          pop(.02, .39)),
       if (days == 30 && item.sample)
         move(
             76,
@@ -363,23 +387,28 @@ class _HighlightArt extends StatelessWidget {
                 size: const Size.square(130),
                 painter: ChestArt(Chest.legendary)),
             pop(.45, .78)),
-      if (days == 100)
-        move(
-            70,
-            44,
-            motion(RewardMotion.flame, 100),
-            pop(.4, .7)),
-      if (days == 365 && t < .55)
-        move(
-            76,
-            46,
-            const HazirolMascot(mood: MascotMood.journeyComplete, size: 144),
-            pop(.36, .68)),
       move(
-          0,
-          117,
-          label(
-              '${(days * Curves.easeOut.transform(window(0, .6))).round()} gün')),
+          76,
+          46,
+          HazirolMascot(
+            mood: switch (days) {
+              7 => MascotMood.highFive,
+              30 => MascotMood.discovery,
+              100 => MascotMood.proud,
+              _ => MascotMood.journeyComplete,
+            },
+            size: 144,
+            decorative: true,
+          ),
+          pop(.36, .68)),
+      if (t < .64)
+        move(
+            0,
+            117 - 16 * window(.48, .64),
+            Opacity(
+                opacity: 1 - window(.48, .64),
+                child: label('${t < .26 ? days - 1 : days} gün')),
+            1 + .2 * math.sin(math.pi * window(.2, .39))),
     ]);
   }
 
@@ -439,15 +468,26 @@ class _HighlightArt extends StatelessWidget {
       ]);
     }
     if (effect == Highlight.badge && item.badgeProgress != null) {
+      final badge = item.badgeProgress!;
+      final previous = AchievementProgress(
+          spec: badge.spec,
+          value: item.previousTier > 0
+              ? badge.spec.tiers[item.previousTier - 1].target
+              : 0);
       return stack([
         move(
-          0,
-          -10,
-          AchievementBadgeArt(progress: item.badgeProgress!, size: 170),
-          pop(0, .38),
-        ),
-        move(88, 52, const HazirolMascot(mood: MascotMood.proud, size: 122),
-            pop(.34, .68)),
+            0,
+            -10,
+            CustomPaint(
+                painter: RewardFlare(window(.29, .66), const Color(0xffffd84a)),
+                child: AwardTurn(
+                  progress: window(.15, .43),
+                  before: AchievementBadgeArt(progress: previous, size: 170),
+                  after: AchievementBadgeArt(progress: badge, size: 170),
+                )),
+            pop(0, .16)),
+        move(94, 54, const HazirolMascot(mood: MascotMood.proud, size: 116),
+            pop(.37, .59)),
       ]);
     }
     final art = effect.motion != null
@@ -491,8 +531,11 @@ class _HighlightArt extends StatelessWidget {
             const AppSvgIcon(AppIconAssets.xpBolt, size: 46), 1 - p),
       ],
       if (effect == Highlight.record)
-        move(0, 117,
-            label('${item.from + ((item.to - item.from) * p).round()}%')),
+        move(
+            0,
+            117,
+            label(
+                '${item.from + ((item.to - item.from) * p).round()}${item.recordSuffix}')),
       if (effect == Highlight.spend)
         move(0, 113, label('${120 - (20 * p).round()} almaz')),
       if (effect == Highlight.badge)

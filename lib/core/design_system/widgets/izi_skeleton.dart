@@ -8,20 +8,25 @@ class IziSkeleton extends StatelessWidget {
     super.key,
     required this.child,
     this.enabled = true,
+    this.label = 'Yüklənir',
   });
 
   final Widget child;
   final bool enabled;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final isDark = palette.brightness == Brightness.dark;
     final baseColor = isDark
-        ? Color.alphaBlend(Colors.white.withValues(alpha: 0.08), palette.surface)
-        : Color.alphaBlend(Colors.black.withValues(alpha: 0.06), palette.surface);
+        ? Color.alphaBlend(
+            Colors.white.withValues(alpha: 0.08), palette.surface)
+        : Color.alphaBlend(
+            Colors.black.withValues(alpha: 0.06), palette.surface);
     final highlightColor = isDark
-        ? Color.alphaBlend(Colors.white.withValues(alpha: 0.16), palette.surface)
+        ? Color.alphaBlend(
+            Colors.white.withValues(alpha: 0.16), palette.surface)
         : Color.alphaBlend(Colors.white.withValues(alpha: 0.72), baseColor);
     final disableAnim = MediaQuery.disableAnimationsOf(context);
     final effect = disableAnim
@@ -32,16 +37,17 @@ class IziSkeleton extends StatelessWidget {
             duration: const Duration(milliseconds: 1200),
           );
 
-    return Skeletonizer(
-      enabled: enabled,
-      enableSwitchAnimation: !disableAnim,
-      effect: effect,
-      ignoreContainers: false,
-      child: Semantics(
-        label: 'Yüklənir',
-        child: ExcludeSemantics(child: child),
-      ),
-    );
+    return IgnorePointer(
+        ignoring: enabled,
+        child: Skeletonizer(
+          enabled: enabled,
+          enableSwitchAnimation: !disableAnim,
+          effect: effect,
+          ignoreContainers: false,
+          child: enabled
+              ? Semantics(label: label, excludeSemantics: true, child: child)
+              : child,
+        ));
   }
 }
 
@@ -55,6 +61,15 @@ class IziImageSkeleton extends StatelessWidget {
 
   final double height;
   final double borderRadius;
+
+  // Wait for the first decoded frame, including the time before any bytes arrive.
+  static Widget avatarFrame(
+    BuildContext context,
+    Widget child,
+    int? frame,
+    bool synchronous,
+  ) =>
+      frame == null ? const IziImageSkeleton(borderRadius: 0) : child;
 
   @override
   Widget build(BuildContext context) {
@@ -340,7 +355,8 @@ class IziQuizSkeleton extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               const SizedBox(width: 12),
-                              Expanded(child: Bone.text(words: 4, fontSize: 15)),
+                              Expanded(
+                                  child: Bone.text(words: 4, fontSize: 15)),
                             ],
                           ),
                         ),
@@ -442,7 +458,11 @@ class IziLeaderboardSkeleton extends StatelessWidget {
 
 /// Animated skeleton matching the social feed (`ApiFeedView`).
 class IziFeedSkeleton extends StatelessWidget {
-  const IziFeedSkeleton({super.key});
+  const IziFeedSkeleton(
+      {super.key, this.includeStories = true, this.posts = 3});
+
+  final bool includeStories;
+  final int posts;
 
   @override
   Widget build(BuildContext context) {
@@ -454,63 +474,50 @@ class IziFeedSkeleton extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const NeverScrollableScrollPhysics(),
-              child: Row(
-                children: [
-                  for (var i = 0; i < 4; i++) ...[
-                    if (i > 0) const SizedBox(width: 12),
-                    Column(
-                      children: [
-                        Bone.circle(size: 62),
-                        const SizedBox(height: 6),
-                        Bone.text(words: 1, fontSize: 11),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
-            for (var i = 0; i < 3; i++) ...[
-              Container(
-                margin: const EdgeInsets.only(bottom: 16),
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: palette.surface,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(color: palette.border, width: 1.5),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            if (includeStories)
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const NeverScrollableScrollPhysics(),
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        Bone.circle(size: 44),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Bone.text(words: 2, fontSize: 15),
-                              const SizedBox(height: 6),
-                              Bone.text(words: 2, fontSize: 12),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    Bone.multiText(lines: 2, fontSize: 15),
-                    const SizedBox(height: 12),
-                    Bone(
-                      width: 84,
-                      height: 36,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
+                    for (var i = 0; i < 5; i++)
+                      const SizedBox(
+                        width: 80,
+                        child: Column(children: [
+                          Bone.circle(size: 67),
+                          SizedBox(height: 6),
+                          Bone(width: 48, height: 11, uniRadius: 6),
+                        ]),
+                      ),
                   ],
                 ),
+              ),
+            for (var i = 0; i < posts; i++) ...[
+              Divider(color: palette.border, height: 28, thickness: 1.5),
+              const Row(children: [
+                Bone.circle(size: 44),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Bone(width: 126, height: 15, uniRadius: 8),
+                      SizedBox(height: 6),
+                      Bone(width: 72, height: 12, uniRadius: 6),
+                    ],
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 12),
+              const Row(children: [
+                Expanded(child: Bone.multiText(lines: 2, fontSize: 15)),
+                SizedBox(width: 12),
+                Bone.square(size: 68, uniRadius: 16),
+              ]),
+              const SizedBox(height: 8),
+              const Align(
+                alignment: Alignment.centerLeft,
+                child: Bone(width: 84, height: 38, uniRadius: 20),
               ),
             ],
           ],

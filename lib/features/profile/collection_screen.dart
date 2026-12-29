@@ -34,8 +34,7 @@ class CollectionScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: p.canvas,
       appBar: AppBar(
-        title: Text(title,
-            style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+        title: FittedBox(fit: BoxFit.scaleDown, child: Text(title)),
         centerTitle: true,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(2),

@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/core/streak_icon.dart';
 import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
 import 'package:hazirol_mobile/data/api/api_extras_repository.dart';
 import 'package:hazirol_mobile/data/api/api_social_repository.dart';
@@ -5,6 +6,7 @@ import 'package:hazirol_mobile/data/models/study_preferences.dart';
 import 'package:hazirol_mobile/data/mock/mock_auth_repository.dart';
 import 'package:hazirol_mobile/features/achievements/achievement_store.dart';
 import 'package:hazirol_mobile/features/energy/energy_controller.dart';
+import 'package:hazirol_mobile/features/energy/pro_purchase_coordinator.dart';
 import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
@@ -72,6 +74,7 @@ class AppDependencies {
   final ApiExtrasRepository? extrasRepository;
   final EnergyController? _energyController;
   final WeeklyChanges weeklyChanges;
+  final outfitRevision = ValueNotifier<int>(0);
   final KeyValueStore profileStore;
   final _follows = <String, Map<String, ValueNotifier<bool>>>{};
   ValueNotifier<bool> followStatus(String userId, String personId) {
@@ -96,6 +99,12 @@ class AppDependencies {
     });
   }
 
+  late final streakIcon = StreakIconController(
+    profileStore,
+    () => authRepository.currentUser?.id,
+    () => rewards.state,
+  );
+
   late final studyPreferences = StudyPreferences(
     profileStore,
     authRepository,
@@ -110,6 +119,7 @@ class AppDependencies {
   );
   late final avatars = AvatarStore(profileStore, auth: authRepository);
   late final achievements = AchievementStore(profileStore);
+  late final proPurchases = ProPurchaseCoordinator(this);
   late final energy =
       _energyController ?? EnergyController(profileStore, auth: authRepository);
 }

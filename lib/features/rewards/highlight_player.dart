@@ -1,7 +1,11 @@
+import 'package:hazirol_mobile/core/design_system/widgets/reward_reveal.dart';
+import 'package:hazirol_mobile/features/achievements/achievement_store.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reveal_action.dart';
 import 'package:hazirol_mobile/data/repositories/leaderboard_repository.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'dart:async';
+import 'package:flutter/scheduler.dart';
+import 'package:lottie/lottie.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
@@ -16,6 +20,7 @@ import 'highlights.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reward_art.dart';
 
 part 'highlight_art.dart';
+part 'animation_lab.dart';
 
 class HighlightGallery extends StatelessWidget {
   const HighlightGallery(this.group, {super.key});
@@ -99,7 +104,46 @@ class _HighlightPlayerState extends State<HighlightPlayer>
   late final animation = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 3000));
   HighlightItem get item => widget.items[index];
+  int get _groupEnd {
+    if (item.effect != Highlight.badge || item.sample) return index + 1;
+    var end = index + 1;
+    while (end < widget.items.length &&
+        widget.items[end].effect == Highlight.badge &&
+        !widget.items[end].sample) {
+      end++;
+    }
+    return end;
+  }
+
   bool? reduced;
+  bool _impactPlayed = false;
+
+  void _impact() {
+    if (_impactPlayed) return;
+    final cue = switch (item.effect) {
+      Highlight.promotion => item.unlockAt,
+      Highlight.badge => .29,
+      Highlight.climb => .68,
+      _ => 0.0,
+    };
+    if (animation.value < cue || ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    _impactPlayed = true;
+    item.effect.sound.play();
+    if (item.effect == Highlight.wrong) {
+      AppHaptics.error();
+    } else {
+      AppHaptics.reward();
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    animation.addListener(_impact);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -110,12 +154,6 @@ class _HighlightPlayerState extends State<HighlightPlayer>
   }
 
   void _play() {
-    item.effect.sound.play();
-    if (item.effect == Highlight.wrong) {
-      AppHaptics.error();
-    } else {
-      AppHaptics.reward();
-    }
     if (reduced!) {
       animation.value = 1;
     } else {
@@ -124,11 +162,13 @@ class _HighlightPlayerState extends State<HighlightPlayer>
   }
 
   void _next() {
-    if (index + 1 == widget.items.length) {
+    if (_groupEnd == widget.items.length) {
       Navigator.pop(context);
       return;
     }
-    setState(() => index++);
+    _impactPlayed = false;
+    final nextIndex = _groupEnd;
+    setState(() => index = nextIndex);
     _play();
   }
 
@@ -141,6 +181,8 @@ class _HighlightPlayerState extends State<HighlightPlayer>
   @override
   Widget build(BuildContext context) {
     final e = item.effect;
+    final groupedBadges = widget.items.sublist(index, _groupEnd);
+    final titleStart = e == Highlight.promotion ? item.unlockAt : .29;
     final color = switch (e) {
       Highlight.badge when item.badgeProgress != null =>
         item.badgeProgress!.spec.shadowColor,
@@ -202,15 +244,58 @@ class _HighlightPlayerState extends State<HighlightPlayer>
                                                 item, animation.value,
                                                 key: ValueKey(index)))),
                                     Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 18),
-                                        child: Text(item.title,
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 28,
-                                                height: 1.15,
-                                                fontWeight: FontWeight.w700))),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 18),
+                                      child: AnimatedBuilder(
+                                        animation: animation,
+                                        builder: (_, child) => RewardSlide(
+                                            progress: Interval(titleStart,
+                                                    titleStart + .19)
+                                                .transform(animation.value),
+                                            child: child!),
+                                        child: Column(children: [
+                                          Text(
+                                              groupedBadges.length > 1
+                                                  ? '${groupedBadges.length} yeni nişan!'
+                                                  : item.title,
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 28,
+                                                  height: 1.15,
+                                                  fontWeight: FontWeight.w700)),
+                                          if (groupedBadges.length > 1) ...[
+                                            const SizedBox(height: 10),
+                                            for (final badge in groupedBadges)
+                                              Padding(
+                                                padding: const EdgeInsets.only(
+                                                    bottom: 6),
+                                                child: Text(
+                                                  '${badge.title} · ${badge.detail}',
+                                                  textAlign: TextAlign.center,
+                                                  style: const TextStyle(
+                                                      color: Colors.white70,
+                                                      fontSize: 15),
+                                                ),
+                                              ),
+                                          ],
+                                          if (groupedBadges.length == 1 &&
+                                              item.detail.isNotEmpty &&
+                                              (item.badgeProgress != null ||
+                                                  e == Highlight.promotion ||
+                                                  e == Highlight.climb ||
+                                                  e.group ==
+                                                      Collection.streaks)) ...[
+                                            const SizedBox(height: 10),
+                                            Text(item.detail,
+                                                textAlign: TextAlign.center,
+                                                style: const TextStyle(
+                                                    color: Colors.white70,
+                                                    fontSize: 16)),
+                                          ]
+                                        ]),
+                                      ),
+                                    ),
                                     const SizedBox(height: 18),
                                   ])));
                     })),
@@ -219,13 +304,17 @@ class _HighlightPlayerState extends State<HighlightPlayer>
                         child: AnimatedBuilder(
                             animation: animation,
                             builder: (_, __) => RevealAction(
-                                progress: animation.value,
+                                progress: e == Highlight.promotion
+                                    ? Interval(
+                                            titleStart + .15, titleStart + .43)
+                                        .transform(animation.value)
+                                    : animation.value,
                                 child: TactileButton(
                                     backgroundColor: accent,
                                     foregroundColor: base,
                                     shadowColor: Color.lerp(accent, base, .4),
                                     onPressed: _next,
-                                    label: index + 1 == widget.items.length
+                                    label: _groupEnd == widget.items.length
                                         ? 'Keç'
                                         : 'Növbəti')))),
                   ])))),

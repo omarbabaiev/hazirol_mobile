@@ -6,6 +6,7 @@ import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/app/hazirol_app.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/theme_controller.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
 import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
 import 'package:hazirol_mobile/data/mock/local_reward_repository.dart';
 import 'package:hazirol_mobile/data/mock/mock_auth_repository.dart';
@@ -21,7 +22,7 @@ Future<AppDependencies> _dependencies(ThemeMode mode) async {
   final catalog = MockCatalogRepository(progressRepository: progress);
   final theme = ThemeController(store: store);
   await theme.setMode(mode);
-  return AppDependencies(
+  final dependencies = AppDependencies(
     rewards: LocalRewardRepository(store: store, auth: auth, catalog: catalog),
     authRepository: auth,
     catalogRepository: catalog,
@@ -29,6 +30,9 @@ Future<AppDependencies> _dependencies(ThemeMode mode) async {
     progressRepository: progress,
     themeController: theme,
   );
+  // Keep the low-energy dialog out of the question accessibility flow.
+  await dependencies.energy.refillFull();
+  return dependencies;
 }
 
 void _checkContrast(WidgetTester tester, String label, Color background) {
@@ -80,7 +84,17 @@ void main() {
       await tap('Say sistemləri');
       await tap('BAŞLA: +50 XP');
       const palette = AppPalette.dark;
-      _checkContrast(tester, 'İpucu (0)', palette.surface);
+      _checkContrast(tester, 'İpucu (0)', palette.primaryTint);
+      _checkContrast(tester, 'SAY SİSTEMLƏRİ', palette.canvas);
+      final topic = find.text('SAY SİSTEMLƏRİ');
+      final firstPrompt = find.textContaining('13 onluq');
+      final hint = find.text('İpucu (0)');
+      expect(tester.getBottomLeft(topic).dy,
+          lessThan(tester.getTopLeft(firstPrompt).dy));
+      expect(tester.getBottomLeft(firstPrompt).dy,
+          lessThan(tester.getTopLeft(hint).dy));
+      expect(tester.getBottomLeft(hint).dy,
+          lessThan(tester.getTopLeft(find.text('A')).dy));
 
       await tester.dragFrom(const Offset(155, 385), const Offset(0, -600));
       await tester.pumpAndSettle();
@@ -97,8 +111,8 @@ void main() {
       final choice = tester.getSemantics(find.text('D'));
       expect(choice.hasFlag(SemanticsFlag.isSelected), isTrue);
       expect(choice.hasFlag(SemanticsFlag.isInMutuallyExclusiveGroup), isTrue);
-      expect(find.bySemanticsLabel('YOXLA'), findsOneWidget);
-      await tap('YOXLA');
+      expect(find.bySemanticsLabel('NÖVBƏTİ'), findsOneWidget);
+      await tap('NÖVBƏTİ');
       final graded = tester.getSemantics(find.text('D'));
       expect(graded.hasFlag(SemanticsFlag.isSelected), isTrue);
       expect(graded.value, 'Səhv cavab');
@@ -106,8 +120,29 @@ void main() {
       await tap('DAVAM ET');
       final prompt = find.textContaining('10110');
       expect(prompt.hitTestable(), findsOneWidget);
+      final bar = find.byWidgetPredicate(
+          (widget) => widget is ChunkyProgressBar && widget.label == '2/5');
+      expect(tester.getCenter(find.text('2/5')),
+          offsetMoreOrLessEquals(tester.getCenter(bar)));
       expect(tester.getTopLeft(prompt).dy,
-          greaterThan(tester.getBottomLeft(find.text('2/5')).dy));
+          greaterThan(tester.getBottomLeft(bar).dy));
+
+      await tester.tap(find.byTooltip('Testdən çıx'));
+      await tester.pumpAndSettle();
+      final sheet = find.byKey(const ValueKey('quiz_exit_sheet'));
+      expect(sheet, findsOneWidget);
+      if (scale == 1) {
+        await tester.drag(sheet, const Offset(0, 380));
+      } else if (scale == 1.5) {
+        await tester.tapAt(const Offset(24, 40));
+      } else {
+        await tester.ensureVisible(find.text('DAVAM ET'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('DAVAM ET').hitTestable());
+      }
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+      expect(prompt.hitTestable(), findsOneWidget);
 
       if (scale == 2) {
         // Only the first question needs a retry. A second miss repeats its ID.
@@ -115,7 +150,7 @@ void main() {
           await tester.ensureVisible(find.text(answer));
           await tester.pumpAndSettle();
           await tap(answer);
-          await tap('YOXLA');
+          await tap('NÖVBƏTİ');
           await tap('DAVAM ET');
         }
         expect(find.text('Səhv təkrarı').hitTestable(), findsOneWidget);

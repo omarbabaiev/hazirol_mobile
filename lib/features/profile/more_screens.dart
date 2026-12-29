@@ -1,20 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_panel_skeletons.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:hazirol_mobile/features/rewards/demo/reward_demo.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_exit_dialog.dart';
+import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
 import 'package:hazirol_mobile/features/auth/widgets/legal_document_sheet.dart';
-import 'package:hazirol_mobile/features/shop/shop_screen.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
 import 'settings/settings_widgets.dart';
 import 'settings/learning_settings.dart';
+import 'settings/licenses_screen.dart';
 import 'settings/profile_settings.dart';
 import 'settings/notification_settings.dart';
 import 'settings/course_settings.dart';
+import 'settings/subscription_notice.dart';
 
 class PreferencesScreen extends StatefulWidget {
   const PreferencesScreen({super.key, this.notifications = false});
@@ -56,15 +59,14 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                   label: 'Dəstək üçün paylaş',
                   variant: TactileButtonVariant.neutral,
                   onPressed: () async {
-                    final box = ctx.findRenderObject() as RenderBox;
-                    try {
-                      await Share.share(
-                          'İzi · Nəticə ilə bağlı kömək lazımdır. Son saxlanmış nəticə · ${last ?? "tapılmadı"}.',
-                          sharePositionOrigin:
-                              box.localToGlobal(Offset.zero) & box.size);
-                    } catch (_) {
-                      if (ctx.mounted) showIziNotice(ctx, 'Paylaşım açılmadı.');
-                    }
+                    final detail =
+                        'Son saxlanmış nəticə · ${last ?? "tapılmadı"}.';
+                    await showIziShare(ctx,
+                        heading: 'Dəstək üçün paylaş',
+                        title: 'Nəticə ilə bağlı kömək lazımdır.',
+                        detail: detail,
+                        message:
+                            'HazırOl · Nəticə ilə bağlı kömək lazımdır. $detail');
                   }),
             ])));
   }
@@ -102,6 +104,9 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     final deps = AppScope.of(context);
     final auth = deps.authRepository;
     final actionInk = settingsActionInk(context);
+    final logoutInk = context.palette.brightness == Brightness.dark
+        ? context.palette.error
+        : context.palette.errorShadow;
     return ListenableBuilder(
         listenable: auth.changes,
         builder: (ctx, _) {
@@ -109,29 +114,21 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
           if (user == null) return const SizedBox.shrink();
           return SettingsPage(title: 'Ayarlar', close: true, children: [
             const SettingsHeading('HESAB', first: true),
-            SettingsRow('Parametrlər',
-                onTap: () => openSettings(context, const LearningSettings())),
             SettingsRow('Profil',
                 onTap: () =>
                     openSettings(context, ProfileSettings(user: user))),
+            SettingsRow('Parametrlər',
+                onTap: () => openSettings(context, const LearningSettings())),
             SettingsRow('Bildirişlər',
-                onTap: () =>
-                    openSettings(context, const NotificationSettings())),
+                onTap: () => openSettings(context, const NotificationSettings())),
             SettingsRow('Kurslar',
                 onTap: () => openSettings(context, const CourseSettings())),
-            SettingsRow('Gündəlik hədəf',
-                onTap: () => openSettings(context, const GoalSettings())),
+            if (deps.extrasRepository != null)
+              SettingsRow('Hazırkı planım',
+                  onTap: () =>
+                      openSettings(context, const _SubscriptionScreen())),
             SettingsRow('Məxfilik',
                 onTap: () => _legal('PRIVACY', 'Məxfilik siyasəti')),
-            const SettingsHeading('ABUNƏLİK'),
-            SettingsRow('İzi Plus',
-                onTap: () => openSettings(context, const ShopScreen())),
-            TactileButton(
-                label: 'Üstünlüklərə bax',
-                variant: TactileButtonVariant.neutral,
-                foregroundColor: actionInk,
-                height: 44,
-                onPressed: () => showPlusDetails(context)),
             const SettingsHeading('DƏSTƏK'),
             SettingsRow('Yardım və nəticələr', onTap: _help),
             if (deps.extrasRepository != null)
@@ -144,7 +141,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                 label: 'Hesabdan çıx',
                 variant: TactileButtonVariant.neutral,
                 height: 44,
-                foregroundColor: actionInk,
+                foregroundColor: logoutInk,
                 onPressed:
                     _isLoggingOut ? null : () => _confirmLogout(context)),
             const SizedBox(height: 6),
@@ -165,22 +162,27 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                               fontWeight: FontWeight.w500, letterSpacing: .5)),
                   onPressed: () => _legal(item.$1, item.$2),
                   child: Text(item.$2)),
-            if (kDebugMode && deps.rewardDemoBuilder != null)
-              TactileButton(
-                  label: 'Mükafat demosu',
-                  variant: TactileButtonVariant.neutral,
-                  onPressed: () => Navigator.of(context, rootNavigator: true)
-                      .push(MaterialPageRoute<void>(
-                          builder: deps.rewardDemoBuilder!))),
+            TactileButton(
+                label: 'Mükafat demosu',
+                variant: TactileButtonVariant.neutral,
+                onPressed: () => Navigator.of(context, rootNavigator: true)
+                    .push(MaterialPageRoute<void>(
+                        builder: deps.rewardDemoBuilder ??
+                            (_) => const RewardDemo()))),
           ]);
         });
   }
 
   void _legal(String type, String title) {
     if (type == 'LICENSE') {
-      showLicensePage(context: context, applicationName: 'İzi');
+      openSettings(context, const LicensesScreen());
     } else {
-      showLegalDocumentSheet(context, type: type, title: title);
+      showLegalDocumentSheet(
+        context,
+        type: type,
+        title: title,
+        extras: AppScope.of(context).extrasRepository,
+      );
     }
   }
 }
@@ -272,10 +274,7 @@ class _SupportScreenState extends State<_SupportScreen> {
     return SettingsPage(title: 'Dəstək və suallar', children: [
       const SettingsHeading('TEZ-TEZ VERİLƏN SUALLAR', first: true),
       if (_loading)
-        const Padding(
-          padding: EdgeInsets.all(16),
-          child: Center(child: CircularProgressIndicator()),
-        )
+        const IziFaqSkeleton()
       else if (_loadError != null)
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -348,6 +347,178 @@ class _SupportScreenState extends State<_SupportScreen> {
   }
 }
 
+class _SubscriptionScreen extends StatefulWidget {
+  const _SubscriptionScreen();
+
+  @override
+  State<_SubscriptionScreen> createState() => _SubscriptionScreenState();
+}
+
+class _SubscriptionScreenState extends State<_SubscriptionScreen> {
+  Map<String, dynamic>? _plan;
+  List<Map<String, dynamic>> _payments = const [];
+  bool _loading = true;
+  bool _canceling = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    final extras = AppScope.of(context).extrasRepository;
+    if (extras == null) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final results = await Future.wait<Object?>([
+        extras.fetchSubscription(),
+        extras.fetchPayments(),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _plan = results[0] as Map<String, dynamic>?;
+        _payments = results[1] as List<Map<String, dynamic>>;
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'Plan yüklənmədi. Yenidən cəhd et.');
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _cancel() async {
+    final extras = AppScope.of(context).extrasRepository;
+    if (extras == null || _canceling) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Abunəliyi ləğv et'),
+        content: const Text(
+          'Abunəlik cari dövrün sonunadək aktiv qalacaq. Davam edilsin?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Xeyr'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Ləğv et'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() => _canceling = true);
+    try {
+      final result = await extras.cancelSubscription();
+      if (!mounted) return;
+      if (result?['requiresStoreAction'] == true) {
+        await showSubscriptionNotice(
+          context,
+          'Mağaza abunəliyi avtomatik ləğv edilmir. Onu mağazanın abunəliklər bölməsindən ləğv et.',
+          result?['manageUrl']?.toString(),
+        );
+      } else if (result?['canceled'] == true) {
+        showIziNotice(context, 'Abunəlik ləğv edildi.');
+      } else {
+        showIziNotice(context, 'Abunəlik statusu yeniləndi.');
+      }
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) showIziNotice(context, e.message);
+    } catch (_) {
+      if (mounted) showIziNotice(context, 'Abunəliyi ləğv etmək alınmadı.');
+    } finally {
+      if (mounted) setState(() => _canceling = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final tier = _plan?['tier']?.toString() ?? 'FREE';
+    final status = _plan?['status']?.toString();
+    final accessUntil = _plan?['accessUntil']?.toString();
+    final manageUrl = _plan?['manageUrl']?.toString();
+    final canCancel = tier != 'FREE' &&
+        status != 'CANCELED' &&
+        status != 'CANCELLED' &&
+        status != 'EXPIRED';
+
+    return SettingsPage(title: 'Hazırkı planım', children: [
+      if (_loading)
+        const IziFaqSkeleton()
+      else if (_error != null) ...[
+        Text(_error!, style: text.bodyMedium),
+        const SizedBox(height: 12),
+        TactileButton(
+          label: 'Yenidən cəhd et',
+          height: 48,
+          onPressed: _load,
+        ),
+      ] else ...[
+        const SettingsHeading('ABUNƏLİK', first: true),
+        Text(
+          'Plan: ${tier == "FREE" ? "Pulsuz" : tier}',
+          style: text.titleMedium,
+        ),
+        if (status != null && status.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text('Status: $status', style: text.bodyMedium),
+        ],
+        if (accessUntil != null && accessUntil.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text('Etibarlıdır: $accessUntil', style: text.bodySmall),
+        ],
+        if (manageUrl != null && manageUrl.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          TactileButton(
+            label: 'Mağazada idarə et',
+            variant: TactileButtonVariant.neutral,
+            height: 46,
+            onPressed: () => showSubscriptionNotice(
+              context,
+              'Abunəliyini mağazanın abunəliklər bölməsindən idarə edə bilərsən.',
+              manageUrl,
+            ),
+          ),
+        ],
+        if (canCancel) ...[
+          const SizedBox(height: 10),
+          TactileButton(
+            label: 'Abunəliyi ləğv et',
+            variant: TactileButtonVariant.neutral,
+            height: 46,
+            onPressed: _canceling ? null : _cancel,
+          ),
+        ],
+        if (_payments.isNotEmpty) ...[
+          const SettingsHeading('ÖDƏNİŞ TARİXÇƏSİ'),
+          for (final payment in _payments)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(payment['productCode']?.toString() ?? 'Ödəniş'),
+              subtitle: Text(
+                '${payment['status'] ?? ''} · ${payment['purchasedAt'] ?? ''}',
+              ),
+              trailing: Text(
+                '${payment['amount'] ?? ''} ${payment['currency'] ?? ''}'.trim(),
+              ),
+            ),
+        ],
+      ],
+    ]);
+  }
+}
+
 class _FeedbackScreen extends StatefulWidget {
   const _FeedbackScreen();
   @override
@@ -356,6 +527,7 @@ class _FeedbackScreen extends StatefulWidget {
 
 class _FeedbackScreenState extends State<_FeedbackScreen> {
   final _message = TextEditingController();
+  bool _sending = false;
 
   @override
   void dispose() {
@@ -363,41 +535,77 @@ class _FeedbackScreenState extends State<_FeedbackScreen> {
     super.dispose();
   }
 
-  Future<void> _share() async {
-    final box = context.findRenderObject() as RenderBox;
-    FocusScope.of(context).unfocus();
+  Future<void> _sendToSupport() async {
+    final extras = AppScope.of(context).extrasRepository;
+    final body = _message.text.trim();
+    if (extras == null || body.isEmpty || _sending) return;
+    setState(() => _sending = true);
     try {
-      await Share.share(_message.text.trim(),
-          subject: 'İzi haqqında rəy',
-          sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size);
+      await extras.sendSupportMessage(subject: 'Tətbiq rəyi', message: body);
+      _message.clear();
+      if (mounted) {
+        showIziNotice(context, 'Rəyin dəstək komandasına göndərildi.');
+      }
+    } on ApiException catch (e) {
+      if (mounted) showIziNotice(context, e.message);
     } catch (_) {
-      if (mounted) showIziNotice(context, 'Paylaşım açılmadı.');
+      if (mounted) showIziNotice(context, 'Rəy göndərilmədi.');
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
   }
 
+  Future<void> _share() async {
+    await showIziShare(context,
+        heading: 'Rəy paylaş',
+        title: 'HazırOl haqqında rəy',
+        detail: _message.text.trim(),
+        subject: 'HazırOl haqqında rəy',
+        message: _message.text.trim());
+  }
+
   @override
-  Widget build(BuildContext context) =>
-      SettingsPage(title: 'Rəy paylaş', children: [
-        const SizedBox(height: 24),
-        Text('İzi-də nəyi yaxşılaşdıra bilərik?',
-            style: settingsLabel(context)),
-        const SizedBox(height: 12),
-        TextField(
-            controller: _message,
-            minLines: 5,
-            maxLines: 10,
-            maxLength: 2000,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-                hintText: 'Rəyini yaz',
-                filled: true,
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14)))),
-        const SizedBox(height: 16),
-        ValueListenableBuilder(
-            valueListenable: _message,
-            builder: (_, value, __) => TactileButton(
-                label: 'Paylaş',
-                onPressed: value.text.trim().isEmpty ? null : _share)),
-      ]);
+  Widget build(BuildContext context) {
+    final hasExtras = AppScope.of(context).extrasRepository != null;
+    return SettingsPage(title: 'Rəy paylaş', children: [
+      const SizedBox(height: 24),
+      Text('HazırOl-da nəyi yaxşılaşdıra bilərik?',
+          style: settingsLabel(context)),
+      const SizedBox(height: 12),
+      TextField(
+          controller: _message,
+          minLines: 5,
+          maxLines: 10,
+          maxLength: 2000,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(
+              hintText: 'Rəyini yaz',
+              filled: true,
+              border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14)))),
+      const SizedBox(height: 16),
+      ValueListenableBuilder(
+          valueListenable: _message,
+          builder: (_, value, __) {
+            final empty = value.text.trim().isEmpty;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (hasExtras) ...[
+                  TactileButton(
+                      label: 'Dəstəyə göndər',
+                      onPressed: (empty || _sending) ? null : _sendToSupport),
+                  const SizedBox(height: 10),
+                ],
+                TactileButton(
+                    label: 'Paylaş',
+                    variant: hasExtras
+                        ? TactileButtonVariant.neutral
+                        : TactileButtonVariant.primary,
+                    onPressed: empty ? null : _share),
+              ],
+            );
+          }),
+    ]);
+  }
 }

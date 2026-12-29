@@ -16,7 +16,8 @@ void main() {
         MascotMood.studyGreeting(
             hour: hour, returningAfterBreak: away, goalReached: done);
     expect(greeting(4), MascotMood.goodNight);
-    expect(greeting(5), MascotMood.goodMorning);
+    expect(greeting(5), MascotMood.wakeup);
+    expect(greeting(8), MascotMood.goodMorning);
     expect(greeting(12), MascotMood.happy);
     expect(greeting(22), MascotMood.goodNight);
     expect(greeting(8, away: true), MascotMood.comeback);
@@ -43,8 +44,7 @@ void main() {
     }
   });
 
-  test('The 40 new İzi actions are distinct square vector compositions',
-      () async {
+  test('The İzi actions are distinct square vector compositions', () async {
     final assets = [
       for (final mood in MascotMood.values)
         if (mood.poster > 0) 'assets/animations/${mood.asset}.json',
@@ -65,7 +65,7 @@ void main() {
       ])
         motion.path,
     ];
-    expect(assets.toSet(), hasLength(40));
+    expect(assets.toSet(), hasLength(41));
     expect(RewardMotion.streak(365), RewardMotion.streakMilestone365);
     for (final path in assets) {
       final composition = await AssetLottie(path).load();
@@ -88,6 +88,7 @@ void main() {
 
   testWidgets('İzi shows the chosen pose in reduced motion', (tester) async {
     for (final mood in [
+      MascotMood.pleading,
       MascotMood.hint,
       MascotMood.highFive,
       MascotMood.review

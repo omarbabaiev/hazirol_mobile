@@ -1,7 +1,12 @@
+import 'package:hazirol_mobile/features/quiz/widgets/izi_reaction.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/reward_reveal.dart';
+import 'package:hazirol_mobile/features/quiz/widgets/topic_results.dart';
+import 'package:hazirol_mobile/data/api/api_quiz_repository.dart';
 import 'package:hazirol_mobile/features/shop/diamond_sheet.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/diamond_count.dart';
 import 'package:hazirol_mobile/features/achievements/medals.dart';
-import 'package:hazirol_mobile/features/profile/profile_medals.dart';
+import 'package:hazirol_mobile/features/achievements/widgets/medal_art.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/streak_chest.dart';
 import 'package:hazirol_mobile/data/models/topic.dart';
@@ -42,6 +47,7 @@ class QuizResultScreen extends StatefulWidget {
     this.improvedStars = false,
     this.correctedCount = 0,
     this.firstTest = false,
+    this.weeklyRecord,
     this.previousBest,
     this.xpGain,
     this.xpMultiplier = 1,
@@ -59,6 +65,7 @@ class QuizResultScreen extends StatefulWidget {
   final bool improvedStars;
   final int correctedCount;
   final int previousMistakeCount;
+  final HighlightItem? weeklyRecord;
   final int? previousBest;
   final Future<int>? xpGain;
   final int xpMultiplier;
@@ -123,6 +130,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
   bool _played = false;
   bool _autoPresented = false;
   bool _autoScheduled = false;
+  bool _awaitingRewards = false;
 
   List<HighlightItem> _buildHighlights({required bool perfect}) {
     final result = widget.result;
@@ -135,6 +143,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
     final highlights = [
       if (widget.firstTest && result.totalCount > 0 && !hasFirstUnlockBadge)
         const HighlightItem(Highlight.first, sample: false),
+      if (widget.weeklyRecord != null) widget.weeklyRecord!,
       if (best != null && result.scorePercent > best)
         HighlightItem(Highlight.record,
             from: best, to: result.scorePercent, sample: false),
@@ -162,10 +171,12 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
           HighlightItem(
             Highlight.badge,
             sample: false,
-            customTitle:
-                '${u.progress.displayTitle} · ${u.unlockedTierSpec.title}',
+            customTitle: u.progress.displayTitle == u.unlockedTierSpec.title
+                ? u.progress.displayTitle
+                : '${u.progress.displayTitle} · ${u.unlockedTierSpec.title}',
             customDetail: u.unlockedTierSpec.requirement,
             badgeProgress: u.progress,
+            previousTier: u.previousTier,
           ),
         ..._buildHighlights(perfect: perfect),
       ];
@@ -188,6 +199,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) => _playResultSounds());
       return;
     }
+    _awaitingRewards = true;
     _autoScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _autoScheduled = false;
@@ -210,24 +222,32 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
           !liveDeps.rewards.state.goalClaimed) {
         await showStreakChest(context, goal: true);
       }
+      if (!mounted) return;
+      setState(() => _awaitingRewards = false);
+      _syncConfetti();
       _playResultSounds();
     });
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    ModalRoute.isCurrentOf(context);
+  void _syncConfetti() {
     if (MediaQuery.disableAnimationsOf(context)) {
       _confettiController.stop(clearAllParticles: true);
-    } else if (!widget.practice &&
+    } else if (!_awaitingRewards &&
+        !widget.practice &&
         !_played &&
         widget.result.scorePercent >= 60 &&
         widget.result.scorePercent < 100) {
       _played = true;
       _confettiController.play();
     }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    ModalRoute.isCurrentOf(context);
     _scheduleAutoPresentation();
+    _syncConfetti();
   }
 
   @override
@@ -305,6 +325,17 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
         result.scorePercent == 100 &&
         result.totalCount > 0 &&
         result.correctCount == result.totalCount;
+    final mascot = HazirolMascot(
+      size: 88,
+      mood: perfect
+          ? MascotMood.perfectQuiz
+          : widget.improvedStars
+              ? MascotMood.personalBest
+              : result.earnedStars > 0
+                  ? MascotMood.clapping
+                  : MascotMood.explaining,
+      accent: accent,
+    );
     final run = result.longestCorrectRun;
     // Surface a single achievement, even if the attempt qualifies for several.
     final award = switch (run) {
@@ -329,6 +360,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
     };
     final topic = widget.topic;
     final next = topic?.nextQuiz;
+    final repo = AppScope.maybeOf(context)?.quizRepository;
     final missed = result.wrongCount + result.blankCount;
     final wallet =
         widget.reachedGoal ? AppScope.maybeOf(context)?.rewards : null;
@@ -339,6 +371,8 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
         children: [
           SafeArea(
             child: SingleChildScrollView(
+              // Start the entry animations when the last reward route leaves.
+              key: ValueKey(_awaitingRewards),
               padding: const EdgeInsets.fromLTRB(
                 AppSpacing.xl,
                 AppSpacing.lg,
@@ -347,17 +381,10 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
               ),
               child: Column(
                 children: [
-                  HazirolMascot(
-                    size: 88,
-                    mood: perfect
-                        ? MascotMood.perfectQuiz
-                        : widget.improvedStars
-                            ? MascotMood.personalBest
-                            : result.earnedStars > 0
-                                ? MascotMood.clapping
-                                : MascotMood.explaining,
-                    accent: accent,
-                  ),
+                  if (perfect && !_awaitingRewards)
+                    IziVictoryDance(child: mascot)
+                  else
+                    mascot,
                   const SizedBox(height: AppSpacing.md),
                   if (award != null)
                     Row(
@@ -530,6 +557,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                         Builder(builder: (context) {
                           final isDark = palette.brightness == Brightness.dark;
                           final correctBox = _StatBox(
+                            order: 0,
                             label: 'Düzgün',
                             value: '${result.correctCount}',
                             color: isDark
@@ -538,6 +566,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                             tint: palette.successTint,
                           );
                           final wrongBox = _StatBox(
+                            order: 1,
                             label: 'Səhv',
                             value: '${result.wrongCount}',
                             color: isDark
@@ -546,6 +575,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                             tint: palette.errorTint,
                           );
                           final blankBox = _StatBox(
+                            order: 2,
                             label: 'Boş',
                             value: '${result.blankCount}',
                             color: isDark
@@ -554,6 +584,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                             tint: palette.warningTint,
                           );
                           final timeBox = _StatBox(
+                            order: result.blankCount > 0 ? 3 : 2,
                             label: 'Vaxt',
                             value: _formatDuration(result.elapsed),
                             color: accent.inkFor(palette.brightness),
@@ -594,17 +625,38 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                       ],
                     ),
                   ),
+                  if (!widget.practice)
+                    TopicResults(
+                        result: result,
+                        topic: topic,
+                        onReview: repo is ApiQuizRepository &&
+                                !widget.isSpacedReview &&
+                                !_navigating
+                            ? () => _navigate(() => Navigator.of(context)
+                                .pushReplacement<void, void>(
+                                    MaterialPageRoute<void>(
+                                        builder: (_) => QuizScreen(
+                                              quizId: 'weak_topic_review',
+                                              subject: widget.subject,
+                                              topicId: '',
+                                              quizTitle:
+                                                  'Zəif mövzuların təkrarı',
+                                              isSpacedReview: true,
+                                              sessionLoader: () =>
+                                                  repo.startWeakTopicsReview(
+                                                      subjectId:
+                                                          result.subjectId),
+                                            ))))
+                            : null),
                   for (final medal in widget.newMedals) ...[
                     const SizedBox(height: AppSpacing.lg),
                     TweenAnimationBuilder<double>(
-                      tween: Tween(begin: .8, end: 1),
-                      duration: Duration(
-                          milliseconds: MediaQuery.disableAnimationsOf(context)
-                              ? 0
-                              : 480),
-                      curve: Curves.easeOutBack,
-                      builder: (_, scale, child) =>
-                          Transform.scale(scale: scale, child: child),
+                      tween: Tween(begin: 0, end: 1),
+                      duration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 860),
+                      builder: (_, t, child) =>
+                          RewardSlide(progress: t, child: child!),
                       child: Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
@@ -612,7 +664,10 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                             border: Border.all(
                                 color: context.palette.primary, width: 2)),
                         child: Row(children: [
-                          MedalArt(medal, size: 74),
+                          if (MediaQuery.disableAnimationsOf(context))
+                            MedalArt(medal, size: 74)
+                          else
+                            SpinningMedal(medal, size: 74),
                           const SizedBox(width: 12),
                           Expanded(
                               child: Column(
@@ -629,6 +684,30 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                       ),
                     ),
                   ],
+                  TextButton.icon(
+                      icon: const Icon(Icons.ios_share_rounded),
+                      label: const Text('Nəticəni paylaş'),
+                      onPressed: () {
+                        final detail =
+                            '${result.correctCount}/${result.totalCount} düzgün · ${result.scorePercent}%';
+                        final name = AppScope.maybeOf(context)
+                                ?.authRepository
+                                .currentUser
+                                ?.name ??
+                            '';
+                        const image =
+                            AssetImage('assets/images/izi_map_star.png');
+                        showIziShare(context,
+                            heading: 'Nəticəni paylaş',
+                            title: name.isEmpty
+                                ? widget.subject.name
+                                : '$name · ${widget.subject.name}',
+                            detail: '${result.quizTitle}\n$detail',
+                            images: const [image],
+                            art: const Image(image: image, height: 112),
+                            message:
+                                'HazırOl · ${widget.subject.name} · $detail');
+                      }),
                   if (widget.unlockedAchievements.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.lg),
                     _UnlockedAchievementsCard(
@@ -648,6 +727,8 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                         onPressed: _navigating
                             ? null
                             : () => _navigate(() async {
+                                  final wasEmpty =
+                                      AppScope.of(context).energy.state.isEmpty;
                                   if (!await ensureEnergyToStart(context)) {
                                     return;
                                   }
@@ -656,8 +737,10 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                                       .pushReplacement<void, void>(
                                     MaterialPageRoute<void>(
                                       builder: (_) => QuizScreen(
+                                        energyPromptShown: wasEmpty,
                                         quizId: next.id,
                                         topicId: next.topicId,
+                                        topicTitle: topic!.title,
                                         subject: widget.subject,
                                         quizTitle: next.title,
                                       ),
@@ -683,6 +766,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                                     builder: (_) => QuizScreen(
                                         quizId: result.quizId,
                                         topicId: result.topicId,
+                                        topicTitle: topic?.title,
                                         subject: widget.subject,
                                         quizTitle: result.quizTitle,
                                         practiceIds: result.mistakeIds,
@@ -721,18 +805,22 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                       onPressed: _navigating
                           ? null
                           : () => _navigate(() async {
-                                if (widget.practice) {
+                                if (widget.practice || widget.isSpacedReview) {
                                   Navigator.of(context).pop();
                                   return;
                                 }
+                                final wasEmpty =
+                                    AppScope.of(context).energy.state.isEmpty;
                                 if (!await ensureEnergyToStart(context)) return;
                                 if (!context.mounted) return;
                                 await Navigator.of(context)
                                     .pushReplacement<void, void>(
                                   MaterialPageRoute<void>(
                                     builder: (_) => QuizScreen(
+                                      energyPromptShown: wasEmpty,
                                       quizId: result.quizId,
                                       topicId: result.topicId,
+                                      topicTitle: topic?.title,
                                       subject: widget.subject,
                                       quizTitle: result.quizTitle,
                                       previousMistakes: result.mistakeIds,
@@ -765,7 +853,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                 listenable: wallet,
                 builder: (_, __) => Semantics(
                   button: true,
-                  label: '${wallet.state.balance} almaz. Almaz mağazasını aç',
+                  label: '${wallet.state.balance} almaz. Almaz paketlərini aç',
                   child: InkWell(
                     borderRadius: BorderRadius.circular(18),
                     onTap: () => showDiamondSheet(context),
@@ -788,7 +876,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                 ),
               ),
             ),
-          if (perfect)
+          if (perfect && !_awaitingRewards)
             const Positioned.fill(
               child: IgnorePointer(
                 child: RewardAnimation(RewardMotion.celebration),
@@ -814,12 +902,14 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
 
 class _StatBox extends StatelessWidget {
   const _StatBox({
+    required this.order,
     required this.label,
     required this.value,
     required this.color,
     required this.tint,
   });
 
+  final int order;
   final String label;
   final String value;
   final Color color;
@@ -829,40 +919,42 @@ class _StatBox extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        vertical: AppSpacing.md,
-        horizontal: AppSpacing.sm,
-      ),
-      decoration: BoxDecoration(
-        color: tint,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Column(
-        children: [
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w500,
-                ),
+    return RewardEntrance(
+        order: order,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            vertical: AppSpacing.md,
+            horizontal: AppSpacing.sm,
           ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: palette.muted,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
+          decoration: BoxDecoration(
+            color: tint,
+            borderRadius: BorderRadius.circular(AppRadius.md),
           ),
-        ],
-      ),
-    );
+          child: Column(
+            children: [
+              Text(
+                value,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      color: color,
+                      fontWeight: FontWeight.w500,
+                    ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: palette.muted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
+              ),
+            ],
+          ),
+        ));
   }
 }
 

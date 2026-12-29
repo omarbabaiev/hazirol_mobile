@@ -205,7 +205,7 @@ void main() {
     expect(find.text('Sual q3'), findsOneWidget);
   });
 
-  testWidgets('ChunkyProgressBar dual-clipped label avoids duplicate semantics',
+  testWidgets('ChunkyProgressBar shows and announces its label exactly once',
       (tester) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -225,7 +225,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('10 / 20'), findsNWidgets(2));
+    expect(find.text('10 / 20'), findsOneWidget);
     expect(find.bySemanticsLabel('10 / 20'), findsOneWidget);
   });
 

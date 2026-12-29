@@ -4,10 +4,163 @@ import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/data/models/quiz_result.dart';
 import 'package:hazirol_mobile/data/models/subject.dart';
+import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 import 'package:hazirol_mobile/features/quiz/result_reveal.dart';
+import 'package:hazirol_mobile/features/streak/streak_unfreeze_screen.dart';
 
 void main() {
+  testWidgets(
+      'Boosted XP settles on the awarded total and clears space for both stats',
+      (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: ResultReveal(
+        subject: const Subject(
+            id: 's',
+            code: 'M',
+            name: 'Məntiq',
+            description: '',
+            accentKey: 'logic',
+            iconKey: 'logic',
+            ordinal: 1,
+            topicCount: 4),
+        result: const QuizAttemptResult(
+            quizId: 'q',
+            topicId: 't',
+            subjectId: 's',
+            quizTitle: 'Test',
+            answers: [],
+            elapsed: Duration(seconds: 83),
+            serverScorePercent: 90),
+        xp: Future.value(40),
+        xpMultiplier: 2,
+        gain: null,
+      ),
+    ));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 910));
+    expect(tester.getCenter(find.text('XP')).dx, closeTo(160, 1));
+    expect(find.text('+20'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(find.text('2× XP'), findsOneWidget);
+    expect(find.text('+40'), findsOneWidget);
+    expect(tester.getCenter(find.text('+40')).dx,
+        lessThan(tester.getCenter(find.text('90%')).dx));
+    expect(tester.getCenter(find.text('90%')).dx,
+        lessThan(tester.getCenter(find.text('1:23')).dx));
+  });
+
   for (final reduced in [false, true]) {
+    testWidgets(
+        'Perfect result celebrates in sequence, reduced motion $reduced',
+        (tester) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark(),
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: reduced),
+          child: ResultReveal(
+            subject: const Subject(
+                id: 's',
+                code: 'M',
+                name: 'Məntiq',
+                description: '',
+                accentKey: 'logic',
+                iconKey: 'logic',
+                ordinal: 1,
+                topicCount: 4),
+            result: const QuizAttemptResult(
+                quizId: 'q',
+                topicId: 't',
+                subjectId: 's',
+                quizTitle: 'Test',
+                answers: [],
+                elapsed: Duration(seconds: 42),
+                serverScorePercent: 100),
+            xp: Future.value(30),
+            gain: null,
+          ),
+        ),
+      ));
+      await tester.pump();
+      expect(tester.widget<HazirolMascot>(find.byType(HazirolMascot)).mood,
+          reduced ? MascotMood.perfectQuiz : MascotMood.discovery);
+      if (!reduced) {
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(tester.widget<HazirolMascot>(find.byType(HazirolMascot)).mood,
+            MascotMood.perfectQuiz);
+      }
+      await tester.pumpAndSettle();
+      expect(
+          find.byKey(const ValueKey('perfect_result_trophy')), findsOneWidget);
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.text('+30'), findsOneWidget);
+      expect(find.text('NÖVBƏTİ'), findsOneWidget);
+    });
+  }
+
+  for (final reduced in [false, true]) {
+    testWidgets(
+        'Thaw only after resuming a frozen streak, reduced motion $reduced',
+        (tester) async {
+      Widget reveal(int frozenDay, int studiedDay) => MaterialApp(
+            theme: AppTheme.dark(),
+            home: MediaQuery(
+              data: MediaQueryData(
+                  size: const Size(320, 568), disableAnimations: reduced),
+              child: ResultReveal(
+                subject: const Subject(
+                    id: 's',
+                    code: 'M',
+                    name: 'Məntiq',
+                    description: '',
+                    accentKey: 'logic',
+                    iconKey: 'logic',
+                    ordinal: 1,
+                    topicCount: 4),
+                result: const QuizAttemptResult(
+                    quizId: 'q',
+                    topicId: 't',
+                    subjectId: 's',
+                    quizTitle: 'Test',
+                    answers: [],
+                    elapsed: Duration(seconds: 83),
+                    serverScorePercent: 90),
+                xp: null,
+                gain: null,
+                streak: RewardState(
+                    day: 12,
+                    streak: 4,
+                    frozenDays: {frozenDay},
+                    practiceDays: {studiedDay}),
+              ),
+            ),
+          );
+      final screen = find.byType(StreakUnfreezeScreen);
+      await tester.pumpWidget(reveal(10, 12));
+      expect(screen, findsNothing);
+      await tester.pumpWidget(reveal(11, 10));
+      expect(screen, findsNothing);
+      await tester.pumpWidget(reveal(11, 12));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(screen, findsOneWidget);
+      await tester.tapAt(const Offset(20, 40));
+      if (!reduced) {
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(screen, findsOneWidget);
+        await tester.tap(screen);
+      }
+      await tester.pump();
+      if (reduced) expect(screen, findsNothing);
+      await tester.pumpAndSettle();
+      expect(screen, findsNothing);
+      expect(find.text('4 günlük seriya'), findsOneWidget);
+    });
+
     testWidgets('Result and course progress, reduced motion $reduced',
         (tester) async {
       tester.view.physicalSize = const Size(320, 568);

@@ -2,10 +2,22 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Eyni Wi-Fi şəbəkəsində dostunla canlı duel oynamaq üçün bağlantı lazımdır.</string>
+	<key>GADApplicationIdentifier</key>
+	<string>$(ADMOB_APP_ID)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Hazır Ol</string>
+	<string>HazırOl</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>whatsapp</string>
+		<string>instagram-stories</string>
+		<string>fb</string>
+	</array>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>İzi paylaşım kartını şəkillərinə əlavə etmək üçün icazə istəyir.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Profil şəklini seçmək üçün qalereyaya giriş lazımdır.</string>
 	<key>NSCameraUsageDescription</key>
@@ -17,7 +29,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>Hazır Ol</string>
+	<string>HazırOl</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

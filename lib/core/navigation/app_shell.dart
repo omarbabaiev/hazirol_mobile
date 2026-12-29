@@ -32,11 +32,13 @@ class AppShellScope extends InheritedWidget {
   const AppShellScope({
     super.key,
     required this.selectedIndex,
+    this.selectedId,
     required this.selectTab,
     required super.child,
   });
 
   final int selectedIndex;
+  final String? selectedId;
   final ValueChanged<int> selectTab;
 
   static AppShellScope? maybeOf(BuildContext context) =>
@@ -44,7 +46,8 @@ class AppShellScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(AppShellScope oldWidget) =>
-      selectedIndex != oldWidget.selectedIndex;
+      selectedIndex != oldWidget.selectedIndex ||
+      selectedId != oldWidget.selectedId;
 }
 
 /// Extensible root shell with Duolingo-inspired crisp bordered active tab badge.
@@ -120,6 +123,7 @@ class _AppShellState extends State<AppShell> {
 
     return AppShellScope(
       selectedIndex: _selectedIndex,
+      selectedId: widget.destinations[_selectedIndex].id,
       selectTab: _selectTab,
       child: Scaffold(
         body: PopScope(
@@ -360,4 +364,20 @@ class _MoreSheet extends StatelessWidget {
           )),
     ]));
   }
+}
+
+/// A route pushed above the tab navigator no longer inherits its scope.
+Widget withAppShell(AppShellScope? shell, Widget child) => shell == null
+    ? child
+    : AppShellScope(
+        selectedIndex: shell.selectedIndex,
+        selectedId: shell.selectedId,
+        selectTab: shell.selectTab,
+        child: child,
+      );
+
+void returnToSubjects(BuildContext context) {
+  final shell = AppShellScope.maybeOf(context);
+  Navigator.of(context).popUntil((route) => route.isFirst);
+  shell?.selectTab(0);
 }

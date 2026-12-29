@@ -18,6 +18,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/izi_refresh_scroll_vie
 import 'package:hazirol_mobile/core/design_system/widgets/streak_chest.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/weekly_streak_strip.dart';
 import 'package:hazirol_mobile/core/navigation/app_shell.dart';
+import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
 import 'package:hazirol_mobile/features/streak/streak_screen.dart';
 
 class RewardsScreen extends StatefulWidget {
@@ -121,7 +122,14 @@ class _RewardsScreenState extends State<RewardsScreen>
             _Header(wallet: wallet, streak: wallet.streak, complete: complete),
             Expanded(
                 child: IziRefreshScrollView(
-              onRefresh: deps.rewards.refreshDiamonds,
+              onRefresh: () async {
+                final progress = deps.progressRepository;
+                await Future.wait([
+                  deps.rewards.refreshDiamonds(),
+                  if (progress is ApiProgressRepository)
+                    progress.refreshDailySolved(),
+                ]);
+              },
               slivers: [
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
@@ -205,6 +213,23 @@ class _RewardsScreenState extends State<RewardsScreen>
                       [
                         if (complete)
                           const HighlightItem(Highlight.tasks, sample: false),
+                        if (wallet.frozenDays.contains(wallet.day))
+                          const HighlightItem(Highlight.freeze, sample: false),
+                        if (wallet.repairs.contains(wallet.day))
+                          const HighlightItem(Highlight.restore, sample: false),
+                        if (hasGoalChest && ready && !collected)
+                          const HighlightItem(Highlight.ready, sample: false),
+                        if (wallet.xpBoostRemaining(BakuClock.now()) >
+                                Duration.zero &&
+                            wallet.xpBoostRemaining(BakuClock.now()) <=
+                                const Duration(seconds: 60))
+                          const HighlightItem(Highlight.warning, sample: false),
+                        if (wallet.xpBoostUntil != null &&
+                            !wallet.isXpBoostActive(BakuClock.now()) &&
+                            BakuClock.now()
+                                    .difference(wallet.xpBoostUntil!) <
+                                const Duration(hours: 2))
+                          const HighlightItem(Highlight.expired, sample: false),
                         if (milestone != null &&
                             wallet.practiceDays.contains(wallet.day))
                           HighlightItem(milestone, sample: false),
@@ -294,9 +319,8 @@ class _Header extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                           Text('Tapşırıqlar',
-                              style: text.headlineMedium?.copyWith(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w500)),
+                              style: text.headlineMedium
+                                  ?.copyWith(color: Colors.white)),
                           const SizedBox(height: 4),
                           Text(
                               complete
@@ -381,23 +405,29 @@ class _Quest extends StatelessWidget {
                         fontWeight: FontWeight.w500,
                         color: locked ? palette.muted : palette.ink)),
                 const SizedBox(height: 10),
-                ChunkyProgressBar(
-                  value: collected ? 1 : value / target,
-                  height: 21,
-                  color: color,
-                  trackColor: palette.brightness == Brightness.dark
-                      ? palette.border
-                      : palette.surfaceElevated,
-                  label: locked
-                      ? null
-                      : (collected
-                          ? 'Mükafat alındı'
-                          : available
-                              ? 'Sandığı aç'
-                              : '$value / $target'),
-                  labelStyle: text.labelLarge?.copyWith(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w500,
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0, end: collected ? 1 : value / target),
+                  curve: Curves.easeOutCubic,
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 640),
+                  builder: (_, fraction, __) => ChunkyProgressBar(
+                    value: fraction,
+                    animate: false,
+                    height: 21,
+                    color: color,
+                    trackColor: palette.brightness == Brightness.dark
+                        ? palette.border
+                        : palette.surfaceElevated,
+                    label: locked
+                        ? null
+                        : collected
+                            ? 'Mükafat alındı'
+                            : available
+                                ? 'Sandığı aç'
+                                : '${(fraction * target).round()} / $target',
+                    labelStyle: text.labelLarge
+                        ?.copyWith(fontSize: 13, fontWeight: FontWeight.w500),
                   ),
                 ),
               ])),
@@ -406,13 +436,35 @@ class _Quest extends StatelessWidget {
               width: 62,
               height: 62,
               child: Stack(alignment: Alignment.center, children: [
-                if (available && !MediaQuery.disableAnimationsOf(context))
+                if (!locked &&
+                    !collected &&
+                    !MediaQuery.disableAnimationsOf(context))
                   TweenAnimationBuilder<double>(
+                    key: ValueKey((value, target, available)),
                     tween: Tween(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 1300),
-                    builder: (_, t, child) => Transform.rotate(
-                        angle: .12 * (1 - t) * math.sin(8 * math.pi * t),
-                        child: child),
+                    duration: Duration(milliseconds: available ? 2600 : 940),
+                    builder: (_, t, child) {
+                      final phase = available
+                          ? (t * 3) % 1
+                          : ((t - .54) / .46).clamp(0.0, 1.0);
+                      final jump = math.sin(math.pi * phase);
+                      final squash = math.sin(2 * math.pi * phase);
+                      final strength = available ? 1 - .55 * t : .48;
+                      return DecoratedBox(
+                          decoration: BoxDecoration(
+                              gradient: RadialGradient(colors: [
+                            const Color(0xffffcf43)
+                                .withValues(alpha: jump * strength * .72),
+                            const Color(0x00ffcf43)
+                          ])),
+                          child: Transform.translate(
+                              offset: Offset(0, -7 * jump * strength),
+                              child: Transform.scale(
+                                  alignment: Alignment.bottomCenter,
+                                  scaleX: 1 + .068 * squash * strength,
+                                  scaleY: 1 - .08 * squash * strength,
+                                  child: child)));
+                    },
                     child: icon,
                   )
                 else

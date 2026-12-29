@@ -17,6 +17,7 @@ class TactileButton extends StatefulWidget {
     this.variant = TactileButtonVariant.primary,
     this.icon,
     this.svgAsset,
+    this.trailing,
     this.backgroundColor,
     this.pressedBackgroundColor,
     this.shadowColor,
@@ -41,6 +42,7 @@ class TactileButton extends StatefulWidget {
   final TactileButtonVariant variant;
   final IconData? icon;
   final String? svgAsset;
+  final Widget? trailing;
   final Color? backgroundColor;
   final Color? pressedBackgroundColor;
   final Color? shadowColor;
@@ -144,6 +146,10 @@ class _TactileButtonState extends State<TactileButton> {
                   ),
             ),
           ),
+          if (widget.trailing != null) ...[
+            const SizedBox(width: AppSpacing.sm),
+            widget.trailing!,
+          ],
         ],
       ),
     );
@@ -170,9 +176,13 @@ class _TactileButtonState extends State<TactileButton> {
           onTapUp: _isEnabled ? (_) => _setPressed(false) : null,
           onTapCancel: _isEnabled ? () => _setPressed(false) : null,
           onTap: _isEnabled ? _handleTap : null,
-          child: widget.isExpanded
-              ? SizedBox(width: double.infinity, child: child)
-              : child,
+          child: AnimatedScale(
+              scale: _isPressed && !reduce ? .975 : 1,
+              duration:
+                  reduce ? Duration.zero : const Duration(milliseconds: 95),
+              child: widget.isExpanded
+                  ? SizedBox(width: double.infinity, child: child)
+                  : child),
         ),
       ),
     );

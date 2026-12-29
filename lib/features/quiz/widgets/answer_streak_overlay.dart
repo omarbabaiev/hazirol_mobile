@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 
 /// Mounted over the quiz only while the checked answer is on screen.
 class AnswerStreakOverlay extends StatelessWidget {
@@ -46,6 +47,13 @@ class _CelebrationState extends State<_Celebration>
   @override
   Widget build(BuildContext context) {
     final reduced = MediaQuery.disableAnimationsOf(context);
+    final mood = switch (widget.run) {
+      >= 20 => MascotMood.perfectQuiz,
+      >= 15 => MascotMood.celebrating,
+      >= 10 => MascotMood.proud,
+      >= 5 => MascotMood.highFive,
+      _ => MascotMood.clapping,
+    };
     final label = '${widget.run} ARDICIL DÜZ!';
     const style = TextStyle(
       fontSize: 36,
@@ -89,8 +97,26 @@ class _CelebrationState extends State<_Celebration>
       ),
       builder: (context, child) {
         if (_clock.isCompleted) return const SizedBox.shrink();
-        if (reduced) return Center(child: child);
         final t = _clock.value;
+        final leap = !reduced && widget.run == 5
+            ? const Interval(.16, .62).transform(t)
+            : 0.0;
+        final celebration = Stack(
+          alignment: Alignment.center,
+          clipBehavior: Clip.none,
+          children: [
+            child!,
+            Positioned(
+                bottom: 54 + 88 * leap * (1 - leap),
+                child: HazirolMascot(
+                  key: ValueKey('combo_mascot_${widget.run}'),
+                  size: widget.run >= 10 ? 112 : 88,
+                  decorative: true,
+                  mood: mood,
+                )),
+          ],
+        );
+        if (reduced) return Center(child: celebration);
         final enter =
             const Interval(0, .18, curve: Curves.easeOutBack).transform(t);
         final exit = const Interval(.83, 1, curve: Curves.easeIn).transform(t);
@@ -100,7 +126,7 @@ class _CelebrationState extends State<_Celebration>
             child: Opacity(
               opacity: 1 - exit,
               child: Transform.scale(
-                  scale: .55 + .45 * enter - .12 * exit, child: child),
+                  scale: .55 + .45 * enter - .12 * exit, child: celebration),
             ),
           ),
         );

@@ -1,8 +1,14 @@
+import '../features/profile/referral_result.dart';
+import '../core/network/push_notifications.dart';
+import '../features/profile/weekly_report.dart';
+import '../features/profile/settings/subscription_notice.dart';
 import 'package:hazirol_mobile/features/onboarding/onboarding_controller.dart';
 import 'package:hazirol_mobile/data/mock/mock_auth_repository.dart';
 import 'package:hazirol_mobile/core/baku_clock.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'dart:async';
+import 'package:hazirol_mobile/data/models/study_preferences.dart';
+import 'package:hazirol_mobile/core/app_logger.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -10,11 +16,14 @@ import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/navigation/app_shell.dart';
+import 'package:hazirol_mobile/core/network/api_constants.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
+import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
+import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
 import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 import 'package:hazirol_mobile/features/feed/feed_screen.dart';
 import 'package:hazirol_mobile/features/leaderboard/leaderboard_screen.dart';
 import 'package:hazirol_mobile/features/onboarding/welcome_screen.dart';
-import 'package:hazirol_mobile/features/profile/profile_screen.dart';
 import 'package:hazirol_mobile/features/rewards/rewards_screen.dart';
 import 'package:hazirol_mobile/features/shop/shop_screen.dart';
 import 'package:hazirol_mobile/features/subjects/subjects_screen.dart';
@@ -50,44 +59,287 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
   AppDependencies get dependencies => widget.dependencies;
   final _navigatorKey = GlobalKey<NavigatorState>();
   Timer? _midnight;
+  Timer? _tokenRefresh;
+  String? _scheduledRefreshForToken;
   String? _checkedInUserId;
+  final _applyingReferrals = <String>{};
+  static const _unclaimedReferral = 'unclaimed_referral_link';
+
+  void _captureReferral(String? route) {
+    if (route == null || route.isEmpty) return;
+    final uri = Uri.tryParse(route);
+    if (uri == null) return;
+    if (uri.hasAuthority &&
+        (uri.scheme != 'https' || uri.host != 'hazirol.az')) {
+      return;
+    }
+    final parts = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+    if (parts.length != 2 ||
+        parts.first != 'i' ||
+        !RegExp(r'^[A-Za-z0-9_-]{1,32}$').hasMatch(parts.last)) {
+      return;
+    }
+    final code = parts.last;
+    final id = dependencies.authRepository.currentUser?.id;
+    final key = id == null
+        ? _unclaimedReferral
+        : ApiAuthRepository.pendingReferralKey(id);
+    unawaited(
+      dependencies.profileStore.write(key, code).then((_) {
+        if (mounted) {
+          unawaited(_applyPendingReferral());
+        }
+      }),
+    );
+  }
+
+  Future<void> _applyPendingReferral() async {
+    final auth = dependencies.authRepository;
+    if (auth is! ApiAuthRepository ||
+        !auth.syncPostLoginWithServer ||
+        !auth.isAuthenticated) {
+      return;
+    }
+    final userId = auth.currentUser?.id;
+    if (userId == null || !_applyingReferrals.add(userId)) return;
+    final store = dependencies.profileStore;
+    final key = ApiAuthRepository.pendingReferralKey(userId);
+    final unclaimed = store.read<String>(_unclaimedReferral);
+    final code = unclaimed ?? store.read<String>(key);
+    if (code == null || code.isEmpty) {
+      _applyingReferrals.remove(userId);
+      return;
+    }
+    Future<void> clearIfUnchanged() async {
+      if (store.read<String>(key) == code) {
+        await store.remove(key);
+      }
+    }
+
+    String message;
+    var success = false;
+    try {
+      if (unclaimed != null) {
+        // Only the first authenticated account can claim a signed-out link.
+        await Future.wait([
+          store.remove(_unclaimedReferral),
+          store.write(key, code),
+        ]);
+      }
+      await auth.waitUntilBootstrapped();
+      if (!mounted || auth.currentUser?.id != userId) return;
+      final result =
+          await (dependencies.extrasRepository?.applyReferralCode(code) ??
+              auth.client.post(
+                ApiConstants.billingReferralApply,
+                auth: true,
+                body: {'code': code},
+              ));
+      if (!mounted || auth.currentUser?.id != userId) return;
+      await clearIfUnchanged();
+      final outcome = referralResult(result);
+      success = outcome.rewarded;
+      message = outcome.message;
+      if (success) {
+        unawaited(
+          dependencies.rewards.refreshDiamonds().catchError((Object e) =>
+              logIgnoredError(
+                  'hazirol_app.apply_referral.refresh_diamonds', e)),
+        );
+      }
+    } on ApiException catch (e) {
+      if (auth.currentUser?.id != userId) return;
+      if (e.status == 400 || e.status == 404 || e.status == 409) {
+        await clearIfUnchanged();
+      }
+      message = e.message;
+    } catch (_) {
+      if (auth.currentUser?.id != userId) return;
+      message = 'Dəvət tətbiq olunmadı. İnternet bağlantısını yoxlayın.';
+    } finally {
+      _applyingReferrals.remove(userId);
+      final next = store.read<String>(key);
+      if (mounted &&
+          auth.currentUser?.id == userId &&
+          next != null &&
+          next != code) {
+        // A second link arrived while the previous request was in flight.
+        unawaited(_applyPendingReferral());
+      }
+    }
+    if (!mounted || auth.currentUser?.id != userId) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || auth.currentUser?.id != userId) return;
+      final overlay = _navigatorKey.currentState?.overlay;
+      if (overlay != null && overlay.mounted) {
+        showIziNotice(overlay.context, message, success: success);
+      }
+    });
+  }
+
+  void _syncIcon() => unawaited(dependencies.streakIcon.sync());
+
+  void _bindIcon() {
+    dependencies.rewards.addListener(_syncIcon);
+    dependencies.authRepository.changes.addListener(_syncIcon);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _syncIcon();
+    });
+  }
+
+  void _unbindIcon(AppDependencies deps) {
+    deps.rewards.removeListener(_syncIcon);
+    deps.authRepository.changes.removeListener(_syncIcon);
+  }
+
+  void _openWeekly() {
+    if (!PushNotificationCoordinator.weeklyRequested.value) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !PushNotificationCoordinator.weeklyRequested.value) {
+        return;
+      }
+      final user = dependencies.authRepository.currentUser;
+      final nav = _navigatorKey.currentState;
+      if (nav == null || user == null) return;
+      PushNotificationCoordinator.weeklyRequested.value = false;
+      final monday = BakuClock.monday(BakuClock.now()).millisecondsSinceEpoch ~/
+          Duration.millisecondsPerDay;
+      dependencies.profileStore.write('weeklyBanner.${user.id}', monday);
+      nav.push(MaterialPageRoute<void>(
+          builder: (_) => WeeklyReport(
+              previous: true,
+              onPractice: () {
+                PushNotificationCoordinator.studyRequested.value = true;
+              })));
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
 
   @override
   void initState() {
     super.initState();
+    PushNotificationCoordinator.weeklyRequested.addListener(_openWeekly);
     WidgetsBinding.instance.addObserver(this);
+    _bindIcon();
+    dependencies.proPurchases.start();
     dependencies.authRepository.changes.addListener(_onAuthChanged);
+    final auth = dependencies.authRepository;
+    if (auth is ApiAuthRepository) {
+      auth.tokenChanges.addListener(_scheduleProactiveTokenRefresh);
+    }
+    _captureReferral(
+        WidgetsBinding.instance.platformDispatcher.defaultRouteName);
     _checkInIfSessionChanged();
+    _scheduleProactiveTokenRefresh();
   }
 
   @override
   void didUpdateWidget(HazirolApp oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.dependencies == dependencies) return;
+    _unbindIcon(oldWidget.dependencies);
+    oldWidget.dependencies.proPurchases.dispose();
+    _bindIcon();
+    dependencies.proPurchases.start();
     oldWidget.dependencies.authRepository.changes
         .removeListener(_onAuthChanged);
+    final oldAuth = oldWidget.dependencies.authRepository;
+    if (oldAuth is ApiAuthRepository) {
+      oldAuth.tokenChanges.removeListener(_scheduleProactiveTokenRefresh);
+    }
     dependencies.authRepository.changes.addListener(_onAuthChanged);
+    final newAuth = dependencies.authRepository;
+    if (newAuth is ApiAuthRepository) {
+      newAuth.tokenChanges.addListener(_scheduleProactiveTokenRefresh);
+    }
     _checkedInUserId = null;
+    _scheduledRefreshForToken = null;
     _checkInIfSessionChanged();
+    _scheduleProactiveTokenRefresh();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _midnight?.cancel();
-    if (state == AppLifecycleState.resumed) _checkIn();
+    _tokenRefresh?.cancel();
+    if (state == AppLifecycleState.paused) {
+      unawaited(dependencies.streakIcon.pause());
+    } else if (state == AppLifecycleState.resumed) {
+      unawaited(dependencies.proPurchases.retry());
+      _scheduledRefreshForToken = null;
+      _refreshSessionOnResume();
+      _checkIn(refreshProgress: true);
+      _syncIcon();
+    }
+  }
+
+  void _refreshSessionOnResume() {
+    final auth = dependencies.authRepository;
+    if (auth is ApiAuthRepository && auth.isAuthenticated) {
+      unawaited(
+        auth.ensureValidAccessToken().then<void>((_) {
+          if (mounted) _scheduleProactiveTokenRefresh();
+        }).catchError((Object e) =>
+            logIgnoredError('hazirol_app.refresh_access_token', e)),
+      );
+    }
+  }
+
+  void _scheduleProactiveTokenRefresh() {
+    _tokenRefresh?.cancel();
+    final auth = dependencies.authRepository;
+    if (auth is! ApiAuthRepository ||
+        !auth.isAuthenticated ||
+        !auth.hasRefreshToken) {
+      _scheduledRefreshForToken = null;
+      return;
+    }
+    final refreshAt = auth.nextProactiveRefreshAt;
+    if (refreshAt == null) return;
+    final token = auth.accessToken;
+    final delay = refreshAt.difference(auth.nowUtc());
+    if (delay <= Duration.zero) {
+      if (_scheduledRefreshForToken == token) return;
+      _scheduledRefreshForToken = token;
+      unawaited(
+        auth.ensureValidAccessToken().then<void>((ok) {
+          if (mounted && ok) _scheduleProactiveTokenRefresh();
+        }).catchError((Object e) =>
+            logIgnoredError('hazirol_app.refresh_access_token', e)),
+      );
+      return;
+    }
+    _scheduledRefreshForToken = token;
+    _tokenRefresh = Timer(delay + const Duration(milliseconds: 100), () {
+      if (!mounted) return;
+      unawaited(
+        auth.ensureValidAccessToken().then<void>((ok) {
+          if (mounted && ok) _scheduleProactiveTokenRefresh();
+        }).catchError((Object e) =>
+            logIgnoredError('hazirol_app.refresh_access_token', e)),
+      );
+    });
   }
 
   void _onAuthChanged() {
-    final msg = dependencies.authRepository.takeSessionMessage();
+    final auth = dependencies.authRepository;
+    final msg = auth.takeSessionMessage();
+    final subscription =
+        auth is ApiAuthRepository ? auth.takeSubscriptionNotice() : null;
+    // Schedule the route reset before showing any post-deletion dialog.
+    _checkInIfSessionChanged();
     if (msg != null && msg.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final overlay = _navigatorKey.currentState?.overlay;
-        if (overlay != null && overlay.mounted) {
+        if (overlay == null || !overlay.mounted || auth.isAuthenticated) return;
+        if (subscription != null) {
+          showSubscriptionNotice(overlay.context, msg, subscription.url);
+        } else {
           showIziNotice(overlay.context, msg);
         }
       });
     }
-    _checkInIfSessionChanged();
+    _scheduleProactiveTokenRefresh();
   }
 
   void _checkInIfSessionChanged() {
@@ -106,18 +358,37 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
     final userId = dependencies.authRepository.currentUser?.id;
     if (userId != null && userId == _checkedInUserId) return;
     _checkedInUserId = userId;
+    final store = dependencies.profileStore;
+    const pendingTime = PushNotificationCoordinator.onboardingTimeKey;
+    final time = store.read<String>(pendingTime);
+    if (userId != null && time != null) {
+      unawaited(store.remove(pendingTime));
+      if (dependencies.authRepository.currentUser?.remindersEnabled == true &&
+          StudyPreferences.validTime(time) &&
+          store.read<Map>(StudyPreferences.key(userId))?['reminderTime'] ==
+              null) {
+        unawaited(dependencies.studyPreferences
+            .setReminderTime(time)
+            .catchError(
+                (Object e) => logIgnoredError('onboarding.reminder_time', e)));
+      }
+    }
     if (dependencies.authRepository is MockAuthRepository) {
       dependencies.profileStore.remove(OnboardingController.draftKey);
     }
     _checkIn();
   }
 
-  void _checkIn() {
+  void _checkIn({bool refreshProgress = false}) {
     _midnight?.cancel();
     if (!dependencies.authRepository.isAuthenticated) return;
     final now = BakuClock.now();
     final tomorrow = DateTime.utc(now.year, now.month, now.day + 1);
-    _midnight = Timer(tomorrow.difference(now), _checkIn);
+    _midnight = Timer(
+      tomorrow.difference(now),
+      () => _checkIn(refreshProgress: true),
+    );
+    unawaited(_applyPendingReferral());
     dependencies.rewards.checkIn().catchError((Object error) {
       if (kDebugMode) {
         debugPrint('Daily check-in failed: $error');
@@ -125,12 +396,27 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
     });
     dependencies.energy.sync();
     unawaited(dependencies.studyPreferences.syncFromRemote());
+    if (refreshProgress &&
+        dependencies.progressRepository is ApiProgressRepository) {
+      unawaited(
+        (dependencies.progressRepository as ApiProgressRepository)
+            .refreshDailySolved(),
+      );
+    }
   }
 
   @override
   void dispose() {
+    PushNotificationCoordinator.weeklyRequested.removeListener(_openWeekly);
     _midnight?.cancel();
+    _tokenRefresh?.cancel();
+    _unbindIcon(dependencies);
+    dependencies.proPurchases.dispose();
     dependencies.authRepository.changes.removeListener(_onAuthChanged);
+    final auth = dependencies.authRepository;
+    if (auth is ApiAuthRepository) {
+      auth.tokenChanges.removeListener(_scheduleProactiveTokenRefresh);
+    }
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -147,6 +433,7 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
         ]),
         builder: (context, _) {
           final isAuthenticated = dependencies.authRepository.isAuthenticated;
+          if (isAuthenticated) _openWeekly();
           final rewardState = dependencies.rewards.state;
           final goalTarget = rewardState
               .goalFor(
@@ -159,17 +446,23 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
               dependencies.progressRepository.getDailySolvedCount() >=
                   goalTarget;
 
-          final profile = AppDestination(
-            id: 'profile',
-            label: 'Profil',
-            icon: PhosphorIconsDuotone.userCircle,
-            activeIcon: PhosphorIconsFill.userCircle,
-            svgAsset: AppIconAssets.navProfile,
-            activeSvgAsset: AppIconAssets.navProfileActive,
-            builder: (_) => const ProfileScreen(),
-          );
           return MaterialApp(
-            title: 'Hazır Ol',
+            title: 'HazırOl',
+            initialRoute: '/',
+            onGenerateRoute: (settings) {
+              _captureReferral(settings.name);
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _navigatorKey.currentState
+                    ?.popUntil((route) => route.isFirst),
+              );
+              return PageRouteBuilder<void>(
+                settings: settings,
+                opaque: false,
+                transitionDuration: Duration.zero,
+                reverseTransitionDuration: Duration.zero,
+                pageBuilder: (_, __, ___) => const SizedBox.shrink(),
+              );
+            },
             navigatorKey: _navigatorKey,
             debugShowCheckedModeBanner: false,
             themeMode: ThemeMode.dark,
@@ -256,7 +549,6 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
                         svgAsset: AppIconAssets.navFeed,
                         builder: (_) => const FeedScreen(),
                       ),
-                      profile,
                     ],
                     moreItems: [
                       AppDestination(

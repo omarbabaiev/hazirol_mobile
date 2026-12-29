@@ -17,6 +17,7 @@ class TactileOptionCard extends StatefulWidget {
     required this.state,
     this.selected,
     this.imageUrl,
+    this.onImageLoaded,
     this.accentColor,
     this.onTap,
   });
@@ -28,6 +29,7 @@ class TactileOptionCard extends StatefulWidget {
   /// A correct answer can be highlighted even when the user chose another.
   final bool? selected;
   final String? imageUrl;
+  final VoidCallback? onImageLoaded;
   final Color? accentColor;
   final VoidCallback? onTap;
 
@@ -220,6 +222,7 @@ class _TactileOptionCardState extends State<TactileOptionCard> {
                           if (widget.text.isNotEmpty) const SizedBox(height: 6),
                           NetworkImageView(
                             url: widget.imageUrl,
+                            onLoaded: widget.onImageLoaded,
                             maxHeight: 84,
                             borderRadius: AppRadius.sm,
                             enableZoom: false,
@@ -262,7 +265,7 @@ class _TactileOptionCardState extends State<TactileOptionCard> {
 
     return switch (widget.state) {
       OptionCardState.idle || OptionCardState.dimmed => _OptionStyle(
-          background: palette.surface,
+          background: palette.canvas,
           border: palette.borderStrong,
           badgeBackground: palette.canvas,
           badgeBorder: palette.borderStrong,

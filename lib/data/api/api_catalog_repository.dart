@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:hazirol_mobile/core/app_logger.dart';
 
 import 'package:hazirol_mobile/core/design_system/subject_visuals.dart';
 import 'package:hazirol_mobile/core/network/api_client.dart';
@@ -225,7 +226,7 @@ class ApiCatalogRepository implements CatalogRepository {
                 },
             ],
         },
-      }).catchError((Object _) {}),
+      }).catchError((Object e) => logIgnoredError('api_catalog_repository.persist_cache', e)),
     );
   }
 

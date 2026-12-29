@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:hazirol_mobile/core/app_logger.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:hazirol_mobile/core/baku_clock.dart';
@@ -28,7 +29,8 @@ class HintConsumeResult {
 /// `/api/v1/wallet/*`.
 class ApiRewardRepository extends ChangeNotifier
     implements
-        RewardRepository,
+        OutfitShop,
+        WalletHistoryRepository,
         GoalRewardRepository,
         ShopRewardRepository,
         EnergyRewardRepository {
@@ -38,6 +40,7 @@ class ApiRewardRepository extends ChangeNotifier
     required ApiAuthRepository auth,
     required CatalogRepository catalog,
     DateTime Function()? now,
+    this.onDailySolvedSynced,
   })  : _client = client,
         _store = store,
         _auth = auth,
@@ -59,6 +62,7 @@ class ApiRewardRepository extends ChangeNotifier
   final KeyValueStore _store;
   final ApiAuthRepository _auth;
   final DateTime Function() _now;
+  final void Function(int? dailySolved, {int? dayOrdinal})? onDailySolvedSynced;
 
   static String _cacheKey(String userId) => 'api_rewards_cache_$userId';
 
@@ -121,6 +125,8 @@ class ApiRewardRepository extends ChangeNotifier
 
   void _resetCache() {
     _hasLoadedRemote = false;
+    _outfitPrices.clear();
+    _owned.clear();
     _serverBalance = null;
     _serverDay = null;
     _serverStreak = null;
@@ -150,6 +156,10 @@ class ApiRewardRepository extends ChangeNotifier
   void _hydrateCache(String userId) {
     final raw = _store.read<Map<dynamic, dynamic>>(_cacheKey(userId));
     if (raw == null) return;
+    final saved = raw['outfits'];
+    if (saved is List) {
+      _owned.addAll(Outfit.values.where((o) => saved.contains(o.code)));
+    }
     _serverBalance = jIntOrNull(raw['balance']);
     _serverDay = jIntOrNull(raw['day']);
     _serverStreak = jIntOrNull(raw['streak']);
@@ -185,12 +195,16 @@ class ApiRewardRepository extends ChangeNotifier
       }
     }
     _hasLoadedRemote = _serverBalance != null;
+    if (_dailySolved != null && _serverDay != null) {
+      onDailySolvedSynced?.call(_dailySolved, dayOrdinal: _serverDay);
+    }
   }
 
   void _persistCache(String? userId) {
     if (userId == null || userId.isEmpty) return;
     unawaited(
       _store.write(_cacheKey(userId), {
+        'outfits': _owned.map((o) => o.code).toList(),
         if (_serverBalance != null) 'balance': _serverBalance,
         if (_serverDay != null) 'day': _serverDay,
         if (_serverStreak != null) 'streak': _serverStreak,
@@ -221,7 +235,7 @@ class ApiRewardRepository extends ChangeNotifier
         'itemCosts': {
           for (final entry in _itemCosts.entries) entry.key.name: entry.value,
         },
-      }).catchError((Object _) {}),
+      }).catchError((Object e) => logIgnoredError('api_reward_repository.persist_item_costs', e)),
     );
   }
 
@@ -273,7 +287,8 @@ class ApiRewardRepository extends ChangeNotifier
       longestStreak: longest,
       practiceDays: _practiceDays,
       repairs: _repairs,
-      claimedGoal: _claimedGoal,
+      claimedGoal: _claimedGoal ??
+          (_goalForDay != null && _goalForDay! > 0 ? _goalForDay : null),
       xpBoostUntil: _xpBoostUntil,
       freezeCount: _freezeCount,
       hintCount: _hintCount,
@@ -319,17 +334,24 @@ class ApiRewardRepository extends ChangeNotifier
 
     await Future.wait([
       refreshDiamonds(),
-      fetchShopItems().catchError((Object _) {}),
+      fetchShopItems().catchError((Object e) => logIgnoredError('api_reward_repository.refresh_shop_items', e)),
     ]);
   }
 
   /// Fetches the authoritative reward snapshot from `GET /api/v1/rewards/state`.
   @override
-  Future<void> refreshDiamonds() async {
+  Future<void> refreshDiamonds() => _refreshDiamonds(strict: false);
+
+  Future<void> refreshProfileRewards() => _refreshDiamonds(strict: true);
+
+  Future<void> _refreshDiamonds({required bool strict}) async {
     if (!_auth.isAuthenticated) return;
     final expectedUserId = _auth.currentUser?.id;
     try {
       final json = await _client.get(ApiConstants.rewardsState, auth: true);
+      if (strict && json?['balance'] is! num) {
+        throw const FormatException('Incomplete rewards');
+      }
       if (_disposed ||
           json == null ||
           _auth.currentUser?.id != expectedUserId) {
@@ -341,6 +363,7 @@ class ApiRewardRepository extends ChangeNotifier
       final walletJson = await _client
           .get(ApiConstants.wallet, auth: true)
           .catchError((Object _) => null);
+      if (strict && walletJson?['balance'] is! num) rethrow;
       if (_disposed ||
           walletJson == null ||
           _auth.currentUser?.id != expectedUserId) {
@@ -410,6 +433,7 @@ class ApiRewardRepository extends ChangeNotifier
       );
       _persistCache(user.id);
     }
+    onDailySolvedSynced?.call(_dailySolved, dayOrdinal: _serverDay);
     notifyListeners();
   }
 
@@ -420,6 +444,39 @@ class ApiRewardRepository extends ChangeNotifier
         if (v is num) v.toInt(),
     });
   }
+
+  final _outfitPrices = <Outfit, int>{};
+  final _owned = <Outfit>{};
+  @override
+  int? priceFor(Outfit outfit) => _outfitPrices[outfit];
+  @override
+  bool owns(Outfit outfit) => _owned.contains(outfit);
+  @override
+  Future<bool> unlock(Outfit outfit, int price) => _serial((id) async {
+        if (owns(outfit)) return true;
+        if (priceFor(outfit) != price || state.balance < price) return false;
+        final key = newIdempotencyKey();
+        final json =
+            await _client.post(ApiConstants.shopPurchase, auth: true, headers: {
+          'Idempotency-Key': key
+        }, body: {
+          'itemCode': outfit.code,
+          'expectedPriceDiamonds': price,
+          'idempotencyKey': key
+        });
+        if (_disposed ||
+            _auth.currentUser?.id != id ||
+            json == null ||
+            json['success'] == false ||
+            jIntOrNull(json['balance']) == null) {
+          return false;
+        }
+        _owned.add(outfit);
+        _serverBalance = jInt(json['balance']);
+        _persistCache(id);
+        notifyListeners();
+        return true;
+      });
 
   Future<void> fetchShopItems() async {
     if (!_auth.isAuthenticated) return;
@@ -433,17 +490,30 @@ class ApiRewardRepository extends ChangeNotifier
     }
     final items = json['items'];
     if (items is List) {
+      _outfitPrices.clear();
       for (final raw in items) {
         final m = jMap(raw);
         if (m == null) continue;
-        final code =
-            (jStr(m['code']) ?? jStr(m['item']) ?? jStr(m['id']) ?? '')
-                .toUpperCase();
-        final cost = jIntOrNull(m['price']) ??
+        final code = (jStr(m['code']) ??
+                jStr(m['itemCode']) ??
+                jStr(m['item']) ??
+                jStr(m['id']) ??
+                '')
+            .toUpperCase();
+        final cost = jIntOrNull(m['priceDiamonds']) ??
+            jIntOrNull(m['price']) ??
             jIntOrNull(m['cost']) ??
             jIntOrNull(m['diamondCost']) ??
             jIntOrNull(m['diamonds']);
         if (cost == null || cost < 0) continue;
+        for (final outfit in Outfit.values) {
+          if (code != outfit.code) continue;
+          if (m['owned'] == true) _owned.add(outfit);
+          if (m['owned'] == false) _owned.remove(outfit);
+          if (m['owned'] == false && m['available'] != false) {
+            _outfitPrices[outfit] = cost;
+          }
+        }
         switch (code) {
           case 'STREAK_FREEZE':
             _itemCosts[ShopItem.streakFreeze] = cost;
@@ -579,6 +649,7 @@ class ApiRewardRepository extends ChangeNotifier
           ShopItem.xpBoost => 'XP_BOOST',
           ShopItem.hint => 'HINT',
         };
+        final expectedPrice = _itemCosts[item];
         final key = newIdempotencyKey();
         try {
           final json = await _client.post(
@@ -586,7 +657,8 @@ class ApiRewardRepository extends ChangeNotifier
             auth: true,
             headers: {'Idempotency-Key': key},
             body: {
-              'item': code,
+              'itemCode': code,
+              if (expectedPrice != null) 'expectedPriceDiamonds': expectedPrice,
               'idempotencyKey': key,
             },
           );
@@ -602,7 +674,11 @@ class ApiRewardRepository extends ChangeNotifier
           notifyListeners();
           return true;
         } on ApiException catch (e) {
-          if (e.status == 402 || e.status == 409) return false;
+          if (e.status == 402 || e.status == 409) {
+            // Sync latest price and balance if changed on backend (e.g. admin update).
+            unawaited(fetchShopItems().catchError((Object e) => logIgnoredError('api_reward_repository.sync_shop_items_after_error', e)));
+            return false;
+          }
           rethrow;
         }
       });
@@ -675,6 +751,7 @@ class ApiRewardRepository extends ChangeNotifier
     return gained;
   }
 
+  @override
   Future<List<Map<String, dynamic>>> fetchWalletTransactions({
     int page = 0,
     int size = 30,
@@ -684,7 +761,10 @@ class ApiRewardRepository extends ChangeNotifier
       auth: true,
       query: {'page': '$page', 'size': '$size'},
     );
-    return [for (final item in list) if (jMap(item) != null) jMap(item)!];
+    return [
+      for (final item in list)
+        if (jMap(item) != null) jMap(item)!
+    ];
   }
 
   /// Ensures Baku clock helper import is available if extended later.

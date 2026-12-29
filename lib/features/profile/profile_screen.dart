@@ -1,3 +1,6 @@
+import '../../data/api/api_auth_repository.dart';
+import '../../data/api/api_reward_repository.dart';
+import '../streak/streak_screen.dart';
 import 'package:hazirol_mobile/features/shop/diamond_sheet.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/diamond_count.dart';
 import 'package:hazirol_mobile/features/auth/register_screen.dart';
@@ -5,6 +8,7 @@ import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
 import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
@@ -38,11 +42,78 @@ String _memberSince(int year) {
         _ => 'CI',
       },
   };
-  return '$year-$suffix İLDƏN İZİ-DƏDİR';
+  return '$year-$suffix İLDƏN HAZIROL-DADIR';
 }
 
-class ProfileScreen extends StatelessWidget {
+class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
+  @override
+  State<ProfileScreen> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<ProfileScreen> {
+  int _revision = 0;
+
+  Future<void> _refresh() async {
+    final deps = AppScope.of(context);
+    final auth = deps.authRepository;
+    final account = auth.currentUser?.accountKey;
+    final progress = deps.progressRepository;
+    var failed = false;
+    try {
+      await Future.wait([
+        if (auth is ApiAuthRepository) auth.refreshProfile(),
+        if (progress is ApiProgressRepository) progress.syncRemote(force: true),
+        if (deps.rewards case ApiRewardRepository rewards)
+          rewards.refreshProfileRewards()
+        else
+          deps.rewards.refreshDiamonds(),
+      ]);
+    } catch (_) {
+      failed = true;
+    }
+    if (!mounted || auth.currentUser?.accountKey != account) return;
+    setState(() => _revision++);
+    if (failed ||
+        (progress is ApiProgressRepository && progress.lastSyncFailed)) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: const Text('Profil tam yenilənmədi.'),
+          action: SnackBarAction(label: 'Yenilə', onPressed: _refresh)));
+    }
+  }
+
+  void _details(BuildContext context, String title, List<String> lines) {
+    final shell = AppShellScope.maybeOf(context);
+    showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheet) => SafeArea(
+            child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(title, style: Theme.of(sheet).textTheme.titleLarge),
+                      for (final line in lines)
+                        Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Text(line)),
+                      const SizedBox(height: 16),
+                      FilledButton(
+                          onPressed: () {
+                            Navigator.pop(sheet);
+                            returnToSubjects(context);
+                          },
+                          child: const Text('Məşqə başla')),
+                      if (shell != null)
+                        TextButton(
+                            onPressed: () {
+                              Navigator.of(sheet).popUntil((r) => r.isFirst);
+                              shell.selectTab(2);
+                            },
+                            child: const Text('Liderlərə bax')),
+                    ]))));
+  }
 
   Future<void> _chooseAvatar(
       BuildContext context, UserProfile user, AvatarStyle current) async {
@@ -105,7 +176,31 @@ class ProfileScreen extends StatelessWidget {
               : progress is ApiProgressRepository
                   ? progress.attemptCount
                   : tests;
-          final league = League.forXp(user.xpPoints);
+          final auth = deps.authRepository;
+          final rank = auth is ApiAuthRepository ? auth.currentRank : null;
+          final league = League.fromTier(
+                auth is ApiAuthRepository ? auth.currentLeagueTier : null,
+              ) ??
+              League.bronze;
+          final repeats = (attempts - tests).clamp(0, attempts);
+          void testsDetail() {
+            final records = progress.allQuizProgress.toList();
+            _details(context, 'Test nəticələri', [
+              '$attempts cəhd · $tests fərqli test · $repeats təkrar',
+              '${records.where((r) => r.bestScorePercent == 100).length} testdə bütün cavablar düzgündür.',
+              '${records.where((r) => r.attemptsCount > 1).length} fərqli testi təkrar etmisən.',
+            ]);
+          }
+
+          void leagueDetail() {
+            _details(context, rank?.label ?? '${league.name} liqası', [
+              'Ümumi nəticən · ${user.xpPoints} XP',
+              league == League.values.last
+                  ? 'Ən yüksək liqadasan! Həftəlik liderlər cədvəlində yerini qoru.'
+                  : 'Liqa həftəlik liderlər cədvəlindəki yerinə görə yüksəlir və ya qorunur.',
+            ]);
+          }
+
           final year = user.registeredAt?.toLocal().year;
           final identity = [
             if (publicHandle(user).isNotEmpty)
@@ -133,11 +228,7 @@ class ProfileScreen extends StatelessWidget {
                   ),
                   centerTitle: true,
                   title: Text(user.fullName,
-                      style: TextStyle(
-                        color: ink,
-                        fontSize: 22,
-                        fontWeight: FontWeight.w600,
-                      ),
+                      style: TextStyle(color: ink),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis),
                   actions: [
@@ -154,7 +245,7 @@ class ProfileScreen extends StatelessWidget {
               body: SafeArea(
                   top: false,
                   child: IziRefreshScrollView.single(
-                    onRefresh: deps.rewards.refreshDiamonds,
+                    onRefresh: _refresh,
                     padding: EdgeInsets.zero,
                     child: Column(children: [
                       if (user.provider == AuthProviderType.guest)
@@ -199,22 +290,21 @@ class ProfileScreen extends StatelessWidget {
                                                             fallbackPhotoUri,
                                                           ),
                                                           fit: BoxFit.cover,
-                                                          loadingBuilder: (_,
-                                                                  child,
-                                                                  progress) =>
-                                                              progress == null
-                                                                  ? child
-                                                                  : AnimatedAvatar(
-                                                                      selected),
+                                                          frameBuilder:
+                                                              IziImageSkeleton
+                                                                  .avatarFrame,
                                                           errorBuilder: (_, __,
                                                                   ___) =>
                                                               AnimatedAvatar(
-                                                                  selected),
+                                                                  selected,
+                                                                  gaze: Offset
+                                                                      .zero),
                                                         ),
                                                       ),
                                                     ),
                                                   )
-                                                : AnimatedAvatar(selected)),
+                                                : AnimatedAvatar(selected,
+                                                    gaze: Offset.zero)),
                                         Positioned(
                                             bottom: 12,
                                             right: 0,
@@ -243,6 +333,7 @@ class ProfileScreen extends StatelessWidget {
                                 ],
                                 ProfileFriends(
                                     key: ValueKey(user.id),
+                                    refreshRevision: _revision,
                                     user: user,
                                     trackIcon: subjectSvgFor(track.iconKey)),
                                 const SizedBox(height: 32),
@@ -253,18 +344,22 @@ class ProfileScreen extends StatelessWidget {
                                   _ProfileStat(
                                       const AppSvgIcon(
                                           AppIconAssets.streakFlame),
-                                      Text('${wallet.streak} gün')),
+                                      Text('${wallet.streak} gün'),
+                                      onTap: () => showStreakScreen(context)),
                                   _ProfileStat(
                                       const AppSvgIcon(AppIconAssets.nodeBook),
-                                      Text('$tests test')),
+                                      Text('$tests test'),
+                                      onTap: testsDetail),
                                 ]),
                                 const SizedBox(height: 14),
                                 Row(children: [
-                                  _ProfileStat(
-                                      LeagueCup(league), Text(league.name)),
+                                  _ProfileStat(LeagueCup(league),
+                                      Text(rank?.label ?? league.name),
+                                      onTap: leagueDetail),
                                   _ProfileStat(
                                       const AppSvgIcon(AppIconAssets.xpBolt),
-                                      Text('${user.xpPoints} XP')),
+                                      Text('${user.xpPoints} XP'),
+                                      onTap: leagueDetail),
                                 ]),
                                 const SizedBox(height: 14),
                                 Row(children: [
@@ -276,7 +371,8 @@ class ProfileScreen extends StatelessWidget {
                                   _ProfileStat(
                                       Icon(Icons.replay_rounded,
                                           color: palette.muted),
-                                      Text('${attempts - tests} təkrar')),
+                                      Text('$repeats təkrar'),
+                                      onTap: testsDetail),
                                 ]),
                                 const SizedBox(height: 32),
                                 ProfileAchievements(
@@ -302,14 +398,19 @@ class _ProfileStat extends StatelessWidget {
   Widget build(BuildContext context) => Expanded(
         child: InkWell(
             onTap: onTap,
-            child: Row(children: [
-              SizedBox.square(dimension: 24, child: icon),
-              const SizedBox(width: 8),
-              Flexible(
-                  child: DefaultTextStyle.merge(
-                      child: value,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontSize: 17, fontWeight: FontWeight.w700))),
-            ])),
+            child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(children: [
+                  SizedBox.square(dimension: 24, child: icon),
+                  const SizedBox(width: 8),
+                  Flexible(
+                      child: DefaultTextStyle.merge(
+                          child: value,
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(
+                                  fontSize: 17, fontWeight: FontWeight.w700))),
+                ]))),
       );
 }

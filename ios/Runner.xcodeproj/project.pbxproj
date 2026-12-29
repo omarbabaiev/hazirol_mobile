@@ -10,6 +10,12 @@
 		105BD90F3E33A6F7717336FE /* StudyWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 10EEF48EFF34E54A34A1EBA3 /* StudyWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		2125C09D98422CA39760C30B /* streak_cup.png in Resources */ = {isa = PBXBuildFile; fileRef = 7E508FA1FBAF0EBFD3E6948E /* streak_cup.png */; };
+		DCAD0B4B3A704997894288E1 /* izi_map_star.png in Resources */ = {isa = PBXBuildFile; fileRef = C5FE2C860FC24C139E0CDBCC /* izi_map_star.png */; };
+		6AF67B51249D4D4FB98FDBDF /* izi_map_sleep.png in Resources */ = {isa = PBXBuildFile; fileRef = 033F9D8DFA32403A8F08D6BA /* izi_map_sleep.png */; };
+		C679D4FE2B5C4359A6194236 /* izi_map_wave.png in Resources */ = {isa = PBXBuildFile; fileRef = 13BEDF3340924719B0659C08 /* izi_map_wave.png */; };
+		ECFCE61613B14613B349C698 /* izi_sad.png in Resources */ = {isa = PBXBuildFile; fileRef = 6CAE28DD1C5B458A9E97948D /* izi_sad.png */; };
+		B0ECA98A4D874FDB820019E6 /* izi_angry.png in Resources */ = {isa = PBXBuildFile; fileRef = 8753856489B44971BF150DB8 /* izi_angry.png */; };
+		8A36560610234EDEA0E8FE27 /* izi_spooky.png in Resources */ = {isa = PBXBuildFile; fileRef = 9E72EB09596E40C4924CA7AF /* izi_spooky.png */; };
 		2F4C8A1B9D0E4B2A8C7D6E5F /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = 2F4C8A1A9D0E4B2A8C7D6E5F /* GoogleService-Info.plist */; };
 		3271F654C4D44C62EB8F490B /* streak_read.png in Resources */ = {isa = PBXBuildFile; fileRef = D0487C41ED3A050A546764D3 /* streak_read.png */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
@@ -94,6 +100,12 @@
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
 		7E508FA1FBAF0EBFD3E6948E /* streak_cup.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; name = streak_cup.png; path = "../../android/app/src/main/res/drawable-nodpi/streak_cup.png"; sourceTree = "<group>"; };
+		C5FE2C860FC24C139E0CDBCC /* izi_map_star.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; name = izi_map_star.png; path = "../../assets/images/izi_map_star.png"; sourceTree = "<group>"; };
+		033F9D8DFA32403A8F08D6BA /* izi_map_sleep.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; name = izi_map_sleep.png; path = "../../assets/images/izi_map_sleep.png"; sourceTree = "<group>"; };
+		13BEDF3340924719B0659C08 /* izi_map_wave.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; name = izi_map_wave.png; path = "../../assets/images/izi_map_wave.png"; sourceTree = "<group>"; };
+		6CAE28DD1C5B458A9E97948D /* izi_sad.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; name = izi_sad.png; path = "izi_sad.png"; sourceTree = "<group>"; };
+		8753856489B44971BF150DB8 /* izi_angry.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; name = izi_angry.png; path = "izi_angry.png"; sourceTree = "<group>"; };
+		9E72EB09596E40C4924CA7AF /* izi_spooky.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; name = izi_spooky.png; path = "izi_spooky.png"; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
 		9740EEB31CF90195004384FC /* Generated.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Generated.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = "<group>"; };
 		97C146EE1CF9000F007C117D /* Runner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Runner.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -223,6 +235,12 @@
 				3F80671FFB8C81999D76F26D /* StudyWidget.entitlements */,
 				1992306C3E18C540D76F9DF5 /* streak_cool.png */,
 				7E508FA1FBAF0EBFD3E6948E /* streak_cup.png */,
+				C5FE2C860FC24C139E0CDBCC /* izi_map_star.png */,
+				033F9D8DFA32403A8F08D6BA /* izi_map_sleep.png */,
+				13BEDF3340924719B0659C08 /* izi_map_wave.png */,
+				6CAE28DD1C5B458A9E97948D /* izi_sad.png */,
+				8753856489B44971BF150DB8 /* izi_angry.png */,
+				9E72EB09596E40C4924CA7AF /* izi_spooky.png */,
 				022D2C72533C997C215A2DAE /* streak_flame.png */,
 				F1A75D64E542154F43CE6FF0 /* streak_miss.png */,
 				AE98F0A9A0ED6F67BB286B5A /* streak_moon.png */,
@@ -384,6 +402,12 @@
 			files = (
 				5CB6DE08568D8FB17C5BC685 /* streak_cool.png in Resources */,
 				2125C09D98422CA39760C30B /* streak_cup.png in Resources */,
+				DCAD0B4B3A704997894288E1 /* izi_map_star.png in Resources */,
+				6AF67B51249D4D4FB98FDBDF /* izi_map_sleep.png in Resources */,
+				C679D4FE2B5C4359A6194236 /* izi_map_wave.png in Resources */,
+				ECFCE61613B14613B349C698 /* izi_sad.png in Resources */,
+				B0ECA98A4D874FDB820019E6 /* izi_angry.png in Resources */,
+				8A36560610234EDEA0E8FE27 /* izi_spooky.png in Resources */,
 				78229DEE0D176C82C4584D90 /* streak_flame.png in Resources */,
 				C5C4E1B6890B56636F9ACD3A /* streak_miss.png in Resources */,
 				94E0B1F77A09770D012FB968 /* streak_moon.png in Resources */,
@@ -627,6 +651,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "IziWink IziStar IziCool IziSad IziAngry IziSpooky";
 				ASSETCATALOG_COMPILER_APPICON_NAME = IziIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
@@ -843,6 +868,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 9740EEB21CF90195004384FC /* Debug.xcconfig */;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "IziWink IziStar IziCool IziSad IziAngry IziSpooky";
 				ASSETCATALOG_COMPILER_APPICON_NAME = IziIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
@@ -872,6 +898,7 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 7AFA3C8E1D35360C0083082E /* Release.xcconfig */;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = "IziWink IziStar IziCool IziSad IziAngry IziSpooky";
 				ASSETCATALOG_COMPILER_APPICON_NAME = IziIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;

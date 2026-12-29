@@ -283,6 +283,10 @@ class RewardSky extends CustomPainter {
       final p = Offset.fromDirection(i * 2.4,
               radius * (1.25 + i % 4 * .15) * Curves.easeOut.transform(t)) +
           Offset(0, radius * t * t * .75);
+      // Keep the lower text area clear as the paper falls.
+      final fade =
+          (1 - t) * ((center.dy - p.dy) / (radius * .3)).clamp(0.0, 1.0);
+      if (chest == null && fade == 0) continue;
       if (chest != null && i % 3 == 0) {
         _diamond(canvas, p, 14 * (1 - t));
       } else {
@@ -300,7 +304,7 @@ class RewardSky extends CustomPainter {
                 const Color(0xff68ffd8),
                 const Color(0xffff8dcc)
               ][i % 4]
-                  .withValues(alpha: 1 - t));
+                  .withValues(alpha: chest == null ? fade : 1 - t));
         canvas.restore();
       }
     }

@@ -1,3 +1,6 @@
+import 'package:hazirol_mobile/features/achievements/achievement_definitions.dart';
+import 'package:hazirol_mobile/features/achievements/achievement_store.dart';
+import 'package:hazirol_mobile/features/achievements/widgets/achievement_badge_art.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
@@ -11,6 +14,86 @@ import 'package:hazirol_mobile/features/rewards/highlights.dart';
 import 'package:hazirol_mobile/features/leaderboard/league_header.dart';
 
 void main() {
+  testWidgets(
+      'A multi-tier unlock turns from the earned tier to the final badge',
+      (tester) async {
+    final spec = AchievementCatalog.all.first;
+    final badge =
+        AchievementProgress(spec: spec, value: spec.tiers.last.target);
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: HighlightPlayer([
+        HighlightItem(Highlight.badge,
+            previousTier: 1,
+            badgeProgress: badge,
+            sample: false,
+            customDetail: spec.tiers.last.requirement),
+      ]),
+    ));
+    int visibleTier() => tester
+        .widget<AchievementBadgeArt>(find.byType(AchievementBadgeArt))
+        .progress
+        .tier;
+    await tester.pump(const Duration(milliseconds: 560));
+    expect(visibleTier(), 1);
+    await tester.pump(const Duration(milliseconds: 800));
+    expect(visibleTier(), 3);
+    await tester.pumpAndSettle();
+    expect(find.text(spec.tiers.last.requirement), findsOneWidget);
+    expect(visibleTier(), 3);
+  });
+
+  testWidgets('Earned badges share one scene and retain their details',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: HighlightPlayer(const [
+          HighlightItem(Highlight.badge,
+              sample: false,
+              customTitle: 'Birinci nişan',
+              customDetail: 'Birinci səviyyə'),
+          HighlightItem(Highlight.badge,
+              sample: false,
+              customTitle: 'İkinci nişan',
+              customDetail: 'İkinci səviyyə'),
+          HighlightItem(Highlight.record, sample: false, from: 20, to: 80),
+        ]),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('2 yeni nişan!'), findsOneWidget);
+    expect(find.text('Birinci nişan · Birinci səviyyə'), findsOneWidget);
+    expect(find.text('İkinci nişan · İkinci səviyyə'), findsOneWidget);
+    await tester.tap(find.text('Növbəti'));
+    await tester.pumpAndSettle();
+    expect(find.text('Şəxsi rekord'), findsOneWidget);
+  });
+
+  testWidgets('Lab slows the XP timeline, replays, and steps to the next scene',
+      (tester) async {
+    await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.dark(), home: const AnimationLab()));
+    final selectors = find.byType(DropdownButton<double>);
+    tester.widget<DropdownButton<double>>(selectors).onChanged!(.5);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 900));
+    final original = tester
+        .widget<DropdownButton<int>>(find.byType(DropdownButton<int>))
+        .value;
+    await tester.tap(find.byTooltip('Təkrar oynat'));
+    await tester.pump();
+    expect(tester.widget<DropdownButton<double>>(selectors).value, .5);
+    await tester.tap(find.byTooltip('Növbəti'));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<DropdownButton<int>>(find.byType(DropdownButton<int>))
+            .value,
+        original! + 1);
+  });
+
   testWidgets('Promotion counts XP and slides down on dismissal',
       (tester) async {
     await tester.pumpWidget(

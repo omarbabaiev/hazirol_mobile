@@ -9,6 +9,7 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
+import 'package:hazirol_mobile/data/models/study_preferences.dart';
 import 'package:hazirol_mobile/data/repositories/auth_repository.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/firebase_options.dart';
@@ -16,8 +17,8 @@ import 'package:timezone/data/latest.dart' as data;
 import 'package:timezone/timezone.dart' as tz;
 
 const String _kPushChannelId = 'hazirol_push_v2';
-const String _kPushChannelName = 'Hazır Ol bildirişləri';
-const String _kPushChannelDesc = 'Hazır Ol tədris və sınaq bildirişləri';
+const String _kPushChannelName = 'HazırOl bildirişləri';
+const String _kPushChannelDesc = 'HazırOl tədris və sınaq bildirişləri';
 
 const String _kStudyChannelId = 'daily_study_v2';
 const String _kStudyChannelName = 'Gündəlik məşq';
@@ -35,6 +36,16 @@ const String _kAndroidSmallIcon = 'izi_notif_small';
 const String _kAndroidAvatar = 'izi_notif_avatar';
 const String _kAndroidBanner = 'izi_notif_banner';
 const String _kAndroidRawSound = 'izi_notif';
+
+String? _screen(RemoteMessage message) {
+  final data = message.data;
+  for (final key in ['campaign', 'kind', 'type', 'screen']) {
+    if (data[key]?.toString().toUpperCase() == 'WEEKLY_SUMMARY') {
+      return 'weekly_report';
+    }
+  }
+  return data['screen']?.toString();
+}
 
 @pragma('vm:entry-point')
 Future<void> hazirolFirebaseBackgroundHandler(RemoteMessage message) async {
@@ -63,10 +74,14 @@ Future<void> hazirolFirebaseBackgroundHandler(RemoteMessage message) async {
     );
     await local.show(
       message.hashCode,
-      title ?? 'Hazır Ol',
+      title ?? 'HazırOl',
       body ?? '',
-      _buildAndroidFallbackDetails(isReminder: false, title: title, body: body),
-      payload: message.data['screen']?.toString(),
+      _buildAndroidFallbackDetails(
+          isReminder: false,
+          weekly: _screen(message) == 'weekly_report',
+          title: title,
+          body: body),
+      payload: _screen(message),
     );
   } catch (e) {
     if (kDebugMode) {
@@ -77,6 +92,7 @@ Future<void> hazirolFirebaseBackgroundHandler(RemoteMessage message) async {
 
 NotificationDetails _buildAndroidFallbackDetails({
   required bool isReminder,
+  bool weekly = false,
   String? title,
   String? body,
 }) {
@@ -90,18 +106,18 @@ NotificationDetails _buildAndroidFallbackDetails({
       icon: _kAndroidSmallIcon,
       color: AppColors.iziOrange,
       largeIcon: const DrawableResourceAndroidBitmap(_kAndroidAvatar),
-      subText: isReminder ? 'İzi • Gündəlik məşq' : 'İzi',
+      subText: isReminder ? 'HazırOl • Gündəlik məşq' : 'HazırOl',
       sound: const RawResourceAndroidNotificationSound(_kAndroidRawSound),
       styleInformation: BigPictureStyleInformation(
         const DrawableResourceAndroidBitmap(_kAndroidBanner),
-        contentTitle: title ?? (isReminder ? _kStudyTitle : 'Hazır Ol'),
+        contentTitle: title ?? (isReminder ? _kStudyTitle : 'HazırOl'),
         summaryText: body ?? (isReminder ? _kStudyBody : ''),
         hideExpandedLargeIcon: true,
       ),
       actions: <AndroidNotificationAction>[
-        const AndroidNotificationAction(
-          _kActionPractice,
-          'Məşqə başla',
+        AndroidNotificationAction(
+          weekly ? 'open_weekly' : _kActionPractice,
+          weekly ? 'Hesabata bax' : 'Məşqə başla',
           showsUserInterface: true,
         ),
         if (isReminder)
@@ -131,36 +147,21 @@ class PushNotificationCoordinator {
         _isAndroidOverride = isAndroidOverride,
         _isIOSOverride = isIOSOverride;
 
-  static const reminderTimeKey = 'daily_reminder_time_v1';
-  static const defaultReminderHour = 20;
-  static const defaultReminderMinute = 0;
-  static final reminderTimeVersion = ValueNotifier<int>(0);
+  static const onboardingTimeKey = 'pending_onboarding_reminder_time';
+  static final reminderTimeVersion = StudyPreferences.reminderTimeVersion;
 
-  static ({int hour, int minute}) readReminderTime(KeyValueStore? store) {
-    final raw = store?.read<Map>(reminderTimeKey);
-    final hour = raw?['hour'];
-    final minute = raw?['minute'];
-    if (hour is int &&
-        hour >= 0 &&
-        hour < 24 &&
-        minute is int &&
-        minute >= 0 &&
-        minute < 60) {
-      return (hour: hour, minute: minute);
+  static ({int hour, int minute}) readReminderTime(
+      KeyValueStore? store, String? userId) {
+    final time = userId == null
+        ? null
+        : store?.read<Map>(StudyPreferences.key(userId))?['reminderTime'];
+    if (time is String && StudyPreferences.validTime(time)) {
+      return (
+        hour: int.parse(time.substring(0, 2)),
+        minute: int.parse(time.substring(3))
+      );
     }
-    return (hour: defaultReminderHour, minute: defaultReminderMinute);
-  }
-
-  static Future<void> writeReminderTime(
-    KeyValueStore store,
-    int hour,
-    int minute,
-  ) async {
-    await store.write(reminderTimeKey, {
-      'hour': hour.clamp(0, 23),
-      'minute': minute.clamp(0, 59),
-    });
-    reminderTimeVersion.value++;
+    return (hour: 20, minute: 0);
   }
 
   static String formatReminderTime(int hour, int minute) {
@@ -169,12 +170,39 @@ class PushNotificationCoordinator {
     return '$h:$m';
   }
 
+  static final weeklyRequested = ValueNotifier(false);
+  static String weeklyKey(String id) => ApiAuthRepository.studyPushKey(id);
+
+  Future<void> setWeekly(String id, bool enabled) async {
+    final auth = _auth;
+    if (auth.currentUser?.id != id) return;
+    if (auth is ApiAuthRepository) {
+      await auth.updateStudyPush(enabled);
+      if (enabled) unawaited(auth.syncPushToken());
+    } else {
+      await _store?.write(weeklyKey(id), enabled);
+    }
+    reminderTimeVersion.value++;
+  }
+
+  // Retire both alternating slots from builds with device-side scheduling.
+  Future<void> _retireWeeklyAlarms() async {
+    for (final id in [20003, 20004]) {
+      try {
+        await _local.cancel(id);
+      } catch (error) {
+        if (kDebugMode) debugPrint('Weekly alarm cleanup failed: $error');
+      }
+    }
+  }
+
   final AuthRepository _auth;
   final KeyValueStore? _store;
 
   // Keep cold-start taps pending until the local path is mounted.
   static final studyRequested = ValueNotifier(false);
   void _openStudy(Object? payload) {
+    if (payload == 'weekly_report') weeklyRequested.value = true;
     if (payload == 'daily_study' || payload == 'daily_study_snooze') {
       studyRequested.value = true;
     }
@@ -222,19 +250,21 @@ class PushNotificationCoordinator {
       await _ready;
       data.initializeTimeZones();
       _auth.changes.addListener(_updateSchedule);
+      reminderTimeVersion.addListener(_updateSchedule);
+      await _retireWeeklyAlarms();
       _updateSchedule();
       if (_isAndroid) {
         _listenNativeCallbacks();
         await _consumeAndroidLaunchPayload();
       }
-      if (_auth is! ApiAuthRepository) {
+      {
         final launch = await _local.getNotificationAppLaunchDetails();
         final response = launch?.notificationResponse;
         if (launch?.didNotificationLaunchApp == true && response != null) {
           await _onLocalNotificationResponse(response);
         }
-        return;
       }
+      if (_auth is! ApiAuthRepository) return;
       if (Firebase.apps.isEmpty || !_auth.syncPostLoginWithServer) return;
       FirebaseMessaging.onBackgroundMessage(hazirolFirebaseBackgroundHandler);
 
@@ -245,6 +275,8 @@ class PushNotificationCoordinator {
         sound: true,
       );
 
+      _registeredUser = _auth.isAuthenticated ? _auth.currentUser?.id : null;
+      _auth.changes.addListener(_syncSessionToken);
       FirebaseMessaging.onMessage.listen(_showForegroundNotification);
       FirebaseMessaging.onMessageOpenedApp.listen(_onNotificationOpened);
       messaging.onTokenRefresh.listen(_auth.syncPushTokenValue);
@@ -265,6 +297,21 @@ class PushNotificationCoordinator {
     }
   }
 
+  String? _registeredUser;
+
+  void _syncSessionToken() {
+    final auth = _auth;
+    if (auth is! ApiAuthRepository || !auth.syncPostLoginWithServer) return;
+    final user = auth.currentUser?.id;
+    if (!auth.isAuthenticated) {
+      _registeredUser = null;
+      return;
+    }
+    if (user == _registeredUser) return;
+    _registeredUser = user;
+    unawaited(auth.syncPushToken());
+  }
+
   static PushNotificationCoordinator? active;
   late final Future<void> _ready;
   static const _studyId = 20001;
@@ -272,40 +319,11 @@ class PushNotificationCoordinator {
   bool? _enabled;
   int? _scheduledHour;
   int? _scheduledMinute;
-  int? _overrideHour;
-  int? _overrideMinute;
+  String? _scheduledAccount;
   Future<void> _pending = Future.value();
 
-  ({int hour, int minute}) get reminderTime {
-    if (_overrideHour != null && _overrideMinute != null) {
-      return (hour: _overrideHour!, minute: _overrideMinute!);
-    }
-    return readReminderTime(_store);
-  }
-
-  Future<void> setReminderTime(
-    int hour,
-    int minute, {
-    KeyValueStore? store,
-    bool skipPermissionCheck = false,
-  }) async {
-    final h = hour.clamp(0, 23);
-    final m = minute.clamp(0, 59);
-    _overrideHour = h;
-    _overrideMinute = m;
-    final targetStore = store ?? _store;
-    if (targetStore != null) {
-      await writeReminderTime(targetStore, h, m);
-    }
-    if (_auth.currentUser?.remindersEnabled == true) {
-      await syncReminderSchedule(
-        true,
-        hour: h,
-        minute: m,
-        skipPermissionCheck: skipPermissionCheck,
-      );
-    }
-  }
+  ({int hour, int minute}) get reminderTime =>
+      readReminderTime(_store, _auth.currentUser?.id);
 
   Future<bool> allowStudy({bool request = true}) async {
     try {
@@ -353,10 +371,14 @@ class PushNotificationCoordinator {
     int? minute,
     bool skipPermissionCheck = false,
   }) {
+    final account = _auth.currentUser?.id;
+    final switched = _scheduledAccount != null && _scheduledAccount != account;
+    _scheduledAccount = account;
     final current = reminderTime;
     final targetHour = (hour ?? current.hour).clamp(0, 23);
     final targetMinute = (minute ?? current.minute).clamp(0, 59);
-    if (enabled == _enabled &&
+    if (!switched &&
+        enabled == _enabled &&
         (!enabled ||
             (targetHour == _scheduledHour &&
                 targetMinute == _scheduledMinute))) {
@@ -370,6 +392,8 @@ class PushNotificationCoordinator {
         await _cancelAllStudyReminders();
         return;
       }
+      if (switched) await _cancelAllStudyReminders();
+      if (_auth.currentUser?.id != account) return;
       if (!skipPermissionCheck && !await allowStudy(request: false)) {
         throw StateError('No permission');
       }
@@ -407,7 +431,11 @@ class PushNotificationCoordinator {
       );
     }).catchError((Object error) async {
       if (kDebugMode) debugPrint('Reminder: $error');
-      if (enabled && _enabled == true) {
+      if (enabled &&
+          _enabled == true &&
+          _auth.currentUser?.id == account &&
+          _scheduledHour == targetHour &&
+          _scheduledMinute == targetMinute) {
         await _auth.updateRemindersEnabled(false);
       }
     });
@@ -538,12 +566,19 @@ class PushNotificationCoordinator {
   }
 
   void _onNotificationOpened(RemoteMessage message) {
+    _openStudy(_screen(message));
     if (kDebugMode) {
       debugPrint('Push opened screen=${message.data['screen']}');
     }
   }
 
+  @visibleForTesting
+  Future<void> handleForegroundMessage(RemoteMessage message) =>
+      _showForegroundNotification(message);
+
   Future<void> _showForegroundNotification(RemoteMessage message) async {
+    // iOS presents remote notifications itself through the foreground options.
+    if (_isIOS && message.notification != null) return;
     final notification = message.notification;
     final title = notification?.title ?? message.data['title']?.toString();
     final body = notification?.body ?? message.data['body']?.toString();
@@ -551,10 +586,10 @@ class PushNotificationCoordinator {
 
     await presentStyledNotification(
       id: notification?.hashCode ?? message.hashCode,
-      title: title ?? 'Hazır Ol',
+      title: title ?? 'HazırOl',
       body: body ?? '',
-      payload: message.data['screen']?.toString(),
-      isReminder: false,
+      payload: _screen(message),
+      isReminder: message.data['kind'] == 'PRACTICE_REMINDER',
     );
   }
 
@@ -577,6 +612,14 @@ class PushNotificationCoordinator {
     String? payload,
     required bool isReminder,
   }) async {
+    if (payload == 'weekly_report') {
+      final details = _isAndroid
+          ? _buildAndroidFallbackDetails(
+              isReminder: false, weekly: true, title: title, body: body)
+          : await _buildIosDetails(isReminder: false, weekly: true);
+      await _local.show(id, title, body, details, payload: payload);
+      return;
+    }
     if (_isAndroid) {
       try {
         await _nativeChannel.invokeMethod<void>('showPushNotification', {
@@ -608,7 +651,7 @@ class PushNotificationCoordinator {
   }
 
   Future<NotificationDetails> _buildIosDetails(
-      {required bool isReminder}) async {
+      {required bool isReminder, bool weekly = false}) async {
     String? bannerPath;
     if (_isIOS) {
       try {
@@ -629,9 +672,12 @@ class PushNotificationCoordinator {
         presentBadge: true,
         presentSound: true,
         sound: _kIosSound,
-        subtitle: isReminder ? 'İzi • Gündəlik məşq' : 'İzi',
-        categoryIdentifier:
-            isReminder ? _kIosReminderCategory : _kIosPushCategory,
+        subtitle: isReminder ? 'HazırOl • Gündəlik məşq' : 'HazırOl',
+        categoryIdentifier: weekly
+            ? null
+            : isReminder
+                ? _kIosReminderCategory
+                : _kIosPushCategory,
         attachments: bannerPath != null && bannerPath.isNotEmpty
             ? <DarwinNotificationAttachment>[
                 DarwinNotificationAttachment(

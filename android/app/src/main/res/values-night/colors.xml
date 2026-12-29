@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="splash_background">#FF8D22</color>
+    <color name="splash_background">#319FE9</color>
     <bool name="splash_light_background">true</bool>
 
     <color name="izi_notification_accent">#FF8D22</color>

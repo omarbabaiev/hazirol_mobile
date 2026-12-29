@@ -27,9 +27,11 @@ class DuoFlameHero extends StatefulWidget {
   const DuoFlameHero({
     super.key,
     required this.active,
+    this.days = 0,
     this.size = 114,
   });
 
+  final int days;
   final bool active;
   final double size;
 
@@ -76,6 +78,17 @@ class _DuoFlameHeroState extends State<DuoFlameHero>
 
   @override
   Widget build(BuildContext context) {
+    final rank = kStreakMilestones.where((d) => widget.days >= d).length;
+    final glow = const [
+      Color(0xffffa32b),
+      Color(0xffff6745),
+      Color(0xffff437c),
+      Color(0xffbb68ff),
+      Color(0xff8279ff),
+      Color(0xff39bcff),
+      Color(0xff41edcd),
+      Color(0xffffce39)
+    ][rank];
     final isDark = context.palette.brightness == Brightness.dark;
     return ExcludeSemantics(
       child: SizedBox(
@@ -86,7 +99,42 @@ class _DuoFlameHeroState extends State<DuoFlameHero>
             animation: _controller,
             child: Opacity(
               opacity: widget.active ? 1 : .55,
-              child: AppSvgIcon(AppIconAssets.streakFlame, size: widget.size),
+              child: Stack(alignment: Alignment.center, children: [
+                if (rank > 0)
+                  for (final sign in [-1, 1])
+                    Transform.translate(
+                        offset:
+                            Offset(sign * widget.size * .24, widget.size * .12),
+                        child: Transform.rotate(
+                            angle: sign * .38,
+                            child: AppSvgIcon(AppIconAssets.streakFlame,
+                                size: widget.size * (.35 + .025 * rank),
+                                color: glow))),
+                AppSvgIcon(AppIconAssets.streakFlame, size: widget.size),
+                if (rank > 0)
+                  ColorFiltered(
+                      colorFilter: ColorFilter.mode(glow, BlendMode.srcIn),
+                      child: Opacity(
+                          opacity: .28,
+                          child: AppSvgIcon(AppIconAssets.streakFlame,
+                              size: widget.size))),
+                Positioned(
+                    bottom: widget.size * .14,
+                    child: Icon(
+                        !widget.active
+                            ? Icons.sentiment_dissatisfied_rounded
+                            : rank >= 3
+                                ? Icons.sentiment_very_satisfied_rounded
+                                : Icons.sentiment_satisfied_alt_rounded,
+                        color: const Color(0xff642c26),
+                        size: widget.size * .39)),
+                if (rank == 7)
+                  Align(
+                      alignment: Alignment.topCenter,
+                      heightFactor: 1,
+                      child: Icon(Icons.workspace_premium_rounded,
+                          size: widget.size * .32, color: Colors.white)),
+              ]),
             ),
             builder: (context, child) {
               final t = Curves.easeInOut.transform(_controller.value) - 0.5;
@@ -106,7 +154,9 @@ class _DuoFlameHeroState extends State<DuoFlameHero>
             width: widget.size * .6,
             height: widget.size * .08,
             decoration: BoxDecoration(
-              color: (widget.active ? AppColors.streakAccent : context.palette.muted)
+              color: (widget.active
+                      ? AppColors.streakAccent
+                      : context.palette.muted)
                   .withValues(alpha: isDark ? .14 : .2),
               borderRadius: BorderRadius.all(
                   Radius.elliptical(widget.size * .3, widget.size * .04)),
@@ -347,7 +397,7 @@ class StreakGoalBar extends StatelessWidget {
   }
 }
 
-/// Chunky rounded padlock (locked) or golden crown badge (unlocked) for İzi Elita.
+/// Chunky rounded padlock (locked) or golden crown badge (unlocked) for HazırOl Elita.
 class DuoPadlockBadge extends StatelessWidget {
   const DuoPadlockBadge({
     super.key,

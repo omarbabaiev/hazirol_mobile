@@ -76,7 +76,7 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
                         ),
                         const SizedBox(height: AppSpacing.lg),
                         Text(
-                          'Hazır Ol!',
+                          'HazırOl',
                           textAlign: TextAlign.center,
                           style: Theme.of(context)
                               .textTheme

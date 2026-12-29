@@ -15,6 +15,7 @@ class CollectionDetail extends StatelessWidget {
     required this.progress,
     this.description,
     this.action,
+    this.compact = false,
   });
 
   final String category;
@@ -26,17 +27,34 @@ class CollectionDetail extends StatelessWidget {
   final String? description;
   final Widget progress;
   final Widget? action;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final text = Theme.of(context).textTheme;
+    final inset = compact ? 16.0 : 24.0;
     return Scaffold(
+      bottomNavigationBar: action == null
+          ? null
+          : SafeArea(
+              top: false,
+              child: Align(
+                heightFactor: 1,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 580),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                        horizontal: inset, vertical: compact ? 8 : 12),
+                    child: SizedBox(width: double.infinity, child: action),
+                  ),
+                ),
+              ),
+            ),
       backgroundColor: p.canvas,
       appBar: AppBar(
         centerTitle: true,
-        title: Text(category,
-            style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+        title: FittedBox(fit: BoxFit.scaleDown, child: Text(category)),
       ),
       body: SafeArea(
         child: Center(
@@ -46,40 +64,64 @@ class CollectionDetail extends StatelessWidget {
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: Column(children: [
-                  const Spacer(),
-                  const SizedBox(height: 16),
-                  _art(context),
-                  const SizedBox(height: 20),
+                  if (action == null) ...[
+                    const Spacer(),
+                    const SizedBox(height: 16),
+                    _art(context),
+                    const SizedBox(height: 20),
+                  ] else
+                    Expanded(
+                      // Reserve a minimum for scrolling, then use any spare
+                      // height for the medal without shrinking the text.
+                      child: SizedBox(
+                        height: compact ? 72 : 96,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: _art(context),
+                        ),
+                      ),
+                    ),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     child: Text(title,
                         textAlign: TextAlign.center,
                         style: text.headlineMedium?.copyWith(
-                            fontWeight: FontWeight.w900, fontSize: 28)),
+                            fontWeight: FontWeight.w900,
+                            fontSize: compact ? 23 : 28)),
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: compact ? 5 : 12),
                   _status(context),
                   if (description != null)
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+                      padding: EdgeInsets.fromLTRB(
+                          inset, compact ? 5 : 10, inset, 0),
                       child: Text(description!,
                           textAlign: TextAlign.center,
                           style: text.bodyMedium?.copyWith(color: p.muted)),
                     ),
-                  SizedBox(height: action == null ? 36 : 20),
-                  const Spacer(),
+                  SizedBox(
+                      height: action == null
+                          ? 36
+                          : compact
+                              ? 8
+                              : 14),
+                  if (action == null) const Spacer(),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+                    padding: EdgeInsets.fromLTRB(
+                        inset,
+                        0,
+                        inset,
+                        action == null
+                            ? 28
+                            : compact
+                                ? 0
+                                : 8),
                     child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Divider(height: 2, thickness: 2, color: p.border),
-                          const SizedBox(height: 18),
+                          SizedBox(height: compact ? 8 : 18),
                           progress,
-                          if (action != null) ...[
-                            const SizedBox(height: 20),
-                            action!
-                          ],
                         ]),
                   ),
                 ]),
@@ -101,7 +143,7 @@ class CollectionDetail extends StatelessWidget {
     return CustomPaint(
       painter: _Spotlight(earned ? accent : context.palette.muted, earned),
       child: SizedBox(
-        width: double.infinity,
+        width: action == null ? double.infinity : diameter * 1.6,
         height: diameter * 1.25,
         child: Center(
           child: artBuilder(diameter, spin),
@@ -115,7 +157,7 @@ class CollectionDetail extends StatelessWidget {
     final green =
         p.brightness == Brightness.dark ? p.success : const Color(0xff327808);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      padding: EdgeInsets.symmetric(horizontal: 14, vertical: compact ? 4 : 7),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(40),
         color: earned ? p.successTint : p.surfaceElevated,

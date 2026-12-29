@@ -20,6 +20,7 @@ import 'package:hazirol_mobile/data/models/exam_track.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/features/topics/topics_screen.dart';
 import 'package:hazirol_mobile/features/topics/widgets/duo_path_decor.dart';
+import 'package:hazirol_mobile/features/world/atmosphere.dart';
 
 class _TwoCourses extends MockCatalogRepository {
   _TwoCourses({required super.progressRepository});
@@ -57,11 +58,25 @@ Future<AppDependencies> _buildDeps({bool twoCourses = false}) async {
 }
 
 void main() {
+  testWidgets('Profile opens from the avatar and closes back to home',
+      (tester) async {
+    await tester.pumpWidget(HazirolApp(dependencies: await _buildDeps()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('nav_tab_profile')), findsNothing);
+    await tester.tap(find.byKey(const Key('home_avatar_profile_button')));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsNothing);
+    await tester.tap(find.byTooltip('Profili bağla'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('home_module_banner')), findsOneWidget);
+    expect(find.byType(NavigationBar), findsOneWidget);
+  });
+
   testWidgets('Study reminder returns from profile to the active path',
       (tester) async {
     await tester.pumpWidget(HazirolApp(dependencies: await _buildDeps()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Profil'));
+    await tester.tap(find.byKey(const Key('home_avatar_profile_button')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home_module_banner')), findsNothing);
     PushNotificationCoordinator.studyRequested.value = true;
@@ -217,6 +232,13 @@ void main() {
     await tester.pumpAndSettle();
 
     // Top sticky banner starts on Unit 1 (İnformatika).
+    final sky = find.byType(PathAtmosphere);
+    expect(sky, findsOneWidget);
+    final skyBounds = tester.getRect(sky);
+    expect(
+        skyBounds,
+        Rect.fromLTRB(
+            0, 0, 390, tester.getTopLeft(find.byType(NavigationBar)).dy));
     expect(find.byKey(const Key('home_module_banner')), findsOneWidget);
     expect(find.text('BÖLMƏ 1 · MAGİSTRATURA'), findsOneWidget);
     expect(find.text('İnformatika'), findsOneWidget);
@@ -230,10 +252,11 @@ void main() {
     expect(find.text('BAŞLA'), findsOneWidget);
     expect(find.text('Say sistemləri'), findsOneWidget);
     expect(find.text('Alqoritmlər və Proqramlaşdırma'), findsOneWidget);
-    expect(
-      tester.widgetList<DuoSideMascot>(find.byType(DuoSideMascot)).first.muted,
-      isTrue,
-    );
+    final mascots =
+        tester.widgetList<DuoSideMascot>(find.byType(DuoSideMascot));
+    expect(mascots.first.guide, isTrue);
+    expect(mascots.first.muted, isFalse);
+    expect(mascots.firstWhere((m) => !m.guide).muted, isTrue);
 
     // Tapping locked topic 2 reveals inline locked tooltip; tapping again closes.
     await tester.ensureVisible(find.text('Alqoritmlər və Proqramlaşdırma'));
@@ -254,6 +277,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('BÖLMƏ 2 · MAGİSTRATURA'), findsOneWidget);
+    expect(tester.getRect(sky), skyBounds);
     expect(
       find.descendant(
         of: find.byKey(const Key('home_module_banner')),

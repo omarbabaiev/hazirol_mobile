@@ -247,6 +247,7 @@ void main() {
     await tap(t, find.byTooltip('İşarələ'));
     await tap(t, find.byTooltip('Çıx'));
     await tap(t, find.text('Çıx'));
+    expect(find.byKey(const Key('resume_unit_exam')), findsNothing);
     await tap(t, cup);
     await tap(t, find.textContaining('Davam et · İnformatika'));
     expect(find.byTooltip('İşarəni sil'), findsOneWidget);

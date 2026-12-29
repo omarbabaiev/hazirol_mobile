@@ -30,6 +30,7 @@ class TopicPathNode extends StatefulWidget {
     this.showStartCallout,
     this.curveStep,
     this.puckAnchorKey,
+    this.guideOrigin,
     this.mascotMood,
     this.muteSideMascot,
     required this.onTap,
@@ -55,6 +56,7 @@ class TopicPathNode extends StatefulWidget {
 
   /// Optional key placed on the 3D puck container for scroll-visibility tracking.
   final Key? puckAnchorKey;
+  final GlobalKey? guideOrigin;
 
   /// Optional mood override for the side İzi mascot.
   final MascotMood? mascotMood;
@@ -132,9 +134,11 @@ class _TopicPathNodeState extends State<TopicPathNode> {
           alignment: Alignment.center,
           clipBehavior: Clip.none,
           children: [
-            if (widget.showSideMascot &&
+            if ((widget.showSideMascot || _hasActiveCallout) &&
                 MediaQuery.textScalerOf(context).scale(16) <= 20)
               DuoSideMascot(
+                guide: _hasActiveCallout,
+                guideOrigin: widget.guideOrigin,
                 earnedStars: topic.earnedStars,
                 mood: widget.mascotMood ??
                     (widget.isLocked
@@ -165,7 +169,8 @@ class _TopicPathNodeState extends State<TopicPathNode> {
                             .context
                             .findRenderObject();
                         widget.onTap(MatrixUtils.transformRect(
-                            box.getTransformTo(overlay), Offset.zero & box.size));
+                            box.getTransformTo(overlay),
+                            Offset.zero & box.size));
                         return null;
                       },
                     ),
@@ -182,8 +187,8 @@ class _TopicPathNodeState extends State<TopicPathNode> {
                     onTapCancel: () => setState(() => _pressed = false),
                     onTap: () {
                       AppHaptics.light();
-                      final box =
-                          _puck.currentContext!.findRenderObject()! as RenderBox;
+                      final box = _puck.currentContext!.findRenderObject()!
+                          as RenderBox;
                       // The dialog and the path share the root overlay's coordinates.
                       final overlay = Overlay.of(context, rootOverlay: true)
                           .context
@@ -191,130 +196,133 @@ class _TopicPathNodeState extends State<TopicPathNode> {
                       widget.onTap(MatrixUtils.transformRect(
                           box.getTransformTo(overlay), Offset.zero & box.size));
                     },
-                  child: SizedBox(
-                    width: MediaQuery.textScalerOf(context).scale(16) > 20
-                        ? double.infinity
-                        : DuoSideMascot.topicLabelWidth,
-                    child: Column(
-                      children: [
-                        if (_hasActiveCallout)
-                          Visibility(
-                            visible: ModalRoute.isCurrentOf(context) ?? true,
-                            maintainSize: true,
-                            maintainAnimation: true,
-                            maintainState: true,
-                            child: _StartCallout(accent: widget.accent),
-                          ),
-                        Container(
-                          key: widget.puckAnchorKey,
-                          padding: EdgeInsets.all(showRing ? 9 : 0),
-                          child: CustomPaint(
-                            key: _puck,
-                            painter: showRing
-                                ? TopicProgressRingPainter(
-                                    passed: passedCount,
-                                    total: topic.quizzes.length,
-                                    color: ringLitColor,
-                                    glowColor: ringGlowColor,
-                                    trackColor: palette.borderStrong,
-                                  )
-                                : null,
-                            child: AnimatedContainer(
-                              duration: MediaQuery.disableAnimationsOf(context)
-                                  ? Duration.zero
-                                  : const Duration(milliseconds: 85),
-                              curve: Curves.easeOut,
-                              width: 78,
-                              height: 64,
-                              margin: EdgeInsets.only(
-                                top: topOffset,
-                                bottom: bottomLip,
-                              ),
-                              decoration: BoxDecoration(
-                                color: nodeColor,
-                                borderRadius: BorderRadius.circular(36),
-                                border: !isHighlighted && !widget.isLocked
-                                    ? Border.all(
-                                        color: palette.borderStrong,
-                                        width: 2,
-                                      )
-                                    : null,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: lipColor,
-                                    offset: Offset(0, bottomLip),
-                                    blurRadius: 0,
-                                  ),
-                                ],
-                              ),
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(36),
-                                child: CustomPaint(
-                                  painter: isHighlighted
-                                      ? const _PuckGlossPainter()
+                    child: SizedBox(
+                      width: MediaQuery.textScalerOf(context).scale(16) > 20
+                          ? double.infinity
+                          : DuoSideMascot.topicLabelWidth,
+                      child: Column(
+                        children: [
+                          if (_hasActiveCallout)
+                            Visibility(
+                              visible: ModalRoute.isCurrentOf(context) ?? true,
+                              maintainSize: true,
+                              maintainAnimation: true,
+                              maintainState: true,
+                              child: _StartCallout(accent: widget.accent),
+                            ),
+                          Container(
+                            key: widget.puckAnchorKey,
+                            padding: EdgeInsets.all(showRing ? 9 : 0),
+                            child: CustomPaint(
+                              key: _puck,
+                              painter: showRing
+                                  ? TopicProgressRingPainter(
+                                      passed: passedCount,
+                                      total: topic.quizzes.length,
+                                      color: ringLitColor,
+                                      glowColor: ringGlowColor,
+                                      trackColor: palette.borderStrong,
+                                    )
+                                  : null,
+                              child: AnimatedContainer(
+                                duration:
+                                    MediaQuery.disableAnimationsOf(context)
+                                        ? Duration.zero
+                                        : const Duration(milliseconds: 85),
+                                curve: Curves.easeOut,
+                                width: 78,
+                                height: 64,
+                                margin: EdgeInsets.only(
+                                  top: topOffset,
+                                  bottom: bottomLip,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: nodeColor,
+                                  borderRadius: BorderRadius.circular(36),
+                                  border: !isHighlighted && !widget.isLocked
+                                      ? Border.all(
+                                          color: palette.borderStrong,
+                                          width: 2,
+                                        )
                                       : null,
-                                  child: Center(
-                                    child: _buildNodeIcon(
-                                      isCompleted: isCompleted,
-                                      isHighlighted: isHighlighted,
-                                      iconColor: iconColor,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: lipColor,
+                                      offset: Offset(0, bottomLip),
+                                      blurRadius: 0,
+                                    ),
+                                  ],
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(36),
+                                  child: CustomPaint(
+                                    painter: isHighlighted
+                                        ? const PathNodeGlossPainter()
+                                        : null,
+                                    child: Center(
+                                      child: _buildNodeIcon(
+                                        isCompleted: isCompleted,
+                                        isHighlighted: isHighlighted,
+                                        iconColor: iconColor,
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        if (!widget.isLocked &&
-                            (topic.earnedStars > 0 ||
-                                topic.isCompleted ||
-                                topic.bestScorePercent != null)) ...[
-                          StarRatingRow(
-                            earned: topic.earnedStars,
-                            size: 13,
-                            spacing: 3,
-                          ),
-                          const SizedBox(height: 3),
-                        ],
-                        Text(
-                          topic.title,
-                          textAlign: TextAlign.center,
-                          style:
-                              Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    fontSize: 13.5,
-                                    height: 1.2,
-                                    fontWeight: isHighlighted
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                    color: widget.isLocked
-                                        ? palette.muted
-                                        : palette.ink,
-                                  ),
-                        ),
-                        if (topic.bestScorePercent != null) ...[
-                          const SizedBox(height: 2),
+                          const SizedBox(height: 6),
+                          if (!widget.isLocked &&
+                              (topic.earnedStars > 0 ||
+                                  topic.isCompleted ||
+                                  topic.bestScorePercent != null)) ...[
+                            StarRatingRow(
+                              earned: topic.earnedStars,
+                              size: 13,
+                              spacing: 3,
+                            ),
+                            const SizedBox(height: 3),
+                          ],
                           Text(
-                            topic.quizzes.length > 1
-                                ? topic.progressLabel
-                                : 'Ən yaxşı: ${topic.bestScorePercent}%',
+                            topic.title,
                             textAlign: TextAlign.center,
                             style: Theme.of(context)
                                 .textTheme
-                                .bodyMedium
+                                .titleMedium
                                 ?.copyWith(
-                                  color:
-                                      widget.accent.inkFor(palette.brightness),
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
+                                  fontSize: 13.5,
+                                  height: 1.2,
+                                  fontWeight: isHighlighted
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: widget.isLocked
+                                      ? palette.muted
+                                      : palette.ink,
                                 ),
                           ),
+                          if (topic.bestScorePercent != null) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              topic.quizzes.length > 1
+                                  ? topic.progressLabel
+                                  : 'Ən yaxşı: ${topic.bestScorePercent}%',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodyMedium
+                                  ?.copyWith(
+                                    color: widget.accent
+                                        .inkFor(palette.brightness),
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
-              ),
               ),
             ),
           ],
@@ -432,30 +440,6 @@ class _DumbbellPainter extends CustomPainter {
   @override
   bool shouldRepaint(_DumbbellPainter oldDelegate) =>
       oldDelegate.color != color;
-}
-
-class _PuckGlossPainter extends CustomPainter {
-  const _PuckGlossPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.22)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 3.2
-      ..strokeCap = StrokeCap.round;
-
-    canvas.drawArc(
-      Rect.fromLTWH(10, 7, size.width - 20, size.height - 18),
-      math.pi * 1.12,
-      math.pi * 0.44,
-      false,
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_PuckGlossPainter oldDelegate) => false;
 }
 
 class TopicProgressRingPainter extends CustomPainter {

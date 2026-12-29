@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:hazirol_mobile/core/app_logger.dart';
 
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
@@ -45,6 +46,9 @@ class _ProfileAchievementsState extends State<ProfileAchievements> {
   int? _completedTopics;
   String? _topicAccount;
   int _loadSeq = 0;
+  Timer? _refreshTimer;
+  bool _syncFailed = false;
+  String? _serverSummary;
   _AchievementFilter _filter = _AchievementFilter.all;
 
   @override
@@ -78,7 +82,11 @@ class _ProfileAchievementsState extends State<ProfileAchievements> {
   }
 
   void _onSourceChanged() {
-    _syncCatalogAndState();
+    // Profile, rewards and progress often finish during the same refresh.
+    _refreshTimer?.cancel();
+    ++_loadSeq;
+    _refreshTimer =
+        Timer(const Duration(milliseconds: 100), _syncCatalogAndState);
     if (mounted) setState(() {});
   }
 
@@ -101,14 +109,29 @@ class _ProfileAchievementsState extends State<ProfileAchievements> {
     final key = deps.authRepository.currentUser?.accountKey;
     if (extras == null || key == null || key.isEmpty) return;
     try {
-      final results = await Future.wait<dynamic>([
-        extras.fetchEarnedMedals(),
-        extras.fetchAchievements().catchError((Object _) => null),
+      await Future.wait([
+        extras.fetchEarnedMedals().then((earned) async {
+          if (mounted && seq == _loadSeq && earned.isNotEmpty) {
+            await deps.achievements.awardMedals(key, earned);
+          }
+        }),
+        extras.fetchAchievements().then((data) {
+          if (!mounted || seq != _loadSeq) return;
+          final unlocked = data?['unlockedCount'];
+          final total = data?['totalCount'];
+          if (unlocked is! int ||
+              total is! int ||
+              unlocked < 0 ||
+              total < unlocked) {
+            throw const FormatException('Invalid achievement counts');
+          }
+          setState(() => _serverSummary = '$unlocked / $total');
+        }),
       ]);
-      final serverEarned = results[0] as Set<String>;
-      if (!mounted || seq != _loadSeq || serverEarned.isEmpty) return;
-      await deps.achievements.awardMedals(key, serverEarned);
-    } catch (_) {}
+    } catch (e) {
+      logIgnoredError('profile.medals', e);
+      if (mounted && seq == _loadSeq) setState(() => _syncFailed = true);
+    }
   }
 
   void _onStoreChanged() {
@@ -120,11 +143,13 @@ class _ProfileAchievementsState extends State<ProfileAchievements> {
     final deps = _deps;
     if (deps == null) return;
     final seq = ++_loadSeq;
+    _syncFailed = false;
     final user = deps.authRepository.currentUser;
 
     if (_topicAccount != user?.accountKey) {
       _topicAccount = user?.accountKey;
       _completedTopics = null;
+      _serverSummary = null;
     }
     if (user != null) {
       unawaited(
@@ -135,7 +160,8 @@ class _ProfileAchievementsState extends State<ProfileAchievements> {
               dailySolved: deps.progressRepository.getDailySolvedCount(),
               dailyGoal: deps.rewards.state.goalFor(user.dailyGoalQuestions),
             )
-            .catchError((Object _) {}),
+            .catchError((Object e) =>
+                logIgnoredError('profile_achievements.cache_update', e)),
       );
     }
 
@@ -158,18 +184,23 @@ class _ProfileAchievementsState extends State<ProfileAchievements> {
         unawaited(
           deps.achievements
               .cacheCompletedTopics(user.accountKey, completed)
-              .catchError((Object _) {}),
+              .catchError((Object e) =>
+                  logIgnoredError('profile_achievements.cache_update', e)),
         );
       }
       if (_completedTopics != completed) {
         setState(() => _completedTopics = completed);
         _syncMedals();
       }
-    } catch (_) {}
+    } catch (e) {
+      logIgnoredError('profile.topics', e);
+      if (mounted && seq == _loadSeq) setState(() => _syncFailed = true);
+    }
   }
 
   @override
   void dispose() {
+    _refreshTimer?.cancel();
     _detachListeners();
     super.dispose();
   }
@@ -232,7 +263,16 @@ class _ProfileAchievementsState extends State<ProfileAchievements> {
           const SizedBox(height: 28),
           ProfileMedals(report: report, earned: earned),
           const SizedBox(height: 28),
-          _PreviewCard(report: report, onOpenAll: _openExpanded),
+          _PreviewCard(
+              report: report,
+              onOpenAll: _openExpanded,
+              summary: _syncFailed ? null : _serverSummary),
+          if (_syncFailed)
+            TextButton.icon(
+                onPressed: _syncCatalogAndState,
+                icon: const Icon(Icons.refresh),
+                label: const Text(
+                    'Nailiyyətlər tam yenilənmədi. Yenidən cəhd et')),
         ],
       );
     }
@@ -248,10 +288,12 @@ class _PreviewCard extends StatelessWidget {
   const _PreviewCard({
     required this.report,
     required this.onOpenAll,
+    this.summary,
   });
 
   final AchievementReport report;
   final VoidCallback onOpenAll;
+  final String? summary;
 
   @override
   Widget build(BuildContext context) {
@@ -267,6 +309,9 @@ class _PreviewCard extends StatelessWidget {
               style: profileHeading(context)),
           Icon(Icons.chevron_right_rounded, color: p.muted),
         ]),
+        if (summary != null &&
+            summary != '${report.unlockedCount} / ${report.items.length}')
+          Text('Serverdə təsdiqlənən nailiyyətlər · $summary'),
         const SizedBox(height: 12),
         Row(children: [
           for (final item in preview)

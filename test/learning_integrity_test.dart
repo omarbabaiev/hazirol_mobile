@@ -138,7 +138,6 @@ void main() {
     await auth.awardLocalXp(250);
     await progress.saveQuizResult(await attempt('one'));
     await progress.saveQuizResult(await attempt('two', quiz: 'inf_t1_q2'));
-    final earned = auth.currentUser!.xpPoints;
     final deps = AppDependencies(
         authRepository: auth,
         progressRepository: progress,
@@ -150,18 +149,26 @@ void main() {
         dependencies: deps,
         child: MaterialApp(
             theme: AppTheme.dark(), home: const LeaderboardScreen())));
-    for (var i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 350));
+    Future<void> expectRanking(int weeklyXp) async {
+      await tester.pumpAndSettle();
+      final name = find.text(auth.currentUser!.fullName);
+      await tester.scrollUntilVisible(name, 300,
+          scrollable: find.descendant(
+              of: find.byType(CustomScrollView),
+              matching: find.byType(Scrollable)));
+      await tester.pumpAndSettle();
+      final row = find.ancestor(of: name, matching: find.byType(Row)).first;
+      expect(find.descendant(of: row, matching: find.text('$weeklyXp XP')),
+          findsOneWidget);
+      expect(
+          tester.widget<LeagueHeader>(find.byType(LeagueHeader)).active,
+          League.gold);
     }
-    expect(find.textContaining('Bu həftə 100 XP'), findsOneWidget);
-    expect(tester.widget<LeagueHeader>(find.byType(LeagueHeader)).xp, earned);
+
+    await expectRanking(100);
     now = DateTime(2027, 1, 4);
     await rewards.checkIn();
-    for (var i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 350));
-    }
-    expect(find.textContaining('Bu həftə 0 XP'), findsOneWidget);
-    expect(tester.widget<LeagueHeader>(find.byType(LeagueHeader)).xp, earned);
+    await expectRanking(0);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

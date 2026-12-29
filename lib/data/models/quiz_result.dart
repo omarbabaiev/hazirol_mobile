@@ -26,6 +26,28 @@ class AnsweredQuestion {
   bool get isWrong => !isCorrect && !isBlank;
 }
 
+class TopicScore {
+  const TopicScore(
+      {required this.topicId,
+      required this.title,
+      required this.correct,
+      required this.total,
+      required this.percent});
+  final String topicId, title;
+  final int correct, total, percent;
+}
+
+class StudyRecommendation {
+  const StudyRecommendation(
+      {required this.topicId,
+      required this.reason,
+      required this.questionCount,
+      required this.highPriority});
+  final String topicId, reason;
+  final int questionCount;
+  final bool highPriority;
+}
+
 class QuizAttemptResult {
   const QuizAttemptResult({
     required this.quizId,
@@ -39,6 +61,8 @@ class QuizAttemptResult {
     this.serverWrongCount,
     this.serverBlankCount,
     this.serverScorePercent,
+    this.topicScores = const [],
+    this.recommendations = const [],
   });
 
   final String quizId;
@@ -52,6 +76,8 @@ class QuizAttemptResult {
   final int? serverWrongCount;
   final int? serverBlankCount;
   final int? serverScorePercent;
+  final List<TopicScore> topicScores;
+  final List<StudyRecommendation> recommendations;
 
   int get totalCount {
     if (serverCorrectCount != null &&

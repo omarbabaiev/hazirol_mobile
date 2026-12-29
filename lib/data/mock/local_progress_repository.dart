@@ -1,6 +1,7 @@
 import 'package:hazirol_mobile/core/baku_clock.dart';
 import 'dart:async';
 import 'dart:math' as math;
+import 'package:hazirol_mobile/core/app_logger.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:hazirol_mobile/data/models/daily_records.dart';
@@ -151,7 +152,7 @@ class LocalProgressRepository extends ChangeNotifier
     _snapshot = Map<String, dynamic>.from(
         _store.read<Map>('$prefix$_snapshotKey') ?? const {});
     if (account != null && _snapshot.containsKey('xpTarget')) {
-      unawaited(_serialized(reconcileXp).catchError((Object _) {}));
+      unawaited(_serialized(reconcileXp).catchError((Object e) => logIgnoredError('local_progress_repository.reconcile_xp', e)));
     }
     final raw = _snapshot['records'] as Map? ??
         _store.read<Map<dynamic, dynamic>>('$prefix$_quizMapKey');
@@ -382,6 +383,21 @@ class LocalProgressRepository extends ChangeNotifier
           'lastTopic': result.topicId,
         };
         await _commit(snapshot, gain, record: next, result: result);
+      });
+
+  Future<void> awardPairLevel(String attempt, int level, int xp) =>
+      _serialized(() async {
+        if (_auth?.currentUser == null) throw StateError('Signed out');
+        if (_snapshot['pairAttempt'] == attempt &&
+            (_snapshot['pairLevel'] as int? ?? 0) >= level) {
+          await reconcileXp();
+          return;
+        }
+        await _commit({
+          ..._snapshot,
+          'pairAttempt': attempt,
+          'pairLevel': level,
+        }, xp);
       });
 
   Future<bool> claimFeedXp({String questionId = feedQuestionId}) =>

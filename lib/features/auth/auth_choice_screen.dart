@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/features/auth/widgets/auth_loading_overlay.dart';
 import 'package:hazirol_mobile/data/mock/mock_auth_repository.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:flutter/material.dart';
@@ -70,179 +71,184 @@ class _AuthChoiceScreenState extends State<AuthChoiceScreen> {
     final accent = palette.accentFor(widget.track.accentKey);
     final auth = AppScope.of(context).authRepository;
 
-    return Scaffold(
-      appBar: AppBar(
-        leading: const IziBackButton(),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.xl,
-            AppSpacing.sm,
-            AppSpacing.xl,
-            AppSpacing.xxl,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              MascotSpeechHeader(
-                accent: accent,
-                mood: MascotMood.wink,
-                message: auth is MockAuthRepository
-                    ? 'Necə davam etmək istəyirsən?'
-                    : 'İmtahana hazırlaşmaq üçün qeydiyyatdan keç.',
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  _EarnedBadge(
-                    svgAsset: AppIconAssets.streakFlame,
-                    label: 'İlkin yoxlama',
-                    tint: palette.warningTint,
-                  ),
-                  _EarnedBadge(
-                    svgAsset: AppIconAssets.xpBolt,
-                    label: '+${widget.earnedXp} XP',
-                    tint: accent.tint(palette.brightness),
-                  ),
-                  _EarnedBadge(
-                    svgAsset: AppIconAssets.statusCorrect,
-                    label: '${widget.dailyGoalQuestions} sual/gün',
-                    tint: palette.successTint,
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.xxl),
-              if (auth is MockAuthRepository)
-                Center(
-                    child: TextButton(
-                  onPressed: _isBusy
-                      ? null
-                      : () => _handleSocial(() => auth.continueAsGuest(
-                          trackId: widget.track.id,
-                          dailyGoalQuestions: widget.dailyGoalQuestions,
-                          diagnosticScorePercent: widget.diagnosticScorePercent,
-                          initialXp: widget.earnedXp,
-                          experienceLevel: widget.experienceLevel,
-                          remindersEnabled: widget.remindersEnabled)),
-                  child: Text(
-                    auth.hasGuest
-                        ? 'Mövcud qonaq hesabına qayıt'
-                        : 'Qonaq kimi davam et · Sonra qeydiyyat',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                )),
-              SocialAuthButtons(
-                isBusy: _isBusy,
-                showApple: auth.supportsAppleSignIn,
-                onAppleTap: () => _handleSocial(
-                  () => auth.signInWithApple(
-                    trackId: widget.track.id,
-                    diagnosticScorePercent: widget.diagnosticScorePercent,
-                    dailyGoalQuestions: widget.dailyGoalQuestions,
-                    experienceLevel: widget.experienceLevel,
-                    initialXp: widget.earnedXp,
-                    remindersEnabled: widget.remindersEnabled,
-                  ),
+    return AuthLoadingOverlay(
+      isBusy: _isBusy,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: const IziBackButton(),
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.xl,
+              AppSpacing.sm,
+              AppSpacing.xl,
+              AppSpacing.xxl,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                MascotSpeechHeader(
+                  accent: accent,
+                  mood: MascotMood.wink,
+                  message: auth is MockAuthRepository
+                      ? 'Necə davam etmək istəyirsən?'
+                      : 'İmtahana hazırlaşmaq üçün qeydiyyatdan keç.',
                 ),
-                onGoogleTap: () => _handleSocial(
-                  () => auth.signInWithGoogle(
-                    trackId: widget.track.id,
-                    diagnosticScorePercent: widget.diagnosticScorePercent,
-                    dailyGoalQuestions: widget.dailyGoalQuestions,
-                    experienceLevel: widget.experienceLevel,
-                    initialXp: widget.earnedXp,
-                    remindersEnabled: widget.remindersEnabled,
-                  ),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              Row(
-                children: [
-                  Expanded(child: Divider(color: palette.borderStrong)),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppSpacing.md,
+                const SizedBox(height: AppSpacing.lg),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    _EarnedBadge(
+                      svgAsset: AppIconAssets.streakFlame,
+                      label: 'İlkin yoxlama',
+                      tint: palette.warningTint,
                     ),
+                    _EarnedBadge(
+                      svgAsset: AppIconAssets.xpBolt,
+                      label: '+${widget.earnedXp} XP',
+                      tint: accent.tint(palette.brightness),
+                    ),
+                    _EarnedBadge(
+                      svgAsset: AppIconAssets.statusCorrect,
+                      label: '${widget.dailyGoalQuestions} sual/gün',
+                      tint: palette.successTint,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xxl),
+                if (auth is MockAuthRepository)
+                  Center(
+                      child: TextButton(
+                    onPressed: _isBusy
+                        ? null
+                        : () => _handleSocial(() => auth.continueAsGuest(
+                            trackId: widget.track.id,
+                            dailyGoalQuestions: widget.dailyGoalQuestions,
+                            diagnosticScorePercent:
+                                widget.diagnosticScorePercent,
+                            initialXp: widget.earnedXp,
+                            experienceLevel: widget.experienceLevel,
+                            remindersEnabled: widget.remindersEnabled)),
                     child: Text(
-                      'və ya',
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodyMedium
-                          ?.copyWith(color: palette.muted),
+                      auth.hasGuest
+                          ? 'Mövcud qonaq hesabına qayıt'
+                          : 'Qonaq kimi davam et · Sonra qeydiyyat',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  )),
+                SocialAuthButtons(
+                  isBusy: _isBusy,
+                  showApple: auth.supportsAppleSignIn,
+                  onAppleTap: () => _handleSocial(
+                    () => auth.signInWithApple(
+                      trackId: widget.track.id,
+                      diagnosticScorePercent: widget.diagnosticScorePercent,
+                      dailyGoalQuestions: widget.dailyGoalQuestions,
+                      experienceLevel: widget.experienceLevel,
+                      initialXp: widget.earnedXp,
+                      remindersEnabled: widget.remindersEnabled,
                     ),
                   ),
-                  Expanded(child: Divider(color: palette.borderStrong)),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              TactileButton(
-                label: 'E-poçt ilə qeydiyyat',
-                fontWeight: FontWeight.w700,
-                icon: PhosphorIconsDuotone.envelope,
-                backgroundColor: accent.primary,
-                shadowColor: accent.shadow,
-                onPressed: _isBusy
-                    ? null
-                    : () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => RegisterScreen(
-                              trackId: widget.track.id,
-                              diagnosticScorePercent:
-                                  widget.diagnosticScorePercent,
-                              dailyGoalQuestions: widget.dailyGoalQuestions,
-                              experienceLevel: widget.experienceLevel,
-                              initialXp: widget.earnedXp,
-                              remindersEnabled: widget.remindersEnabled,
-                            ),
-                          ),
-                        );
-                      },
-              ),
-              const SizedBox(height: AppSpacing.xl),
-              Center(
-                child: TextButton(
+                  onGoogleTap: () => _handleSocial(
+                    () => auth.signInWithGoogle(
+                      trackId: widget.track.id,
+                      diagnosticScorePercent: widget.diagnosticScorePercent,
+                      dailyGoalQuestions: widget.dailyGoalQuestions,
+                      experienceLevel: widget.experienceLevel,
+                      initialXp: widget.earnedXp,
+                      remindersEnabled: widget.remindersEnabled,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                Row(
+                  children: [
+                    Expanded(child: Divider(color: palette.borderStrong)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      child: Text(
+                        'və ya',
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodyMedium
+                            ?.copyWith(color: palette.muted),
+                      ),
+                    ),
+                    Expanded(child: Divider(color: palette.borderStrong)),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                TactileButton(
+                  label: 'E-poçt ilə qeydiyyat',
+                  fontWeight: FontWeight.w700,
+                  icon: PhosphorIconsDuotone.envelope,
+                  backgroundColor: accent.primary,
+                  shadowColor: accent.shadow,
                   onPressed: _isBusy
                       ? null
                       : () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => LoginScreen(
-                            trackId: widget.track.id,
-                            diagnosticScorePercent:
-                                widget.diagnosticScorePercent,
-                            dailyGoalQuestions: widget.dailyGoalQuestions,
-                            experienceLevel: widget.experienceLevel,
-                            initialXp: widget.earnedXp,
-                            remindersEnabled: widget.remindersEnabled),
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => RegisterScreen(
+                                trackId: widget.track.id,
+                                diagnosticScorePercent:
+                                    widget.diagnosticScorePercent,
+                                dailyGoalQuestions: widget.dailyGoalQuestions,
+                                experienceLevel: widget.experienceLevel,
+                                initialXp: widget.earnedXp,
+                                remindersEnabled: widget.remindersEnabled,
+                              ),
+                            ),
+                          );
+                        },
+                ),
+                const SizedBox(height: AppSpacing.xl),
+                Center(
+                  child: TextButton(
+                    onPressed: _isBusy
+                        ? null
+                        : () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => LoginScreen(
+                                    trackId: widget.track.id,
+                                    diagnosticScorePercent:
+                                        widget.diagnosticScorePercent,
+                                    dailyGoalQuestions:
+                                        widget.dailyGoalQuestions,
+                                    experienceLevel: widget.experienceLevel,
+                                    initialXp: widget.earnedXp,
+                                    remindersEnabled: widget.remindersEnabled),
+                              ),
+                            );
+                          },
+                    child: Text.rich(
+                      TextSpan(
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: palette.ink,
+                            ),
+                        children: [
+                          const TextSpan(text: 'Artıq hesabın var? '),
+                          TextSpan(
+                            text: 'Daxil ol',
+                            style: TextStyle(
+                              color: palette.brightness == Brightness.dark
+                                  ? palette.primary
+                                  : const Color(0xFF9C4900),
+                            ),
+                          ),
+                        ],
                       ),
-                    );
-                  },
-                  child: Text.rich(
-                    TextSpan(
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: palette.ink,
-                          ),
-                      children: [
-                        const TextSpan(text: 'Artıq hesabın var? '),
-                        TextSpan(
-                          text: 'Daxil ol',
-                          style: TextStyle(
-                            color: palette.brightness == Brightness.dark
-                                ? palette.primary
-                                : const Color(0xFF9C4900),
-                          ),
-                        ),
-                      ],
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

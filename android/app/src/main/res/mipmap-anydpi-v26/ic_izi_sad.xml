@@ -1,0 +1,5 @@
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/izi_sad_background"/>
+    <foreground android:drawable="@drawable/izi_sad_face"/>
+    <monochrome android:drawable="@drawable/izi_sad_mono"/>
+</adaptive-icon>

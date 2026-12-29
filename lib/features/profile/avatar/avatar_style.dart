@@ -46,7 +46,25 @@ enum Feature {
     'Universitet',
     'Zolaqlı',
     'Köynək',
-    'Şərf'
+    'Şərf',
+    'Smokinq',
+    'Cins gödəkçə',
+    'Jilet',
+    'Damalı köynək',
+    'Boğazlı sviter',
+    'Kardiqan',
+    'Kombinezon',
+    'Polo',
+    'İdman dəsti',
+    'Basketbol',
+    'Dəri gödəkçə',
+    'Şişmə gödəkçə',
+    'İnci yaxalı',
+    'Çiçəkli don',
+    'Bantlı don',
+    'Naxışlı sviter',
+    'Ulduzlu',
+    'Göy qurşağı',
   ]),
   eyes('Baxış', labels: [
     'Gümrah',
@@ -54,15 +72,39 @@ enum Feature {
     'Sevincli',
     'Sakit',
     'Maraqlı',
-    'Ulduzlu'
+    'Ulduzlu',
+    'Ürəkli',
+    'Parıltılı',
+    'Mavi',
+    'Yaşıl',
+    'Fındıq rəngi',
+    'Yuxulu',
+    'Qətiyyətli',
+    'Heyrət içində',
+    'Gülüşdən qıyılan',
+    'Dinc',
+    'Yana baxan',
+    'Dumanlı',
   ]),
-  mouth('Təbəssüm', labels: [
+  mouth('Ağız', labels: [
     'Gülümsəyən',
     'Şən',
     'Təəccüblü',
     'Sakit',
     'Zarafatcıl',
-    'Gülən'
+    'Gülən',
+    'Dişli gülüş',
+    'Dili çöldə',
+    'Öpüş',
+    'Kədərli',
+    'Həyəcanlı',
+    'Gizli təbəssüm',
+    'Dodaq boyası',
+    'Fit çalan',
+    'Sıxılmış dişlər',
+    'Pişik gülüşü',
+    'Geniş gülüş',
+    'Diş telləri',
   ]),
   hairColor('Saç rəngi', colors: [
     0xff302233,
@@ -87,7 +129,25 @@ enum Feature {
         'İki topuz',
         'Kəkil',
         'Yan ayrım',
-        'Hörüklər'
+        'Hörüklər',
+        'Kirpi',
+        'Mohikan',
+        'Yanları qısa',
+        'Dalğalı kəkil',
+        'Afro',
+        'Ortadan ayrım',
+        'Kare',
+        'Uzun dalğalar',
+        'İki quyruq',
+        'At quyruğu',
+        'Yan hörük',
+        'Burma tellər',
+        'Piksi',
+        'Asimmetrik',
+        'Qıvrım topuzlar',
+        'Pilləli',
+        'Rəngli uclar',
+        'Hörüklü tac',
       ],
       initial: 1),
   glasses('Eynək', labels: [
@@ -96,10 +156,77 @@ enum Feature {
     'Kvadrat',
     'Gün eynəyi',
     'Rəngli',
-    'Retro'
+    'Retro',
+    'Aviator',
+    'Ürək',
+    'Altıbucaqlı',
+    'Qızılı',
+    'Kəpənək',
+    'Okean',
+    'Piksel',
+    'Monokl',
+    'Neon',
+    'İdman',
+    'Bənövşəyi',
+    'Ulduz',
+    'Şəffaf',
+    'Günbatımı',
+  ]),
+  accessory('Aksesuarlar', labels: [
+    'Aksesuarsız',
+    'Beysbol kepkası',
+    'Yun papaq',
+    'Qulaqlıq',
+    'Zərif tac',
+    'Çiçək çələngi',
+    'Bandana',
+    'Saç çənbəri',
+    'Bant',
+    'Saç sancaqları',
+    'Pişik qulaqları',
+    'Kəpənək sancağı',
+    'Ulduz sancağı',
+    'Halqa sırğa',
+    'İnci sırğa',
+    'Şimşək sırğa',
+    'Ürək sırğa',
+    'Ulduz sırğa',
+    'Zümrüd sırğa',
   ]),
   detail('Üz detalları',
       labels: ['Sadə', 'Çillər', 'Ənlik', 'Bığ', 'Saqqal', 'Ulduz']),
+  beard('Saqqal', labels: [
+    'Saqqalsız',
+    'Klassik',
+    'Kirli saqqal',
+    'Çənə saqqalı',
+    'Keçi saqqalı',
+    'Çənə xətti',
+    'Qısa saqqal',
+    'Kvadrat',
+    'Sivri',
+    'Bakenbard',
+    'Uzun saqqal',
+    'İki hörük',
+    'Yumru',
+    'Lövbər',
+  ]),
+  mustache('Bığ', labels: [
+    'Bığsız',
+    'Klassik',
+    'Qələm',
+    'Şevron',
+    'Burma',
+    'At nalı',
+    'Nazik uclu',
+    'Qalın',
+    'İngilis',
+    'Süvari',
+    'Dalğalı',
+    'Qısa',
+    'İki hissəli',
+    'Uzun burma',
+  ]),
   backdrop('Fon rəngi', colors: [
     0xffffe6b5,
     0xffccefe7,
@@ -133,6 +260,26 @@ enum Feature {
     'Pilot',
     'Futbolçu',
     'Nar',
+    'Aşpaz',
+    'Həkim',
+    'Yanğınsöndürən',
+    'İnşaatçı',
+    'Rəssam',
+    'Dənizçi',
+    'Sehrbaz',
+    'Dəniz qulduru',
+    'Cəngavər',
+    'Səyyah',
+    'Robot',
+    'Yarışçı',
+    'Pişik',
+    'Panda',
+    'Dovşan',
+    'Ayı',
+    'Qurbağa',
+    'Arı',
+    'Günəbaxan',
+    'Çiyələk',
   ]);
 
   const Feature(this.title,
@@ -148,8 +295,13 @@ enum Feature {
 const firstNationalOutfit = 6;
 const lezgi = 9, talish = 10, arkhaliq = 11, qaqa = 12, bakuRetro = 13;
 const ashig = 14, khan = 15, chess = 16, pilot = 17, football = 18, pomegranate = 19;
+const chef = 20, doctor = 21, firefighter = 22, builder = 23, artist = 24, sailor = 25;
+const wizard = 26, pirate = 27, knight = 28, explorer = 29, robot = 30, racer = 31;
+const cat = 32, panda = 33, rabbit = 34, bear = 35, frog = 36, bee = 37, sunflower = 38, strawberry = 39;
 bool isNationalOutfit(int id) =>
     (id >= firstNationalOutfit && id <= arkhaliq) || id == ashig || id == khan;
+bool isHeadAccessory(int id) => id >= 1 && id <= 12;
+bool hidesEyes(int glasses) => const {3, 11, 12, 15, 19}.contains(glasses);
 bool wearsScarf(int id) => id == firstNationalOutfit || id == talish;
 int requiredXp(int outfit) => switch (outfit) { 4 => 250, 5 => 1000, _ => 0 };
 
@@ -173,7 +325,7 @@ class AvatarStyle {
     var style = const AvatarStyle();
     for (final f in Feature.values) {
       final index = value[f.name];
-      if (index is int && index >= 0 && index < f.count) {
+      if (index is int && index != f.initial && index >= 0 && index < f.count) {
         style = style.withChoice(f, index);
       }
     }
@@ -192,6 +344,11 @@ class AvatarStyle {
       };
 
   AvatarStyle withChoice(Feature f, int index) {
+    // Legacy detail indices now select the classic independent layers.
+    if (f == Feature.detail && (index == 3 || index == 4)) {
+      return withChoice(Feature.detail, 0)
+          .withChoice(index == 3 ? Feature.mustache : Feature.beard, 1);
+    }
     final values = {..._values};
     if (index == f.initial) {
       values.remove(f);
@@ -211,8 +368,9 @@ class AvatarStyle {
 
   AvatarStyle shuffle(Random random) {
     final look = this[Feature.look];
-    final cuts = look == 1 ? const [3, 4, 6, 7, 8, 9] : const [0, 1, 2, 5, 8];
-    final details = look == 1 ? const [0, 1, 2, 5] : const [0, 1, 3, 4, 5];
+    final cuts = look == 1 ? const [3, 4, 6, 7, 8, 9, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
+        : const [0, 1, 2, 5, 8, 10, 11, 12, 13, 14, 15, 21, 22, 25];
+    final details = look == 1 ? const [0, 1, 2, 5] : const [0, 1, 5];
     var style = withChoice(Feature.outfit, 0);
     for (final f in [
       Feature.shirt,
@@ -221,9 +379,14 @@ class AvatarStyle {
       Feature.mouth,
       Feature.eyes,
       Feature.glasses,
+      Feature.accessory,
       Feature.backdrop
     ]) {
       style = style.withChoice(f, random.nextInt(f.count));
+    }
+    for (final f in [Feature.beard, Feature.mustache]) {
+      style = style.withChoice(f, look == 0 && random.nextBool()
+          ? random.nextInt(f.count) : 0);
     }
     return style
         .withChoice(Feature.hair, cuts[random.nextInt(cuts.length)])

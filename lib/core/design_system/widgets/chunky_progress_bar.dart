@@ -17,6 +17,7 @@ class ChunkyProgressBar extends StatefulWidget {
     this.animate = true,
     this.burstTrigger = 0,
     this.streakLabel,
+    this.fillBuilder,
   });
 
   final double value;
@@ -32,6 +33,9 @@ class ChunkyProgressBar extends StatefulWidget {
 
   /// Optional compact label floated above the progress fill (e.g. "2 ardıcıl").
   final String? streakLabel;
+
+  /// Wraps just the filled pill, allowing it to move outside the track.
+  final Widget Function(Widget fill)? fillBuilder;
 
   @override
   State<ChunkyProgressBar> createState() => _ChunkyProgressBarState();
@@ -79,30 +83,29 @@ class _ChunkyProgressBarState extends State<ChunkyProgressBar>
     final bgColor = widget.trackColor ?? palette.border;
     final target = widget.value.clamp(0.0, 1.0);
     final disableMotion = MediaQuery.disableAnimationsOf(context);
-    final trackInk = palette.brightness == Brightness.dark
-        ? Colors.white
-        : AppColors.lightText;
+    final trackInk = AppColors.onAccent(bgColor);
 
-    final trackBox = ClipRRect(
-      borderRadius: BorderRadius.circular(AppRadius.pill),
-      child: Container(
-        height: widget.height,
-        width: double.infinity,
+    final trackBox = Container(
+      height: widget.height,
+      width: double.infinity,
+      decoration: BoxDecoration(
         color: bgColor,
-        child: !widget.animate || disableMotion
-            ? _buildTrackContent(context, target, fillColor, trackInk)
-            : TweenAnimationBuilder<double>(
-                tween: Tween<double>(end: target),
-                duration: const Duration(milliseconds: 350),
-                curve: Curves.easeOutCubic,
-                builder: (context, animatedValue, _) => _buildTrackContent(
-                  context,
-                  animatedValue,
-                  fillColor,
-                  trackInk,
-                ),
-              ),
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
+      clipBehavior: widget.fillBuilder == null ? Clip.antiAlias : Clip.none,
+      child: !widget.animate || disableMotion
+          ? _buildTrackContent(context, target, fillColor, trackInk)
+          : TweenAnimationBuilder<double>(
+              tween: Tween<double>(end: target),
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.easeOutCubic,
+              builder: (context, animatedValue, _) => _buildTrackContent(
+                context,
+                animatedValue,
+                fillColor,
+                trackInk,
+              ),
+            ),
     );
     final bar = widget.label == null
         ? Semantics(
@@ -124,7 +127,8 @@ class _ChunkyProgressBarState extends State<ChunkyProgressBar>
         if (widget.streakLabel != null)
           Positioned(
             left: 2,
-            top: -(14 * MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0)),
+            top: -(14 *
+                MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0)),
             child: IgnorePointer(
               child: ExcludeSemantics(
                 child: AnimatedSwitcher(
@@ -191,7 +195,33 @@ class _ChunkyProgressBarState extends State<ChunkyProgressBar>
   ) {
     final fillFactor =
         animatedValue <= 0 ? 0.0 : animatedValue.clamp(0.06, 1.0);
+    // The exit animation swings the fill away from the stationary label.
+    final labelSplit =
+        widget.fillBuilder != null && !MediaQuery.disableAnimationsOf(context)
+            ? 0.0
+            : fillFactor;
+    final fill = Container(
+      decoration: BoxDecoration(
+        color: fillColor,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+      ),
+      alignment: Alignment.topCenter,
+      padding: EdgeInsets.fromLTRB(
+        widget.height * 0.45,
+        widget.height * 0.2,
+        widget.height * 0.45,
+        0,
+      ),
+      child: Container(
+        height: (widget.height * 0.24).clamp(2.5, 4.5),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.32),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+        ),
+      ),
+    );
     return Stack(
+      clipBehavior: Clip.none,
       fit: StackFit.expand,
       alignment: Alignment.center,
       children: [
@@ -201,57 +231,30 @@ class _ChunkyProgressBarState extends State<ChunkyProgressBar>
             child: FractionallySizedBox(
               widthFactor: fillFactor,
               heightFactor: 1,
-              child: Container(
-                decoration: BoxDecoration(
-                  color: fillColor,
-                  borderRadius: BorderRadius.circular(AppRadius.pill),
-                ),
-                alignment: Alignment.topCenter,
-                padding: EdgeInsets.fromLTRB(
-                  widget.height * 0.45,
-                  widget.height * 0.2,
-                  widget.height * 0.45,
-                  0,
-                ),
-                child: Container(
-                  height: (widget.height * 0.24).clamp(2.5, 4.5),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.32),
-                    borderRadius: BorderRadius.circular(AppRadius.pill),
-                  ),
+              child: widget.fillBuilder?.call(fill) ?? fill,
+            ),
+          ),
+        if (widget.label != null)
+          // Keep one centered label as the fill moves behind the text.
+          ShaderMask(
+            blendMode: BlendMode.srcIn,
+            shaderCallback: (bounds) => LinearGradient(
+              colors: [AppColors.onAccent(fillColor), trackInk],
+              stops: [labelSplit, labelSplit],
+            ).createShader(bounds),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  widget.label!,
+                  maxLines: 1,
+                  style: widget.labelStyle ??
+                      Theme.of(context).textTheme.labelLarge,
                 ),
               ),
             ),
           ),
-        if (widget.label != null) ...[
-          if (fillFactor < 1)
-            ClipRect(
-              clipper: _HorizontalRangeClipper(fillFactor, 1.0),
-              child: ExcludeSemantics(
-                excluding: fillFactor > 0,
-                child: Center(
-                  child: Text(
-                    widget.label!,
-                    style: (widget.labelStyle ??
-                            Theme.of(context).textTheme.labelLarge)
-                        ?.copyWith(color: AppColors.onAccent(fillColor)),
-                  ),
-                ),
-              ),
-            ),
-          if (fillFactor > 0)
-            ClipRect(
-              clipper: _HorizontalRangeClipper(0.0, fillFactor),
-              child: Center(
-                child: Text(
-                  widget.label!,
-                  style: (widget.labelStyle ??
-                          Theme.of(context).textTheme.labelLarge)
-                      ?.copyWith(color: AppColors.lightText),
-                ),
-              ),
-            ),
-        ],
       ],
     );
   }
@@ -270,7 +273,8 @@ class _TipBurstPainter extends CustomPainter {
   final Color color;
   final Color accentColor;
 
-  static const _particles = <(double angle, double dist, double size, bool alt)>[
+  static const _particles =
+      <(double angle, double dist, double size, bool alt)>[
     (-2.2, 18, 4.5, false),
     (-1.4, 21, 3.8, true),
     (-0.7, 22, 4.2, false),
@@ -314,23 +318,4 @@ class _TipBurstPainter extends CustomPainter {
       oldDelegate.progress != progress ||
       oldDelegate.tipFactor != tipFactor ||
       oldDelegate.color != color;
-}
-
-class _HorizontalRangeClipper extends CustomClipper<Rect> {
-  const _HorizontalRangeClipper(this.start, this.end);
-
-  final double start;
-  final double end;
-
-  @override
-  Rect getClip(Size size) => Rect.fromLTRB(
-        size.width * start,
-        0,
-        size.width * end,
-        size.height,
-      );
-
-  @override
-  bool shouldReclip(_HorizontalRangeClipper oldClipper) =>
-      oldClipper.start != start || oldClipper.end != end;
 }

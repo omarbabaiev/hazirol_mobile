@@ -47,10 +47,8 @@ class _QuizReviewScreenState extends State<QuizReviewScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: const IziBackButton(),
-        title: Text(
-          'Sual təhlili',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
+        title: const FittedBox(
+            fit: BoxFit.scaleDown, child: Text('Sual təhlili')),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: AppSpacing.md),

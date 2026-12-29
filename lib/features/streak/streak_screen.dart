@@ -7,7 +7,6 @@ import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:hazirol_mobile/features/profile/profile_invite.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_refresh_scroll_view.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/streak_chest.dart';
@@ -19,7 +18,7 @@ import 'package:hazirol_mobile/features/shop/shop_screen.dart';
 import 'package:hazirol_mobile/features/streak/streak_art.dart';
 import 'package:hazirol_mobile/features/streak/streak_calendar.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
 
 /// Opens the full-screen Duolingo-style Streak screen as a modal slide-up route.
 Future<void> showStreakScreen(BuildContext context) {
@@ -37,7 +36,10 @@ Future<void> showStreakScreen(BuildContext context) {
           ? Duration.zero
           : const Duration(milliseconds: 220),
       pageBuilder: (_, __, ___) => StreakScreen(
-        onOpenLeaderboard: shell == null ? null : () => shell.selectTab(2),
+        onOpenLeaderboard: shell == null ? null : () {
+          navigator.popUntil((route) => route.isFirst);
+          shell.selectTab(2);
+        },
       ),
       transitionsBuilder: (_, animation, __, child) {
         final curve = CurvedAnimation(
@@ -79,40 +81,27 @@ class _StreakScreenState extends State<StreakScreen> {
 
   Future<void> _shareStreak(int streak) async {
     AppHaptics.light();
-    final box = context.findRenderObject() as RenderBox?;
-    final origin =
-        box == null ? null : box.localToGlobal(Offset.zero) & box.size;
     final user = AppScope.maybeOf(context)?.authRepository.currentUser;
     final link = user != null ? inviteLink(user) : 'https://hazirol.az';
     final message = streak > 0
-        ? 'İzi-də $streak günlük seriya toplamışam! Sən də qoşul: $link'
+        ? 'HazırOl-da $streak günlük seriya toplamışam! Sən də qoşul: $link'
         : 'İzi ilə hər gün imtahana hazırlaş və seriyanı başlat: $link';
-    try {
-      await Share.share(message, sharePositionOrigin: origin);
-    } catch (_) {
-      if (mounted) {
-        showIziNotice(context, 'Paylaşım açılmadı. Yenidən cəhd et.');
-      }
-    }
+    await showIziShare(context,
+        heading: 'Seriyanı paylaş',
+        title: streak > 0 ? '$streak günlük seriya!' : 'Seriyanı başlat!',
+        art: DuoFlameHero(active: streak > 0, days: streak),
+        message: message);
   }
 
   Future<void> _shareInvite() async {
     AppHaptics.light();
-    final box = context.findRenderObject() as RenderBox?;
-    final origin =
-        box == null ? null : box.localToGlobal(Offset.zero) & box.size;
     final user = AppScope.maybeOf(context)?.authRepository.currentUser;
     final link = user != null ? inviteLink(user) : 'https://hazirol.az';
-    try {
-      await Share.share(
-        'İzi-də birlikdə məşq edək və seriyamızı qoruyaq! $link',
-        sharePositionOrigin: origin,
-      );
-    } catch (_) {
-      if (mounted) {
-        showIziNotice(context, 'Paylaşım açılmadı. Yenidən cəhd et.');
-      }
-    }
+    await showIziShare(context,
+        heading: 'Dəvəti paylaş',
+        title: 'Birlikdə məşq edək və seriyamızı qoruyaq!',
+        art: inviteShareCode(link),
+        message: 'HazırOl-da birlikdə məşq edək və seriyamızı qoruyaq! $link');
   }
 
   StreakCalendarData _buildCalendarData(
@@ -181,14 +170,9 @@ class _StreakScreenState extends State<StreakScreen> {
                       children: [
                         const IziCloseButton(key: Key('streak_close_button')),
                         Expanded(
-                          child: Text(
-                            'Seriya',
-                            textAlign: TextAlign.center,
-                            style: text.titleLarge?.copyWith(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w700,
-                              color: p.ink,
-                            ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('Seriya', style: text.headlineMedium),
                           ),
                         ),
                         IconButton(
@@ -466,6 +450,7 @@ class _PersonalTab extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   DuoFlameHero(
+                    days: streak,
                     active: streak > 0,
                     size: MediaQuery.sizeOf(context).width < 345 ? 92 : 114,
                   ),
@@ -585,8 +570,8 @@ class _PersonalTab extends StatelessWidget {
               ),
               const SizedBox(height: 28),
 
-              // İzi Elita card
-              Text('İzi Elita', style: sectionStyle),
+              // HazırOl Elita card
+              Text('HazırOl Elita', style: sectionStyle),
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(20),
@@ -607,8 +592,8 @@ class _PersonalTab extends StatelessWidget {
                     Expanded(
                       child: Text(
                         eliteUnlocked
-                            ? 'Təbriklər! İzi Elitadasan. Ən uzun seriyan: $best gün. Yeni hədəflərlə davam et.'
-                            : '7 günlük seriya toplayaraq İzi Elitaya qoşul və eksklüziv nişanlara sahib ol.',
+                            ? 'Təbriklər! HazırOl Elitadasan. Ən uzun seriyan: $best gün. Yeni hədəflərlə davam et.'
+                            : '7 günlük seriya toplayaraq HazırOl Elitaya qoşul və eksklüziv nişanlara sahib ol.',
                         style: text.bodyLarge?.copyWith(
                           fontSize: 15,
                           fontWeight: FontWeight.w500,

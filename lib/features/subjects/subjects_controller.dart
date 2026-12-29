@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/data/api/api_quiz_repository.dart';
 import 'package:hazirol_mobile/data/models/study_preferences.dart';
 import 'package:hazirol_mobile/features/topics/topics_controller.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
@@ -14,6 +15,7 @@ class SubjectsController extends PathController {
     required CatalogRepository catalogRepository,
     required ProgressRepository progressRepository,
     this.preferences,
+    this.quiz,
     AuthRepository? authRepository,
   })  : _catalog = catalogRepository,
         _progress = progressRepository,
@@ -22,6 +24,25 @@ class SubjectsController extends PathController {
     _lastTrackId = _auth?.currentUser?.activeTrackId;
     _progress.changes.addListener(_onProgressChanged);
     _auth?.changes.addListener(_onAuthChanged);
+  }
+
+  final ApiQuizRepository? quiz;
+  int _activeRequest = 0;
+  List<ActiveAttempt> _attempts = const [];
+  List<ActiveAttempt> get attempts => _attempts;
+
+  Future<void> refreshAttempts() async {
+    final repo = quiz;
+    final request = ++_activeRequest;
+    if (repo == null || _auth?.currentUser == null) return;
+    try {
+      final active = await repo.activeAttempts();
+      if (_disposed || request != _activeRequest) return;
+      _attempts = active;
+      _safeNotify();
+    } catch (_) {
+      // An unavailable attempt list must not block the lesson path.
+    }
   }
 
   final StudyPreferences? preferences;
@@ -165,6 +186,8 @@ class SubjectsController extends PathController {
     if (nextUser == _lastUserId && nextTrack == _lastTrackId) return;
     _lastUserId = nextUser;
     _lastTrackId = nextTrack;
+    _attempts = const [];
+    refreshAttempts();
     resetUnlocks();
     _subjects = const [];
     _topicsBySubject = const {};

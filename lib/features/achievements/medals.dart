@@ -43,7 +43,7 @@ enum Medal {
     (AchievementId.streakKeeper, 30, '30 günlük seriya qur'),
     (AchievementId.dailyDisciplined, 20, '20 gün gündəlik hədəfə çat'),
   ]),
-  legend('İzi əfsanəsi', 'mascot_fox_celebrate', [
+  legend('HazırOl əfsanəsi', 'mascot_fox_celebrate', [
     (AchievementId.topicConqueror, 20, '20 mövzu tamamla'),
     (AchievementId.mastery, 50, '50 fərqli testdə 3 ulduz qazan'),
     (AchievementId.wisdom, 1000, 'Ümumilikdə 1000 düzgün cavab ver'),

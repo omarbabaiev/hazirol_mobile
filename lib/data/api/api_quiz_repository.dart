@@ -59,10 +59,69 @@ class CustomPracticeStatus {
       );
 }
 
+class ActiveAttempt {
+  ActiveAttempt._(this.id, Map<String, dynamic> json)
+      : quizId = jStr(json['quizId']) ?? '',
+        subjectId = jStr(json['subjectId']) ?? '',
+        topicId = jStr(json['topicId']) ?? '',
+        format = jStr(json['format']) ?? '',
+        answered = jInt(json['answeredCount']),
+        total =
+            json['questions'] is List ? (json['questions'] as List).length : 0;
+
+  final String id, quizId, subjectId, topicId, format;
+  final int answered, total;
+
+  static ActiveAttempt? parse(Map<String, dynamic> json) {
+    final id = jStr(json['attemptId']);
+    if (id == null || (json['status'] ?? 'IN_PROGRESS') != 'IN_PROGRESS') {
+      return null;
+    }
+    return ActiveAttempt._(id, json);
+  }
+}
+
+class AttemptConflict extends ApiException {
+  const AttemptConflict(this.attempt)
+      : super(
+            status: 409,
+            message: 'Yeni testə başlamazdan əvvəl yarımçıq testi tamamla.');
+  final ActiveAttempt attempt;
+}
+
 class ApiQuizRepository implements QuizRepository {
   ApiQuizRepository({required ApiClient client}) : _client = client;
 
   final ApiClient _client;
+
+  Future<List<ActiveAttempt>> activeAttempts() async {
+    final items =
+        await _client.getList(ApiConstants.attemptsInProgress, auth: true);
+    return items
+        .map(jMap)
+        .whereType<Map<String, dynamic>>()
+        .map(ActiveAttempt.parse)
+        .whereType<ActiveAttempt>()
+        .toList();
+  }
+
+  Future<QuizSession> resume(ActiveAttempt attempt) async {
+    final data =
+        await _client.get(ApiConstants.attempt(attempt.id), auth: true);
+    if (data == null ||
+        ActiveAttempt.parse(data)?.id != attempt.id ||
+        (attempt.quizId.isNotEmpty && data['quizId'] != attempt.quizId)) {
+      throw const ApiException(
+          message: 'Bu test artıq aktiv deyil. Dərslərə qayıt.');
+    }
+    return _mapAttemptSession(data, fallbackQuizId: attempt.quizId);
+  }
+
+  /// Abandons an in-progress attempt on the server. Safe to retry (idempotent).
+  Future<void> abandonAttempt(String attemptId) async {
+    if (attemptId.trim().isEmpty) return;
+    await _client.post(ApiConstants.attemptAbandon(attemptId), auth: true);
+  }
 
   @override
   Future<List<Question>> getQuestions(String quizId) async {
@@ -97,29 +156,11 @@ class ApiQuizRepository implements QuizRepository {
       );
     } on ApiException catch (e) {
       if (e.status != 409) rethrow;
-      try {
-        final inProgress = await _client.getList(
-          ApiConstants.attemptsInProgress,
-          auth: true,
-        );
-        for (final item in inProgress) {
-          final map = jMap(item);
-          if (map != null && jStr(map['quizId']) == quizId) {
-            json = map;
-            break;
-          }
-        }
-        if (json == null && inProgress.isNotEmpty) {
-          throw const ApiException(
-            message:
-                'Hazırda davam edən başqa bir testiniz var. Əvvəlcə onu tamamlayın.',
-            status: 409,
-          );
-        }
-      } on ApiException {
-        rethrow;
-      } catch (_) {}
-      if (json == null) rethrow;
+      final active = await activeAttempts();
+      final same = active.where((a) => a.quizId == quizId).firstOrNull;
+      if (same != null) return resume(same);
+      if (active.isNotEmpty) throw AttemptConflict(active.first);
+      rethrow;
     }
 
     if (json == null) {
@@ -131,34 +172,32 @@ class ApiQuizRepository implements QuizRepository {
   Future<QuizSession> startMistakeReplay({
     String? subjectId,
     List<String>? questionIds,
-  }) async {
-    final json = await _client.post(
-      ApiConstants.examMistakesReplay,
-      auth: true,
-      body: {
+  }) =>
+      _startReview(ApiConstants.examMistakesReplay, {
         if (subjectId != null && subjectId.isNotEmpty) 'subjectId': subjectId,
         if (questionIds != null && questionIds.isNotEmpty)
           'questionIds': questionIds,
-      },
-    );
-    if (json == null) {
-      throw const ApiException(message: 'Təkrar sınağı başladılmadı.');
-    }
-    return _mapAttemptSession(json, fallbackQuizId: '');
-  }
+      });
 
-  Future<QuizSession> startWeakTopicsReview({String? subjectId}) async {
-    final json = await _client.post(
-      ApiConstants.weakTopicsReview,
-      auth: true,
-      body: {
+  Future<QuizSession> startWeakTopicsReview({String? subjectId}) =>
+      _startReview(ApiConstants.weakTopicsReview, {
         if (subjectId != null && subjectId.isNotEmpty) 'subjectId': subjectId,
-      },
-    );
-    if (json == null) {
-      throw const ApiException(message: 'Zəif mövzu təkrarı başladılmadı.');
+      });
+
+  Future<QuizSession> _startReview(
+      String path, Map<String, dynamic> body) async {
+    try {
+      final json = await _client.post(path, auth: true, body: body);
+      if (json == null) {
+        throw const ApiException(message: 'Təkrar sınağı başladılmadı.');
+      }
+      return _mapAttemptSession(json, fallbackQuizId: '');
+    } on ApiException catch (e) {
+      if (e.status != 409) rethrow;
+      final active = await activeAttempts();
+      if (active.isNotEmpty) throw AttemptConflict(active.first);
+      rethrow;
     }
-    return _mapAttemptSession(json, fallbackQuizId: '');
   }
 
   Future<CustomPracticeStatus> getCustomPracticeStatus() async {
@@ -226,7 +265,17 @@ class ApiQuizRepository implements QuizRepository {
       }
     }
 
+    // A checked lesson answer cannot be edited or submitted a second time.
+    final locked = {
+      for (final q in rawQuestions)
+        if (q.locked) q.questionId
+    };
+    if (locked.isNotEmpty && rawQuestions[initialIndex].locked) {
+      final next = rawQuestions.indexWhere((q) => !q.locked);
+      if (next >= 0) initialIndex = next;
+    }
     return QuizSession(
+      lockedQuestionIds: locked,
       attemptId: attemptId,
       quizId: quizId,
       questions: questions,
@@ -363,7 +412,32 @@ class ApiQuizRepository implements QuizRepository {
         ),
     ];
 
+    final scores = jList(json['topicScores'], (row) {
+      final correct = jInt(row['correctCount']);
+      final total = correct + jInt(row['wrongCount']) + jInt(row['blankCount']);
+      final percent = jDoubleOrNull(row['scorePct']);
+      if (total <= 0 && percent == null) return null;
+      return TopicScore(
+        topicId: jStr(row['topicId']) ?? '',
+        title: jStr(row['title'])?.trim() ?? '',
+        correct: correct,
+        total: total,
+        percent: (percent ?? 100 * correct / total).clamp(0, 100).round(),
+      );
+    }).whereType<TopicScore>().toList()
+      ..sort((a, b) => a.percent.compareTo(b.percent));
+    final recommendations = jList(
+        json['recommendations'],
+        (row) => StudyRecommendation(
+              topicId: jStr(row['topicId']) ?? '',
+              reason: jStr(row['reason'])?.trim() ?? '',
+              questionCount: jInt(row['suggestedQuestionCount']),
+              highPriority: row['priority'] == 'HIGH',
+            ));
+
     return QuizAttemptResult(
+      topicScores: scores,
+      recommendations: recommendations,
       attemptId: attemptId,
       quizId: quizId,
       topicId: topicId,
@@ -406,6 +480,7 @@ class _AttemptQuestionDto {
     required this.options,
     this.imageUrl,
     this.selectedLabel,
+    required this.locked,
   });
 
   final int position;
@@ -414,6 +489,7 @@ class _AttemptQuestionDto {
   final String? imageUrl;
   final List<_OptionDto> options;
   final String? selectedLabel;
+  final bool locked;
 
   factory _AttemptQuestionDto.fromJson(Map<String, dynamic> json) =>
       _AttemptQuestionDto(
@@ -423,6 +499,7 @@ class _AttemptQuestionDto {
         imageUrl: jStr(json['imageUrl']),
         options: jList(json['options'], _OptionDto.fromJson),
         selectedLabel: jStr(json['selectedLabel']),
+        locked: jBool(json['answerLocked']),
       );
 }
 

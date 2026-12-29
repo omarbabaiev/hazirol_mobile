@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 import 'dart:math' as math;
+import 'package:hazirol_mobile/core/app_logger.dart';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -14,10 +15,13 @@ import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/network/json_read.dart';
 import 'package:hazirol_mobile/core/network/jwt_claims.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
+import 'package:hazirol_mobile/data/models/study_preferences.dart';
 import 'package:hazirol_mobile/data/repositories/auth_repository.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
 import 'package:hazirol_mobile/features/profile/avatar/avatar_view.dart';
+
+part 'api_auth_dtos.dart';
 
 typedef GoogleIdTokenFetcher = Future<String?> Function();
 typedef AvatarPngRenderer = Future<Uint8List> Function(AvatarStyle style);
@@ -28,15 +32,18 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     GoogleIdTokenFetcher? googleIdTokenFetcher,
     AvatarPngRenderer? avatarPngRenderer,
     http.Client? httpClient,
+    DateTime Function()? now,
     this.syncPostLoginWithServer = true,
   })  : _store = store,
         _googleIdTokenFetcher = googleIdTokenFetcher,
-        _avatarPngRenderer = avatarPngRenderer ?? renderAvatarPng {
+        _avatarPngRenderer = avatarPngRenderer ?? renderAvatarPng,
+        _now = now ?? DateTime.now {
     _deviceId = _loadOrCreateDeviceId();
     _client = ApiClient(
       tokenProvider: () => _accessToken,
       trackIdProvider: () => _currentUser?.activeTrackId,
       deviceIdProvider: () => _deviceId,
+      tokenPreparer: _prepareAccessToken,
       tokenRefresher: _refreshTokens,
       onSessionExpired: _handleSessionExpired,
       onSessionReplaced: _handleSessionReplaced,
@@ -46,6 +53,7 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   }
 
   static const _defaultLocalTrackId = 'track_mag';
+  static const _proactiveRefreshLeeway = Duration(seconds: 45);
 
   static const _accessTokenKey = 'api_access_token';
   static const _refreshTokenKey = 'api_refresh_token';
@@ -63,25 +71,113 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   final KeyValueStore _store;
   final GoogleIdTokenFetcher? _googleIdTokenFetcher;
   final AvatarPngRenderer _avatarPngRenderer;
+  final DateTime Function() _now;
   final bool syncPostLoginWithServer;
   late final ApiClient _client;
   late final String _deviceId;
 
   String? _accessToken;
   String? _refreshToken;
+  DateTime? _accessTokenExpiresAt;
+  bool _expiryUsesServerClock = false;
+  bool _pendingTokenPersist = false;
   UserProfile? _currentUser;
   String? _sessionMessage;
   _PendingRegistration? _pendingRegistration;
   _PendingLogin? _pendingLogin;
   Future<bool>? _refreshInFlight;
   ({int epoch, Future<void> future})? _pushTokenSync;
+  final Map<Future<void>, String> _pushRegistrations = {};
   Completer<void>? _bootstrapCompleter;
+  final ChangeNotifier _tokenChanges = ChangeNotifier();
+  bool _disposed = false;
   int _sessionEpoch = 0;
+  ({int epoch, String track, int xp, String label, int? threshold})? _rank;
+  ({int epoch, String track, String tier})? _leagueTier;
+  ({String label, int? threshold})? get currentRank {
+    final rank = _rank;
+    if (rank == null ||
+        rank.epoch != _sessionEpoch ||
+        rank.track != _currentUser?.activeTrackId ||
+        rank.xp != _currentUser?.xpPoints) {
+      return null;
+    }
+    return (label: rank.label, threshold: rank.threshold);
+  }
+
+  String? get currentLeagueTier {
+    final tier = _leagueTier;
+    if (tier == null ||
+        tier.epoch != _sessionEpoch ||
+        tier.track != _currentUser?.activeTrackId) {
+      return null;
+    }
+    return tier.tier;
+  }
+
   int _preferencesSeq = 0;
 
   ApiClient get client => _client;
   String? get accessToken => _accessToken;
+  bool get hasRefreshToken => _refreshToken?.isNotEmpty == true;
+  Listenable get tokenChanges => _tokenChanges;
   String? get cachedFcmToken => _store.read<String>(_fcmTokenKey);
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _tokenChanges.dispose();
+    super.dispose();
+  }
+
+  void _notifyTokenChanged() {
+    if (!_disposed) {
+      _tokenChanges.notifyListeners();
+    }
+  }
+
+  DateTime nowUtc() => _now().toUtc();
+
+  DateTime _referenceNow() => _expiryUsesServerClock
+      ? _now().toUtc().subtract(_client.clockSkew)
+      : _now().toUtc();
+
+  void _setTokenExpiry(String accessToken, {int? expiresInSeconds}) {
+    if (expiresInSeconds != null && expiresInSeconds > 0) {
+      _accessTokenExpiresAt =
+          _now().toUtc().add(Duration(seconds: expiresInSeconds));
+      _expiryUsesServerClock = false;
+      return;
+    }
+    _accessTokenExpiresAt = JwtClaims.tryParse(accessToken)?.expiresAt?.toUtc();
+    _expiryUsesServerClock = true;
+  }
+
+  /// Whether the current access token is missing or within the proactive
+  /// refresh window before expiry.
+  bool get isAccessTokenExpiringSoon {
+    final token = _accessToken;
+    if (token == null || token.isEmpty) return true;
+    final exp = _accessTokenExpiresAt;
+    if (exp == null) return false;
+    return !exp.isAfter(_referenceNow().add(_proactiveRefreshLeeway));
+  }
+
+  bool get _isAccessTokenAlreadyExpired {
+    final token = _accessToken;
+    if (token == null || token.isEmpty) return true;
+    final exp = _accessTokenExpiresAt;
+    if (exp == null) return false;
+    return !exp.isAfter(_referenceNow());
+  }
+
+  /// UTC timestamp when the current access token should be proactively refreshed.
+  DateTime? get nextProactiveRefreshAt {
+    final exp = _accessTokenExpiresAt;
+    if (!hasRefreshToken || exp == null) return null;
+    final target = exp.subtract(_proactiveRefreshLeeway);
+    return _expiryUsesServerClock ? target.add(_client.clockSkew) : target;
+  }
 
   @override
   bool get supportsAppleSignIn => false;
@@ -139,6 +235,9 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
         (_refreshToken == null || _refreshToken!.isEmpty)) {
       return;
     }
+    if (_accessToken != null && _accessToken!.isNotEmpty) {
+      _setTokenExpiry(_accessToken!);
+    }
 
     final savedUserRaw = _store.read<Map<dynamic, dynamic>>(_userKey);
     if (savedUserRaw != null) {
@@ -177,12 +276,10 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   Future<void> _bootstrapSession() async {
     final epoch = _sessionEpoch;
     try {
-      final claims = JwtClaims.tryParse(_accessToken);
-      final exp = claims?.expiresAt;
       if (_accessToken == null ||
           _accessToken!.isEmpty ||
-          exp == null ||
-          exp.isBefore(DateTime.now().add(const Duration(seconds: 30)))) {
+          _accessTokenExpiresAt == null ||
+          isAccessTokenExpiringSoon) {
         final refreshed = await _refreshTokens();
         if (epoch != _sessionEpoch) return;
         if (!refreshed) {
@@ -246,6 +343,98 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     }
   }
 
+  /// Ensures a valid access token is ready when a refresh token is available.
+  ///
+  /// Refreshes proactively before expiry (or waits on an active refresh) without
+  /// throwing on transient network errors. Returns `true` when an access token
+  /// is ready to use, `false` when the session is unauthenticated or expired.
+  Future<bool> ensureValidAccessToken() async {
+    if (!isAuthenticated) return false;
+    await _flushPendingTokenWrites();
+    final existing = _refreshInFlight;
+    if (existing != null) {
+      try {
+        return await existing;
+      } catch (_) {
+        return _accessToken != null &&
+            _accessToken!.isNotEmpty &&
+            !_isAccessTokenAlreadyExpired;
+      }
+    }
+    if (!hasRefreshToken) {
+      return _accessToken != null && _accessToken!.isNotEmpty;
+    }
+    if (!isAccessTokenExpiringSoon) return true;
+    try {
+      final ok = await _refreshTokens();
+      if (!ok && isAuthenticated) {
+        _handleSessionExpired();
+      }
+      return ok;
+    } catch (_) {
+      return _accessToken != null &&
+          _accessToken!.isNotEmpty &&
+          !_isAccessTokenAlreadyExpired;
+    }
+  }
+
+  Future<void> _prepareAccessToken() async {
+    if (!isAuthenticated) return;
+    await _flushPendingTokenWrites();
+    final epoch = _sessionEpoch;
+    final existing = _refreshInFlight;
+    if (existing != null) {
+      try {
+        final ok = await existing;
+        if (epoch != _sessionEpoch) {
+          if (isAuthenticated) return;
+          throw _expiredSessionException();
+        }
+        if (!ok) {
+          if (isAuthenticated) _handleSessionExpired();
+          throw _expiredSessionException();
+        }
+        return;
+      } on ApiException {
+        if (epoch != _sessionEpoch && isAuthenticated) return;
+        if (!_isAccessTokenAlreadyExpired) return;
+        rethrow;
+      }
+    }
+
+    if (!hasRefreshToken || !isAccessTokenExpiringSoon) return;
+
+    try {
+      final refreshed = await _refreshTokens();
+      if (epoch != _sessionEpoch) {
+        if (isAuthenticated) return;
+        throw _expiredSessionException();
+      }
+      if (!refreshed) {
+        if (isAuthenticated) _handleSessionExpired();
+        throw _expiredSessionException();
+      }
+    } on ApiException {
+      if (epoch != _sessionEpoch && isAuthenticated) return;
+      if (!_isAccessTokenAlreadyExpired) return;
+      rethrow;
+    }
+  }
+
+  ApiException _expiredSessionException() {
+    if (_sessionMessage == 'Hesabınıza başqa cihazdan daxil olundu.') {
+      return const ApiException(
+        status: 401,
+        code: 'SESSION_REPLACED',
+        message: 'Hesabınıza başqa cihazdan daxil olundu.',
+      );
+    }
+    return const ApiException(
+      status: 401,
+      message: 'Sessiya bitdi. Yenidən daxil olun.',
+    );
+  }
+
   Future<bool> _refreshTokens() {
     final existing = _refreshInFlight;
     if (existing != null) return existing;
@@ -268,15 +457,26 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
         body: {'refreshToken': refresh},
       );
       if (epoch != _sessionEpoch || json == null) return false;
-      final nextAccess = jStr(json['accessToken']);
-      final nextRefresh = jStr(json['refreshToken']) ?? refresh;
+      final nextAccess =
+          jStr(json['accessToken']) ?? jStr(json['access_token']);
+      final nextRefresh =
+          jStr(json['refreshToken']) ?? jStr(json['refresh_token']) ?? refresh;
       if (nextAccess == null || nextAccess.isEmpty) return false;
       if (epoch != _sessionEpoch) return false;
 
       _accessToken = nextAccess;
       _refreshToken = nextRefresh;
-      await _store.write(_accessTokenKey, nextAccess);
-      await _store.write(_refreshTokenKey, nextRefresh);
+      _setTokenExpiry(
+        nextAccess,
+        expiresInSeconds: jIntOrNull(json['expiresIn']),
+      );
+      await _persistTokens(
+        epoch: epoch,
+        accessToken: nextAccess,
+        refreshToken: nextRefresh,
+      );
+      if (epoch != _sessionEpoch) return false;
+      _notifyTokenChanged();
       return true;
     } on ApiException catch (e) {
       if (epoch != _sessionEpoch) return false;
@@ -289,6 +489,47 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       }
       rethrow;
     }
+  }
+
+  Future<void> _persistTokens({
+    required int epoch,
+    required String accessToken,
+    required String refreshToken,
+  }) async {
+    try {
+      await _store.write(_accessTokenKey, accessToken);
+      if (epoch != _sessionEpoch) {
+        if (!isAuthenticated) {
+          await _store.remove(_accessTokenKey);
+        }
+        return;
+      }
+      await _store.write(_refreshTokenKey, refreshToken);
+      if (epoch != _sessionEpoch) {
+        if (!isAuthenticated) {
+          await _store.remove(_accessTokenKey);
+          await _store.remove(_refreshTokenKey);
+        }
+        return;
+      }
+      _pendingTokenPersist = false;
+    } catch (_) {
+      if (epoch == _sessionEpoch) {
+        _pendingTokenPersist = true;
+      }
+    }
+  }
+
+  Future<void> _flushPendingTokenWrites() async {
+    if (!_pendingTokenPersist || !isAuthenticated) return;
+    final access = _accessToken;
+    final refresh = _refreshToken;
+    if (access == null || access.isEmpty) return;
+    await _persistTokens(
+      epoch: _sessionEpoch,
+      accessToken: access,
+      refreshToken: refresh ?? '',
+    );
   }
 
   void _handleSessionExpired() {
@@ -497,8 +738,11 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
         return 'Hesab aktiv deyil.';
       }
 
-      final accessToken = jStr(json['accessToken']) ?? '';
-      final refreshToken = jStr(json['refreshToken']) ?? '';
+      final accessToken =
+          jStr(json['accessToken']) ?? jStr(json['access_token']) ?? '';
+      final refreshToken =
+          jStr(json['refreshToken']) ?? jStr(json['refresh_token']) ?? '';
+      final expiresInSeconds = jIntOrNull(json['expiresIn']);
       if (accessToken.isEmpty) {
         return 'Giriş tokeni alınmadı.';
       }
@@ -511,6 +755,7 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       await _completeLogin(
         accessToken: accessToken,
         refreshToken: refreshToken,
+        expiresInSeconds: expiresInSeconds,
         provider: provider,
         fallbackEmail: login.contains('@') ? login : '',
         fallbackName: fallbackName,
@@ -564,8 +809,11 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       throw const ApiException(message: 'Hesab aktiv deyil.');
     }
 
-    final accessToken = jStr(json['accessToken']) ?? '';
-    final refreshToken = jStr(json['refreshToken']) ?? '';
+    final accessToken =
+        jStr(json['accessToken']) ?? jStr(json['access_token']) ?? '';
+    final refreshToken =
+        jStr(json['refreshToken']) ?? jStr(json['refresh_token']) ?? '';
+    final expiresInSeconds = jIntOrNull(json['expiresIn']);
     if (accessToken.isEmpty) {
       throw const ApiException(message: 'Giriş tokeni alınmadı.');
     }
@@ -573,6 +821,7 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     await _completeLogin(
       accessToken: accessToken,
       refreshToken: refreshToken,
+      expiresInSeconds: expiresInSeconds,
       provider: AuthProviderType.google,
       preferredTrackId: trackId,
       applyPreferredToExisting: false,
@@ -630,6 +879,102 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
         message: 'Google girişi baş tutmadı. Yenidən cəhd edin.',
       );
     }
+  }
+
+  /// Exchanges a native Apple `identityToken` for a backend session via
+  /// `POST /api/v1/auth/apple/mobile`.
+  Future<void> signInWithAppleToken({
+    required String identityToken,
+    String? authorizationCode,
+    String? givenName,
+    String? familyName,
+    String? trackId,
+    int? diagnosticScorePercent,
+    int? dailyGoalQuestions,
+    ExperienceLevel? experienceLevel,
+    int? initialXp,
+    bool? remindersEnabled,
+  }) async {
+    final token = identityToken.trim();
+    if (token.isEmpty) {
+      throw const ApiException(message: 'Apple tokeni boşdur.');
+    }
+    final json = await _client.post(
+      ApiConstants.appleMobile,
+      body: {
+        'identityToken': token,
+        if (authorizationCode != null && authorizationCode.trim().isNotEmpty)
+          'authorizationCode': authorizationCode.trim(),
+        if ((givenName != null && givenName.trim().isNotEmpty) ||
+            (familyName != null && familyName.trim().isNotEmpty))
+          'fullName': {
+            if (givenName != null && givenName.trim().isNotEmpty)
+              'givenName': givenName.trim(),
+            if (familyName != null && familyName.trim().isNotEmpty)
+              'familyName': familyName.trim(),
+          },
+        'deviceId': _deviceId,
+      },
+    );
+    if (json == null) {
+      throw const ApiException(message: 'Apple girişi tamamlanmadı.');
+    }
+    final status = jStr(json['status'])?.toUpperCase() ?? 'ACTIVE';
+    if (status == 'DELETED_BY_USER') {
+      throw const ApiException(message: 'Bu hesab silinib.');
+    }
+    if (status != 'ACTIVE') {
+      throw const ApiException(message: 'Hesab aktiv deyil.');
+    }
+    final accessToken =
+        jStr(json['accessToken']) ?? jStr(json['access_token']) ?? '';
+    final refreshToken =
+        jStr(json['refreshToken']) ?? jStr(json['refresh_token']) ?? '';
+    final expiresInSeconds = jIntOrNull(json['expiresIn']);
+    if (accessToken.isEmpty) {
+      throw const ApiException(message: 'Giriş tokeni alınmadı.');
+    }
+    await _completeLogin(
+      accessToken: accessToken,
+      refreshToken: refreshToken,
+      expiresInSeconds: expiresInSeconds,
+      provider: AuthProviderType.apple,
+      preferredTrackId: trackId,
+      applyPreferredToExisting: false,
+      onboardingPrefs: (dailyGoalQuestions != null ||
+              diagnosticScorePercent != null ||
+              experienceLevel != null ||
+              initialXp != null ||
+              remindersEnabled != null)
+          ? _OnboardingPrefs(
+              dailyGoalQuestions: dailyGoalQuestions ?? 10,
+              diagnosticScorePercent: diagnosticScorePercent,
+              experienceLevel: experienceLevel ?? ExperienceLevel.beginner,
+              initialXp: initialXp ?? 0,
+              remindersEnabled: remindersEnabled ?? false,
+            )
+          : null,
+    );
+  }
+
+  /// Lists registered devices for the signed-in account via `GET /api/v1/users/devices`.
+  Future<Map<String, dynamic>?> fetchDevices() async {
+    if (!isAuthenticated) return null;
+    return _client.get(
+      ApiConstants.devices,
+      auth: true,
+      headers: {'X-Device-Id': _deviceId},
+    );
+  }
+
+  /// Removes a registered device via `DELETE /api/v1/users/devices/{id}`.
+  Future<Map<String, dynamic>?> removeDevice(String id) async {
+    if (!isAuthenticated || id.trim().isEmpty) return null;
+    return _client.delete(
+      ApiConstants.myDevice(id),
+      auth: true,
+      headers: {'X-Device-Id': _deviceId},
+    );
   }
 
   @override
@@ -722,7 +1067,8 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     if (!syncPostLoginWithServer) return;
     await Future.wait([
       _syncNotificationPreferences(enabled),
-      updatePreferences({'remindersEnabled': enabled}).catchError((Object _) {}),
+      updatePreferences({'remindersEnabled': enabled}).catchError((Object e) =>
+          logIgnoredError('api_auth_repository.update_reminders_pref', e)),
     ]);
   }
 
@@ -740,19 +1086,42 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     );
   }
 
-  Future<void> fetchMe({int? epoch}) async {
+  Future<void> refreshProfile() async {
+    final epoch = _sessionEpoch;
+    final track = _currentUser?.activeTrackId;
+    try {
+      await fetchMe(epoch: epoch, strict: true);
+    } finally {
+      if (epoch == _sessionEpoch && _currentUser?.activeTrackId == track) {
+        await _syncGamificationSnapshot(epoch: epoch, strict: true);
+      }
+    }
+  }
+
+  Future<void> fetchMe({int? epoch, bool strict = false}) async {
     if (!syncPostLoginWithServer || !isAuthenticated) return;
     final activeEpoch = epoch ?? _sessionEpoch;
     try {
       final json = await _client.get(ApiConstants.me, auth: true);
+      if (strict && (json == null || json['id'] != _currentUser?.id)) {
+        throw const FormatException('Incomplete profile');
+      }
       if (activeEpoch != _sessionEpoch ||
           json == null ||
           _currentUser == null) {
         return;
       }
+      final id = _currentUser!.id;
+      if (json['id'] != null && json['id'] != id) return;
+      if (json['hasPassword'] case final bool hasPassword) {
+        await _store.write('profile.passwordSet.$id', hasPassword);
+        if (activeEpoch != _sessionEpoch || _currentUser?.id != id) return;
+      }
       final latest = _currentUser!;
       final nextName = jStr(json['name']) ?? latest.name;
-      final nextSurname = jStr(json['surname']) ?? latest.surname;
+      final nextSurname = json['surname'] is String
+          ? json['surname'] as String
+          : latest.surname;
       final nextUsername = jStr(json['username']) ?? latest.username;
       final nextPhoto =
           jStr(json['profilePhotoFileId']) ?? jStr(json['photoFileId']);
@@ -769,7 +1138,9 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
         followerCount: nextFollowers,
       );
       await _persistUser(updated);
-    } catch (_) {}
+    } catch (_) {
+      if (strict) rethrow;
+    }
   }
 
   Future<void> fetchOnboarding({int? epoch}) async {
@@ -788,9 +1159,7 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       final rawLevel = jStr(json['experienceLevel'])?.toLowerCase();
       final level = rawLevel == null
           ? null
-          : ExperienceLevel.values
-              .where((e) => e.name == rawLevel)
-              .firstOrNull;
+          : ExperienceLevel.values.where((e) => e.name == rawLevel).firstOrNull;
       final reminders = json['remindersEnabled'] is bool
           ? json['remindersEnabled'] as bool
           : null;
@@ -845,6 +1214,20 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     } catch (_) {}
   }
 
+  /// Fetches server-authored diagnostic questions for [trackId].
+  Future<Map<String, dynamic>?> fetchDiagnosticQuestions(String trackId) async {
+    if (!syncPostLoginWithServer || !isAuthenticated) return null;
+    final resolvedTrack = await _resolveBackendTrackId(trackId);
+    if (resolvedTrack == null || !_uuidRegex.hasMatch(resolvedTrack)) {
+      return null;
+    }
+    return _client.get(
+      ApiConstants.meOnboardingDiagnostic,
+      auth: true,
+      query: {'trackId': resolvedTrack},
+    );
+  }
+
   Future<Map<String, dynamic>?> submitDiagnostic({
     String? trackId,
     int? dailyGoalQuestions,
@@ -879,22 +1262,137 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     );
   }
 
+  // Never retry a sensitive operation using another session's access token.
+  Future<Map<String, String>> _accountHeaders(int epoch) async {
+    await _prepareAccessToken();
+    final token = _accessToken;
+    final user = _currentUser;
+    if (epoch != _sessionEpoch ||
+        user == null ||
+        token == null ||
+        token.isEmpty) {
+      throw _expiredSessionException();
+    }
+    return {
+      'Authorization': 'Bearer $token',
+      if (_uuidRegex.hasMatch(user.activeTrackId))
+        'X-Track-Id': user.activeTrackId,
+    };
+  }
+
+  bool get hasLocalPassword {
+    final user = _currentUser;
+    if (user == null) return false;
+    return _store.read<bool>('profile.passwordSet.${user.id}') ??
+        (user.provider == AuthProviderType.email);
+  }
+
+  Future<void> savePassword({
+    String? currentPassword,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    final epoch = _sessionEpoch;
+    final user = _currentUser;
+    if (user == null) throw _expiredSessionException();
+    if (newPassword.trim().length < 8 || newPassword != confirmPassword) {
+      throw const ApiException(message: 'Yeni şifrəni və təkrarını yoxla.');
+    }
+    if ((hasLocalPassword && currentPassword == null) ||
+        (currentPassword != null && currentPassword.isEmpty)) {
+      throw const ApiException(message: 'Cari şifrəni yaz.');
+    }
+    await _client.post(
+      currentPassword == null
+          ? ApiConstants.setPassword
+          : ApiConstants.changePassword,
+      headers: await _accountHeaders(epoch),
+      body: {
+        if (currentPassword != null) 'currentPassword': currentPassword,
+        'newPassword': newPassword,
+        'confirmPassword': confirmPassword,
+      },
+    );
+    if (_sessionEpoch != epoch) throw _expiredSessionException();
+    await _store.write('profile.passwordSet.${user.id}', true).catchError(
+        (Object e) => logIgnoredError('api_auth_repository.password_flag', e));
+    if (_sessionEpoch == epoch && !_disposed) notifyListeners();
+  }
+
+  ({String? url})? _subscriptionNotice;
+
+  ({String? url})? takeSubscriptionNotice() {
+    final notice = _subscriptionNotice;
+    _subscriptionNotice = null;
+    return notice;
+  }
+
+  static String pendingReferralKey(String id) => 'pending_referral_link.$id';
+
+  Future<void> _purgeDeletedProfile(UserProfile user) async {
+    final id = user.id;
+    final account = user.accountKey;
+    final tracks = {
+      user.activeTrackId,
+      ...?_store.read<List>('course_history_$id')?.whereType<String>(),
+    };
+    final names = _store.read<Map>(_localNamesKey);
+    await Future.wait([
+      if (names != null && names.containsKey(id))
+        _store.write(_localNamesKey, Map.of(names)..remove(id)),
+      for (final key in {
+        _prefsKey(id),
+        AvatarStyle.key(id),
+        StudyPreferences.key(id),
+        studyPushKey(id),
+        offersPushKey(id),
+        pendingReferralKey(id),
+        'social.visibility.$id',
+        'profile.passwordSet.$id',
+        'profile.registeredAt.$id',
+        'profile.hiddenSuggestions.$id',
+        'profile.following.$id',
+        'api_rewards_cache_$id',
+        'course_history_$id',
+        'v1_energy_$account',
+        'achievements_v1_$account',
+        for (final track in tracks) ...{
+          'api_progress_cache_$id:$track',
+          'api_catalog_cache_$id:$track',
+          'weekly_changes:$account|$track',
+          'league_changes:$account|$track',
+        },
+      })
+        _store.remove(key),
+    ]);
+  }
+
   /// Permanently deletes the signed-in user's account via `DELETE /api/v1/users/me`.
   Future<({bool deleted, bool hasActiveSubscription, String? manageUrl})>
       deleteAccount({String? reason}) async {
+    final user = _currentUser;
+    if (user == null) throw _expiredSessionException();
+    final epoch = _sessionEpoch;
     final json = await _client.delete(
       ApiConstants.me,
-      auth: true,
+      headers: await _accountHeaders(epoch),
       body: {
         if (reason != null && reason.trim().isNotEmpty) 'reason': reason.trim(),
         'confirm': true,
       },
     );
-    final deleted = jBool(json?['deleted'], true);
+    if (_sessionEpoch != epoch || _currentUser?.id != user.id) {
+      throw _expiredSessionException();
+    }
+    final deleted = json?['deleted'] == true;
     final hasSub = jBool(json?['hasActiveSubscription']);
     final manageUrl = jStr(json?['manageSubscriptionUrl']);
     if (deleted) {
-      await _clearLocalSession();
+      _sessionMessage = hasSub
+          ? 'Hesab silindi. Aktiv abunəliyin davam edir. Onu mağazada ayrıca ləğv et.'
+          : 'Hesab silindi.';
+      if (hasSub) _subscriptionNotice = (url: manageUrl);
+      await _clearLocalSession(deletedUser: user);
     }
     return (
       deleted: deleted,
@@ -1036,6 +1534,7 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     final access = _accessToken;
     final refresh = _refreshToken;
     final fcmToken = _store.read<String>(_fcmTokenKey);
+    final registrations = Map<Future<void>, String>.of(_pushRegistrations);
     final activeTrackId = _currentUser?.activeTrackId;
 
     // Clear session atomically first so the UI transitions immediately and no
@@ -1051,39 +1550,59 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     };
     const logoutTimeout = Duration(seconds: 5);
 
-    await Future.wait([
-      if (fcmToken != null &&
-          fcmToken.isNotEmpty &&
-          access != null &&
-          access.isNotEmpty)
-        _client
-            .delete(
-              ApiConstants.pushTokens,
-              query: {'token': fcmToken},
-              headers: baseHeaders,
-              auth: false,
-              timeout: logoutTimeout,
-            )
-            .catchError((Object _) => null),
-      if (refresh != null && refresh.isNotEmpty)
-        _client
-            .post(
-              ApiConstants.logout,
-              headers: {
-                ...baseHeaders,
-                'Refresh-Token': refresh,
-              },
-              auth: false,
-              timeout: logoutTimeout,
-            )
-            .catchError((Object _) => null),
-    ]);
+    // A registration already sent to the server must finish before removal.
+    // Also invalidate the Firebase token so a failed network cleanup cannot
+    // keep delivering pushes to this installation.
+    if (!kIsWeb && Firebase.apps.isNotEmpty) {
+      try {
+        await FirebaseMessaging.instance
+            .setAutoInitEnabled(false)
+            .timeout(logoutTimeout);
+      } catch (_) {}
+      try {
+        await FirebaseMessaging.instance.deleteToken().timeout(logoutTimeout);
+      } catch (_) {}
+    }
+    try {
+      await Future.wait(registrations.keys).timeout(logoutTimeout);
+    } catch (_) {}
+    final tokens = <String>{
+      if (fcmToken != null && fcmToken.isNotEmpty) fcmToken,
+      ...registrations.values,
+    };
+    if (access != null && access.isNotEmpty) {
+      for (final token in tokens) {
+        try {
+          await _client.delete(
+            ApiConstants.pushTokens,
+            query: {'token': token},
+            headers: baseHeaders,
+            auth: false,
+            timeout: logoutTimeout,
+          );
+        } catch (_) {}
+      }
+    }
+    if (refresh != null && refresh.isNotEmpty) {
+      try {
+        await _client.post(
+          ApiConstants.logout,
+          headers: {
+            ...baseHeaders,
+            'Refresh-Token': refresh,
+          },
+          auth: false,
+          timeout: logoutTimeout,
+        );
+      } catch (_) {}
+    }
   }
 
   Future<void> _completeLogin({
     DateTime? registeredAt,
     required String accessToken,
     required String refreshToken,
+    int? expiresInSeconds,
     required AuthProviderType provider,
     String fallbackEmail = '',
     String? fallbackName,
@@ -1098,9 +1617,13 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     await _store.remove(_pendingOtpKey);
     _accessToken = accessToken;
     _refreshToken = refreshToken;
+    _pendingTokenPersist = false;
+    _setTokenExpiry(accessToken, expiresInSeconds: expiresInSeconds);
     await _store.write(_accessTokenKey, accessToken);
+    if (epoch != _sessionEpoch) return;
     await _store.write(_refreshTokenKey, refreshToken);
     if (epoch != _sessionEpoch) return;
+    _notifyTokenChanged();
 
     var profile = _buildUserFromClaims(
       accessToken: accessToken,
@@ -1232,11 +1755,60 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
 
     final remindersEnabled = onboardingPrefs?.remindersEnabled;
     if (remindersEnabled != null) {
-      unawaited(_syncNotificationPreferences(remindersEnabled));
+      unawaited(_syncNotificationPreferences(remindersEnabled).then((_) {
+        if (_sessionEpoch == activeEpoch) {
+          return _pullNotificationPreferences(epoch: activeEpoch);
+        }
+      }));
     } else {
       unawaited(_pullNotificationPreferences(epoch: activeEpoch));
     }
     unawaited(syncPushToken());
+  }
+
+  static String studyPushKey(String id) => 'serverStudyPush.$id';
+
+  static String offersPushKey(String id) => 'serverOffersPush.$id';
+
+  Future<void> updateStudyPush(bool enabled) =>
+      updatePushSettings(study: enabled);
+
+  Future<void> updatePushSettings(
+      {bool? study, bool? offers, bool? streak}) async {
+    final user = _currentUser;
+    if (user == null) return;
+    final epoch = _sessionEpoch;
+    final seq = ++_preferencesSeq;
+    bool current() =>
+        epoch == _sessionEpoch &&
+        seq == _preferencesSeq &&
+        _currentUser?.id == user.id;
+    final patch = {
+      if (study != null) 'study': study,
+      if (offers != null) 'offers': offers,
+      if (streak != null) 'streak': streak,
+    };
+    if (patch.isEmpty) return;
+    if (syncPostLoginWithServer) {
+      final result = await _client.put(ApiConstants.notificationPreferences,
+          auth: true, body: patch);
+      if (patch.entries.any((entry) => result?[entry.key] != entry.value)) {
+        throw StateError('Push preferences were not confirmed');
+      }
+    }
+    if (!current()) return;
+    if (study != null) await _store.write(studyPushKey(user.id), study);
+    if (!current()) return;
+    if (offers != null) await _store.write(offersPushKey(user.id), offers);
+    if (!current()) return;
+    if (streak != null) {
+      final updated = _currentUser!.copyWith(remindersEnabled: streak);
+      await _saveOnboardingPrefs(updated);
+      if (current()) await _persistUser(updated);
+    } else {
+      notifyListeners();
+    }
+    if (current() && patch.containsValue(true)) unawaited(syncPushToken());
   }
 
   Future<void> _pullNotificationPreferences({int? epoch}) async {
@@ -1253,8 +1825,22 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
           _currentUser == null) {
         return;
       }
-      final enabled = jBool(json['study'], _currentUser!.remindersEnabled) ||
-          jBool(json['streak'], _currentUser!.remindersEnabled);
+      final study = json['study'];
+      final offers = json['offers'];
+      if (study is bool || offers is bool) {
+        final id = _currentUser!.id;
+        await Future.wait([
+          if (study is bool) _store.write(studyPushKey(id), study),
+          if (offers is bool) _store.write(offersPushKey(id), offers),
+        ]);
+        if (activeEpoch != _sessionEpoch ||
+            prefSeq != _preferencesSeq ||
+            _currentUser == null) {
+          return;
+        }
+        notifyListeners();
+      }
+      final enabled = jBool(json['streak'], _currentUser!.remindersEnabled);
       if (enabled != _currentUser!.remindersEnabled) {
         final updated = _currentUser!.copyWith(remindersEnabled: enabled);
         await _saveOnboardingPrefs(updated);
@@ -1366,17 +1952,50 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     return null;
   }
 
-  Future<void> _syncGamificationSnapshot({int? epoch}) async {
+  Future<void> _syncGamificationSnapshot(
+      {int? epoch, bool strict = false}) async {
+    final track = _currentUser?.activeTrackId;
     final activeEpoch = epoch ?? _sessionEpoch;
     try {
       final json =
           await _client.get(ApiConstants.gamificationProfile, auth: true);
+      if (track != _currentUser?.activeTrackId) return;
+      if (strict &&
+          (json == null ||
+              json['totalXp'] is! num ||
+              (json['userId'] != null && json['userId'] != _currentUser?.id))) {
+        throw const FormatException('Incomplete gamification profile');
+      }
       if (activeEpoch != _sessionEpoch ||
           json == null ||
           _currentUser == null) {
         return;
       }
       final totalXp = jInt(json['totalXp'], _currentUser!.xpPoints);
+      final label = jStr(json['rankLabel'])?.trim();
+      final nextRank = label == null || label.isEmpty
+          ? null
+          : (
+              epoch: activeEpoch,
+              track: _currentUser!.activeTrackId,
+              xp: totalXp,
+              label: label,
+              threshold: jIntOrNull(json['nextThreshold'])
+            );
+      final rawTier = (jStr(json['rankTier']) ??
+              jStr(json['leagueTier']) ??
+              jStr(json['tier']))
+          ?.trim();
+      final nextLeagueTier = rawTier == null || rawTier.isEmpty
+          ? null
+          : (
+              epoch: activeEpoch,
+              track: _currentUser!.activeTrackId,
+              tier: rawTier,
+            );
+      final rankChanged = _rank != nextRank || _leagueTier != nextLeagueTier;
+      _rank = nextRank;
+      _leagueTier = nextLeagueTier;
       final streak = jInt(json['currentStreak'], _currentUser!.streakDays);
       final normalizedStreak = streak < 0 ? 0 : streak;
       final longest = jInt(json['longestStreak'], _currentUser!.longestStreak);
@@ -1386,7 +2005,8 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       final registeredAt = DateTime.tryParse(jStr(json['registeredAt']) ?? '');
       final followers =
           jInt(json['followerCount'] ?? json['followersCount'], -1);
-      if ((registeredAt != null &&
+      if (rankChanged ||
+          (registeredAt != null &&
               registeredAt != _currentUser!.registeredAt) ||
           (followers >= 0 && followers != _currentUser!.followerCount) ||
           longest != _currentUser!.longestStreak ||
@@ -1409,7 +2029,9 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
           notifyListeners();
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      if (strict) rethrow;
+    }
   }
 
   Future<void> _registerDevice() async {
@@ -1433,7 +2055,7 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       await _client.put(
         ApiConstants.notificationPreferences,
         auth: true,
-        body: {'streak': enabled, 'study': enabled},
+        body: {'streak': enabled},
       );
     } catch (_) {}
   }
@@ -1461,6 +2083,8 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   Future<void> _fetchAndSyncPushToken(int epoch) async {
     try {
       final messaging = FirebaseMessaging.instance;
+      await messaging.setAutoInitEnabled(true);
+      if (epoch != _sessionEpoch) return;
       if (defaultTargetPlatform == TargetPlatform.iOS) {
         // APNs registration can finish after Flutter and Firebase initialize.
         var apnsToken = await messaging.getAPNSToken();
@@ -1488,23 +2112,30 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   }
 
   /// Registers a fresh or refreshed FCM token for the signed-in user.
-  Future<void> syncPushTokenValue(String token) async {
+  Future<void> syncPushTokenValue(String token) {
     if (!syncPostLoginWithServer ||
         kIsWeb ||
         token.isEmpty ||
         !isAuthenticated) {
-      return;
+      return Future.value();
     }
     final epoch = _sessionEpoch;
+    final future = _registerPushTokenValue(token, epoch);
+    _pushRegistrations[future] = token;
+    return future.whenComplete(() => _pushRegistrations.remove(future));
+  }
+
+  Future<void> _registerPushTokenValue(String token, int epoch) async {
     try {
+      await _registerDevice();
+      if (epoch != _sessionEpoch || !isAuthenticated) return;
       await _client.post(
         ApiConstants.pushTokens,
         auth: true,
         body: {
           'token': token,
-          'platform': defaultTargetPlatform == TargetPlatform.iOS
-              ? 'IOS'
-              : 'ANDROID',
+          'platform':
+              defaultTargetPlatform == TargetPlatform.iOS ? 'IOS' : 'ANDROID',
           'locale': 'az',
         },
       );
@@ -1514,7 +2145,7 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     } catch (error) {
       if (kDebugMode) {
         final reason = error is ApiException ? error.status : error.runtimeType;
-        debugPrint('Could not register push token with Hazır Ol: $reason');
+        debugPrint('Could not register push token with HazırOl: $reason');
       }
     }
   }
@@ -1614,20 +2245,45 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     notifyListeners();
   }
 
-  Future<void> _clearLocalSession() async {
-    _sessionEpoch++;
+  Future<void> _clearLocalSession({UserProfile? deletedUser}) async {
+    final epoch = ++_sessionEpoch;
     _accessToken = null;
     _refreshToken = null;
+    _accessTokenExpiresAt = null;
+    _expiryUsesServerClock = false;
+    _pendingTokenPersist = false;
     _currentUser = null;
+    _rank = null;
+    _leagueTier = null;
     _pendingRegistration = null;
     _pendingLogin = null;
-    await _store.remove(_accessTokenKey);
-    await _store.remove(_refreshTokenKey);
-    await _store.remove(_activeTrackKey);
-    await _store.remove(_userKey);
-    await _store.remove(_fcmTokenKey);
-    await _store.remove(_pendingOtpKey);
-    notifyListeners();
+    // A failed Keychain deletion must not skip the remaining credentials or
+    // hide a confirmed server-side account deletion from the app shell.
+    try {
+      await Future.wait([
+        for (final key in [
+          _accessTokenKey,
+          _refreshTokenKey,
+          _activeTrackKey,
+          _userKey,
+          _fcmTokenKey,
+          _pendingOtpKey,
+        ])
+          Future<void>.sync(() => _store.remove(key)),
+        if (deletedUser != null) _purgeDeletedProfile(deletedUser),
+      ]);
+    } catch (error) {
+      logIgnoredError('api_auth_repository.clear_local_session', error);
+      if (epoch == _sessionEpoch) {
+        final status = _sessionMessage ?? 'Sessiya bağlandı.';
+        _sessionMessage = '$status Cihazdakı bəzi məlumatları silmək alınmadı.';
+      }
+    } finally {
+      if (epoch == _sessionEpoch) {
+        _notifyTokenChanged();
+        if (!_disposed) notifyListeners();
+      }
+    }
   }
 
   _SavedPendingOtp? _readPendingOtpFor(String email) {
@@ -1666,111 +2322,4 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
         List.generate(5, (_) => rng.nextInt(36).toRadixString(36)).join();
     return '${clean}_$suffix';
   }
-}
-
-class _SavedPendingOtp {
-  const _SavedPendingOtp({
-    required this.dailyGoalQuestions,
-    required this.experienceLevel,
-    required this.remindersEnabled,
-    this.initialXp = 0,
-    this.trackId,
-    this.diagnosticScorePercent,
-  });
-
-  final String? trackId;
-  final int dailyGoalQuestions;
-  final int? diagnosticScorePercent;
-  final ExperienceLevel experienceLevel;
-  final int initialXp;
-  final bool remindersEnabled;
-
-  _OnboardingPrefs toOnboardingPrefs() => _OnboardingPrefs(
-        dailyGoalQuestions: dailyGoalQuestions,
-        diagnosticScorePercent: diagnosticScorePercent,
-        experienceLevel: experienceLevel,
-        initialXp: initialXp,
-        remindersEnabled: remindersEnabled,
-      );
-}
-
-class _PendingRegistration {
-  const _PendingRegistration({
-    required this.name,
-    required this.surname,
-    required this.email,
-    required this.password,
-    required this.trackId,
-    required this.dailyGoalQuestions,
-    required this.experienceLevel,
-    required this.remindersEnabled,
-    this.initialXp = 0,
-    this.diagnosticScorePercent,
-  });
-
-  final String name;
-  final String surname;
-  final String email;
-  final String password;
-  final String trackId;
-  final int dailyGoalQuestions;
-  final ExperienceLevel experienceLevel;
-  final int initialXp;
-  final bool remindersEnabled;
-  final int? diagnosticScorePercent;
-}
-
-class _PendingLogin {
-  const _PendingLogin({required this.email, required this.password});
-  final String email;
-  final String password;
-}
-
-class _OnboardingPrefs {
-  const _OnboardingPrefs({
-    required this.dailyGoalQuestions,
-    required this.experienceLevel,
-    required this.remindersEnabled,
-    this.initialXp = 0,
-    this.diagnosticScorePercent,
-  });
-
-  final int dailyGoalQuestions;
-  final int? diagnosticScorePercent;
-  final ExperienceLevel experienceLevel;
-  final int initialXp;
-  final bool remindersEnabled;
-}
-
-class _TrackEnrollmentDto {
-  const _TrackEnrollmentDto({required this.trackId, required this.active});
-  final String trackId;
-  final bool active;
-
-  factory _TrackEnrollmentDto.fromJson(Map<String, dynamic> json) =>
-      _TrackEnrollmentDto(
-        trackId: jStr(json['trackId']) ?? '',
-        active: jBool(json['active']),
-      );
-}
-
-class _CatalogTrackDto {
-  const _CatalogTrackDto({
-    required this.id,
-    required this.code,
-    required this.name,
-    required this.ordinal,
-  });
-  final String id;
-  final String code;
-  final String name;
-  final int ordinal;
-
-  factory _CatalogTrackDto.fromJson(Map<String, dynamic> json) =>
-      _CatalogTrackDto(
-        id: jStr(json['id']) ?? '',
-        code: jStr(json['code']) ?? '',
-        name: jStr(json['name']) ?? '',
-        ordinal: jInt(json['ordinal']),
-      );
 }

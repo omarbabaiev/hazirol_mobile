@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
@@ -15,6 +17,7 @@ class NetworkImageView extends StatefulWidget {
   const NetworkImageView({
     super.key,
     required this.url,
+    this.onLoaded,
     this.maxHeight = 200,
     this.borderRadius = AppRadius.md,
     this.enableZoom = true,
@@ -22,6 +25,7 @@ class NetworkImageView extends StatefulWidget {
   });
 
   final String? url;
+  final VoidCallback? onLoaded;
   final double maxHeight;
   final double borderRadius;
   final bool enableZoom;
@@ -79,12 +83,41 @@ class NetworkImageView extends StatefulWidget {
 
 class _NetworkImageViewState extends State<NetworkImageView> {
   int _retryCount = 0;
+  bool _didAutoRefresh = false;
 
-  void _retry(Uri uri, Map<String, String>? headers) {
+  Future<void> _retry(Uri uri, Map<String, String>? headers) async {
     PaintingBinding.instance.imageCache.evict(
       NetworkImage(uri.toString(), headers: headers),
     );
+    final auth = AppScope.maybeOf(context)?.authRepository;
+    if (headers != null && auth is ApiAuthRepository && auth.hasRefreshToken) {
+      await auth.ensureValidAccessToken();
+    }
+    if (!mounted) return;
     setState(() => _retryCount++);
+  }
+
+  void _maybeRefreshAndRetry(Uri uri, Map<String, String>? headers) {
+    if (_didAutoRefresh || headers == null) return;
+    final auth = AppScope.maybeOf(context)?.authRepository;
+    if (auth is! ApiAuthRepository ||
+        !auth.hasRefreshToken ||
+        !auth.isAccessTokenExpiringSoon) {
+      return;
+    }
+    _didAutoRefresh = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(() async {
+        final ok = await auth.ensureValidAccessToken();
+        if (!mounted || !ok) return;
+        PaintingBinding.instance.imageCache.evict(
+          NetworkImage(uri.toString(), headers: headers),
+        );
+        if (!mounted) return;
+        setState(() => _retryCount++);
+      }());
+    });
   }
 
   @override
@@ -111,14 +144,26 @@ class _NetworkImageViewState extends State<NetworkImageView> {
           fit: BoxFit.contain,
           cacheHeight: cacheHeight,
           semanticLabel: widget.semanticLabel,
-          loadingBuilder: (context, child, progress) {
-            if (progress == null) return child;
+          frameBuilder: (context, child, frame, synchronous) {
+            if (frame != null) {
+              if (widget.onLoaded != null && frame == 0) {
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && NetworkImageView.resolveUri(widget.url) == uri) {
+                    widget.onLoaded?.call();
+                  }
+                });
+              }
+              return child;
+            }
             return IziImageSkeleton(
               height: widget.maxHeight.clamp(64.0, 120.0),
               borderRadius: widget.borderRadius,
             );
           },
-          errorBuilder: (_, __, ___) => _brokenBox(context, uri, headers),
+          errorBuilder: (_, __, ___) {
+            _maybeRefreshAndRetry(uri, headers);
+            return _brokenBox(context, uri, headers);
+          },
         ),
       ),
     );
@@ -228,6 +273,10 @@ class _NetworkImageViewState extends State<NetworkImageView> {
                   headers: headers,
                   fit: BoxFit.contain,
                   semanticLabel: widget.semanticLabel,
+                  frameBuilder: (_, child, frame, synchronous) => frame == null
+                      ? IziImageSkeleton(height: widget.maxHeight)
+                      : child,
+                  errorBuilder: (_, __, ___) => _brokenBox(context, null, null),
                 ),
               ),
             ),

@@ -24,8 +24,8 @@ object IziNotificationRenderer {
     private const val TAG = "IziNotifRenderer"
 
     const val PUSH_CHANNEL_ID = "hazirol_push_v2"
-    const val PUSH_CHANNEL_NAME = "Hazır Ol bildirişləri"
-    const val PUSH_CHANNEL_DESC = "Hazır Ol tədris və sınaq bildirişləri"
+    const val PUSH_CHANNEL_NAME = "HazırOl bildirişləri"
+    const val PUSH_CHANNEL_DESC = "HazırOl tədris və sınaq bildirişləri"
 
     const val STUDY_CHANNEL_ID = "daily_study_v2"
     const val STUDY_CHANNEL_NAME = "Gündəlik məşq"
@@ -185,7 +185,7 @@ object IziNotificationRenderer {
             val expanded = RemoteViews(context.packageName, R.layout.izi_notification_expanded).apply {
                 setTextViewText(
                     R.id.izi_notif_badge,
-                    if (isReminder) "İzi • Gündəlik məşq" else "İzi • Hazır Ol"
+                    if (isReminder) "İzi • Gündəlik məşq" else "İzi • HazırOl"
                 )
                 setTextViewText(R.id.izi_notif_title, title)
                 setTextViewText(R.id.izi_notif_body, body)
@@ -220,8 +220,8 @@ object IziNotificationRenderer {
     }
 
     private fun buildLaunchIntent(context: Context, payload: String?, action: String?): Intent {
-        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-            ?: Intent(context, MainActivity::class.java)
+        // A notification can outlive the launcher alias that was active when posted.
+        val intent = Intent(context, MainActivity::class.java).setAction(Intent.ACTION_MAIN)
         intent.flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
         if (!payload.isNullOrEmpty()) {
             intent.putExtra(EXTRA_PAYLOAD, payload)

@@ -116,6 +116,7 @@ class EnergyTopBarBadge extends StatelessWidget {
     required this.showDot,
     required this.onTap,
     this.compact = false,
+    this.countColor,
     this.buttonKey = const Key('top_bar_energy_button'),
   });
 
@@ -124,6 +125,7 @@ class EnergyTopBarBadge extends StatelessWidget {
   final bool showDot;
   final VoidCallback onTap;
   final bool compact;
+  final Color? countColor;
   final Key buttonKey;
 
   @override
@@ -163,7 +165,7 @@ class EnergyTopBarBadge extends StatelessWidget {
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                     fontSize: compact ? 13 : 15,
                     fontWeight: FontWeight.w700,
-                    color: EnergyColors.pinkInk(p.brightness),
+                    color: countColor ?? EnergyColors.pinkInk(p.brightness),
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                 ),

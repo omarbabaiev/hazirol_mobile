@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
@@ -19,6 +20,21 @@ abstract final class AppRadius {
   static const double lg = 20;
   static const double xl = 24;
   static const double pill = 999;
+}
+
+/// Shared by leaderboard entries, shop items and diamond transactions.
+extension IziListTypography on TextTheme {
+  TextStyle get listTitle =>
+      titleMedium!.copyWith(fontSize: 17, fontWeight: FontWeight.w600);
+
+  TextStyle get compactValue =>
+      labelLarge!.copyWith(fontSize: 14, fontWeight: FontWeight.w600);
+
+  TextStyle get sectionLabel => labelLarge!.copyWith(
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+        letterSpacing: .9,
+      );
 }
 
 abstract final class AppTheme {
@@ -61,7 +77,7 @@ abstract final class AppTheme {
           displayLarge: displayWordmarkStyle,
           headlineMedium: baseTextTheme.headlineMedium?.copyWith(
             fontSize: 26,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w600,
             letterSpacing: -0.4,
             height: 1.2,
           ),
@@ -102,6 +118,11 @@ abstract final class AppTheme {
         );
 
     return base.copyWith(
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+      }),
       textTheme: textTheme,
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -115,6 +136,7 @@ abstract final class AppTheme {
             const Icon(PhosphorIconsBold.x, size: 28),
       ),
       appBarTheme: AppBarTheme(
+        titleTextStyle: textTheme.headlineMedium,
         backgroundColor: palette.canvas,
         foregroundColor: palette.ink,
         elevation: 0,

@@ -123,10 +123,10 @@ void main() {
     expect(find.text('Dondurma işlədildi'), findsOneWidget);
     expect(find.text('Seriya hədəfi'), findsOneWidget);
     expect(find.text('4 / 7 gün · 3 gün qalıb'), findsOneWidget);
-    expect(find.text('İzi Elita'), findsOneWidget);
+    expect(find.text('HazırOl Elita'), findsOneWidget);
     expect(
       find.text(
-        '7 günlük seriya toplayaraq İzi Elitaya qoşul və eksklüziv nişanlara sahib ol.',
+        '7 günlük seriya toplayaraq HazırOl Elitaya qoşul və eksklüziv nişanlara sahib ol.',
       ),
       findsOneWidget,
     );
@@ -177,7 +177,7 @@ void main() {
   });
 
   testWidgets(
-      'StreakScreen unlocks İzi Elita at 7+ days and handles narrow light viewport at 1.5x text scale',
+      'StreakScreen unlocks HazırOl Elita at 7+ days and handles narrow light viewport at 1.5x text scale',
       (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(320, 640);
@@ -214,7 +214,7 @@ void main() {
     expect(find.text('9 / 14 gün · 5 gün qalıb'), findsOneWidget);
     expect(
       find.text(
-        'Təbriklər! İzi Elitadasan. Ən uzun seriyan: 12 gün. Yeni hədəflərlə davam et.',
+        'Təbriklər! HazırOl Elitadasan. Ən uzun seriyan: 12 gün. Yeni hədəflərlə davam et.',
       ),
       findsOneWidget,
     );

@@ -26,6 +26,9 @@ typedef TokenProvider = String? Function();
 typedef TrackIdProvider = String? Function();
 typedef DeviceIdProvider = String? Function();
 
+/// Prepares/refreshes auth credentials before an authenticated request if needed.
+typedef TokenPreparer = Future<void> Function();
+
 /// Returns `true` when a new access token was stored, `false` when the
 /// session is definitively invalid. Throws on transient failures so the caller
 /// surfaces the error without ending the session.
@@ -36,6 +39,7 @@ class ApiClient {
     required this.tokenProvider,
     this.trackIdProvider,
     this.deviceIdProvider,
+    this.tokenPreparer,
     this.tokenRefresher,
     this.onSessionExpired,
     this.onSessionReplaced,
@@ -49,6 +53,7 @@ class ApiClient {
   final TokenProvider tokenProvider;
   final TrackIdProvider? trackIdProvider;
   final DeviceIdProvider? deviceIdProvider;
+  TokenPreparer? tokenPreparer;
   TokenRefresher? tokenRefresher;
   VoidCallback? onSessionExpired;
   VoidCallback? onSessionReplaced;
@@ -286,20 +291,28 @@ class ApiClient {
     required Future<http.Response> Function(Map<String, String> headers) send,
     Map<String, String>? headers,
     bool auth = false,
-    bool isRetry = false,
+    bool retriedWithNewerToken = false,
+    bool hasRefreshed = false,
   }) async {
     final requestHeaders = <String, String>{
       'Accept': 'application/json',
       ...?headers,
     };
+    _applyDeviceHeader(requestHeaders);
 
     String? sentToken;
     if (auth) {
+      if (!retriedWithNewerToken &&
+          !hasRefreshed &&
+          !_isRefreshRequest(uri) &&
+          tokenPreparer != null) {
+        await tokenPreparer!();
+      }
       sentToken = tokenProvider();
       if (sentToken != null && sentToken.isNotEmpty) {
         requestHeaders['Authorization'] = 'Bearer $sentToken';
       }
-      _applyContextHeaders(requestHeaders);
+      _applyTrackHeader(requestHeaders);
     }
 
     _logRequest(method, uri, requestHeaders, null);
@@ -323,7 +336,7 @@ class ApiClient {
       }
 
       if (auth && response.statusCode == 401 && !_isRefreshRequest(uri)) {
-        if (!isRetry) {
+        if (!retriedWithNewerToken) {
           final latestToken = tokenProvider();
           if (latestToken != null &&
               latestToken.isNotEmpty &&
@@ -334,10 +347,13 @@ class ApiClient {
               send: send,
               headers: headers,
               auth: auth,
-              isRetry: true,
+              retriedWithNewerToken: true,
+              hasRefreshed: hasRefreshed,
             );
           }
+        }
 
+        if (!hasRefreshed) {
           final refreshed = await _refreshTokens();
           if (refreshed) {
             return _sendWithAuthRetry(
@@ -346,7 +362,8 @@ class ApiClient {
               send: send,
               headers: headers,
               auth: auth,
-              isRetry: true,
+              retriedWithNewerToken: true,
+              hasRefreshed: true,
             );
           }
         }
@@ -390,14 +407,17 @@ class ApiClient {
     });
   }
 
-  void _applyContextHeaders(Map<String, String> headers) {
-    final trackId = trackIdProvider?.call();
-    if (trackId != null && _uuidRegex.hasMatch(trackId)) {
-      headers.putIfAbsent('X-Track-Id', () => trackId);
-    }
+  void _applyDeviceHeader(Map<String, String> headers) {
     final deviceId = deviceIdProvider?.call();
     if (deviceId != null && deviceId.isNotEmpty && deviceId.length <= 128) {
       headers.putIfAbsent('X-Device-Id', () => deviceId);
+    }
+  }
+
+  void _applyTrackHeader(Map<String, String> headers) {
+    final trackId = trackIdProvider?.call();
+    if (trackId != null && _uuidRegex.hasMatch(trackId)) {
+      headers.putIfAbsent('X-Track-Id', () => trackId);
     }
   }
 

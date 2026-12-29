@@ -37,8 +37,8 @@ class _AnimatedAvatarState extends State<AnimatedAvatar>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final enabled =
-        TickerMode.of(context) && !MediaQuery.disableAnimationsOf(context);
+    final enabled = TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context);
     if (_active == enabled) return;
     _active = enabled;
     _pause?.cancel();
