@@ -11,6 +11,7 @@ import 'package:hazirol_mobile/data/models/question.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/network_image_view.dart';
+import 'package:hazirol_mobile/features/feed/question_image_card.dart';
 
 /// Keep the answer and explanation private when sharing a challenge.
 Future<void> shareQuestion(
@@ -28,50 +29,89 @@ Future<void> shareQuestion(
       ? '$header\n\n${question.prompt}'
       : '$header\n\n${question.prompt}\n\n$optionsText';
   final images = <ImageProvider>[];
-  Widget illustration(String url, double height) {
-    final uri = NetworkImageView.resolveUri(url);
-    const missing =
-        Icon(Icons.broken_image_outlined, color: AppColors.lightText);
-    if (uri == null) return missing;
-    final image = NetworkImage(uri.toString(),
-        headers: NetworkImageView.headersFor(context, uri));
-    images.add(image);
-    return Image(
-        image: image,
-        height: height,
-        fit: BoxFit.contain,
-        errorBuilder: (_, __, ___) => missing);
+  if (question.imageUrl?.trim().isNotEmpty == true) {
+    final uri = NetworkImageView.resolveUri(question.imageUrl!);
+    if (uri != null) {
+      images.add(NetworkImage(
+        uri.toString(),
+        headers: NetworkImageView.headersFor(context, uri),
+      ));
+    }
+  }
+  for (final option in question.options) {
+    if (option.imageUrl?.trim().isNotEmpty == true) {
+      final uri = NetworkImageView.resolveUri(option.imageUrl!);
+      if (uri != null) {
+        images.add(NetworkImage(
+          uri.toString(),
+          headers: NetworkImageView.headersFor(context, uri),
+        ));
+      }
+    }
   }
 
-  await showIziShare(context,
-      heading: 'Sualı paylaş',
-      title: question.prompt,
-      message: message,
-      images: images,
-      art: question.imageUrl?.trim().isNotEmpty == true
-          ? illustration(question.imageUrl!, 90)
-          : null,
-      body: Column(children: [
-        for (final option in question.options)
-          Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(children: [
-                CircleAvatar(
-                    radius: 14,
-                    backgroundColor: AppColors.primaryLight,
-                    child: Text(option.id,
-                        style: const TextStyle(
-                            color: AppColors.lightText,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold))),
-                const SizedBox(width: 10),
-                Expanded(
-                    child: Text(option.text,
-                        style: const TextStyle(fontSize: 18))),
-                if (option.imageUrl?.trim().isNotEmpty == true)
-                  Flexible(child: illustration(option.imageUrl!, 56)),
-              ])),
-      ]));
+  final cardOptions = [
+    for (final option in question.options)
+      QuestionCardOption(
+        label: option.id,
+        text: option.text,
+        imageUrl: option.imageUrl,
+      ),
+  ];
+  final deps = AppScope.maybeOf(context);
+  final social = deps?.socialRepository;
+  final canShareToFeed = social != null &&
+      deps?.authRepository.currentUser != null &&
+      question.id.trim().isNotEmpty;
+
+  Future<void> publishToFeed() async {
+    if (social == null) return;
+    try {
+      await social.shareQuestionToFeed(
+        questionId: question.id,
+        quizTitle: quizTitle,
+      );
+      if (context.mounted) {
+        showIziNotice(context, 'Sual lentə paylaşıldı!', success: true);
+      }
+    } on ApiException catch (e) {
+      if (context.mounted) showIziNotice(context, e.message);
+    } catch (_) {
+      if (context.mounted) {
+        showIziNotice(context, 'Sual lentə paylaşılmadı. Yenidən cəhd et.');
+      }
+    }
+  }
+
+  await showIziShare(
+    context,
+    heading: 'Sualı paylaş',
+    title: question.prompt,
+    message: message,
+    images: images,
+    squareCard: QuestionCardSurface(
+      fixedWidth: 360,
+      badgeText: quizTitle?.trim().isNotEmpty == true
+          ? 'HazırOl · ${quizTitle!.trim()}'
+          : 'HazırOl · Sual',
+      prompt: question.prompt,
+      options: cardOptions,
+      imageUrl: question.imageUrl,
+    ),
+    extraAction: canShareToFeed
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: TactileButton(
+              label: 'Lentə şəkil kimi paylaş',
+              icon: Icons.dynamic_feed_rounded,
+              onPressed: () async {
+                Navigator.of(context).pop();
+                await publishToFeed();
+              },
+            ),
+          )
+        : null,
+  );
 }
 
 /// Shows the question report picker (submitting to backend in API mode,

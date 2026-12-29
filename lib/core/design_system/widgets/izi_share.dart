@@ -19,6 +19,7 @@ Future<void> showIziShare(
   Widget? body,
   Widget? squareCard,
   Widget? storyCard,
+  Widget? extraAction,
   String? subject,
   List<ImageProvider> images = const [],
 }) async {
@@ -38,6 +39,7 @@ Future<void> showIziShare(
       subject: subject,
       images: images,
       storyCard: storyCard,
+      extraAction: extraAction,
       card: squareCard ??
           _ShareCard(title: title, detail: detail, art: art, body: body),
     ),
@@ -67,12 +69,14 @@ class _ShareDialog extends StatefulWidget {
       required this.subject,
       required this.card,
       this.storyCard,
+      this.extraAction,
       required this.images});
   final Animation<double> animation;
   final String heading, message;
   final String? subject;
   final Widget card;
   final Widget? storyCard;
+  final Widget? extraAction;
   final List<ImageProvider> images;
 
   @override
@@ -245,6 +249,7 @@ class _ShareDialogState extends State<_ShareDialog> {
                           fontWeight: FontWeight.w800,
                           color: p.muted))),
               const SizedBox(height: 14),
+              if (widget.extraAction != null) widget.extraAction!,
               LayoutBuilder(
                   builder: (_, bounds) => Wrap(runSpacing: 24, children: [
                         for (final target in _Target.values)

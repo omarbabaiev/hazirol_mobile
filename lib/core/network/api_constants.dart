@@ -186,6 +186,8 @@ abstract final class ApiConstants {
 
   // Social
   static const socialFeed = '$_v1/social/feed';
+  static const socialFeedHead = '$_v1/social/feed/head';
+  static const socialPostShareQuestion = '$_v1/social/posts/share-question';
   static String socialPost(String postId) =>
       '$_v1/social/posts/${Uri.encodeComponent(postId)}';
   static const socialStories = '$_v1/social/stories';
@@ -198,6 +200,19 @@ abstract final class ApiConstants {
       '$_v1/social/posts/${Uri.encodeComponent(postId)}/answer';
   static String socialPostKudos(String postId) =>
       '$_v1/social/posts/${Uri.encodeComponent(postId)}/kudos';
+  static String socialPostComments(String postId) =>
+      '$_v1/social/posts/${Uri.encodeComponent(postId)}/comments';
+  static String socialPostComment(String postId, String commentId) =>
+      '$_v1/social/posts/${Uri.encodeComponent(postId)}/comments/${Uri.encodeComponent(commentId)}';
+  static const socialFriendStreaks = '$_v1/social/friend-streaks';
+  static String socialFriendStreakInvite(String userId) =>
+      '$_v1/social/friend-streaks/${Uri.encodeComponent(userId)}';
+  static String socialFriendStreakAccept(String streakId) =>
+      '$_v1/social/friend-streaks/${Uri.encodeComponent(streakId)}/accept';
+  static String socialFriendStreak(String streakId) =>
+      '$_v1/social/friend-streaks/${Uri.encodeComponent(streakId)}';
+  static String socialFriendStreakNudge(String streakId) =>
+      '$_v1/social/friend-streaks/${Uri.encodeComponent(streakId)}/nudge';
   static const socialSuggestions = '$_v1/social/suggestions';
   static const socialSuggestionsHidden = '$_v1/social/suggestions/hidden';
   static String socialSuggestionHidden(String userId) =>

@@ -647,6 +647,59 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                         _loading || _busy ? null : _toggleFollow,
                                   ),
                           ),
+                          if (!isBlocked && _following && followsMe) ...[
+                            const SizedBox(width: 12),
+                            IconButton(
+                              tooltip: 'Ortaq seriya başlat',
+                              onPressed: _busy
+                                  ? null
+                                  : () async {
+                                      setState(() => _busy = true);
+                                      try {
+                                        final res = await widget.social
+                                            .inviteFriendStreak(person.userId);
+                                        if (!context.mounted) return;
+                                        showIziNotice(
+                                          context,
+                                          res.isActive
+                                              ? 'Ortaq seriyanız artıq aktivdir! 🔥'
+                                              : 'Ortaq seriya dəvəti göndərildi! 🔥',
+                                          success: true,
+                                        );
+                                      } on ApiException catch (e) {
+                                        if (context.mounted) {
+                                          showIziNotice(context, e.message);
+                                        }
+                                      } catch (_) {
+                                        if (context.mounted) {
+                                          showIziNotice(context,
+                                              'Dəvət göndərilmədi. Yenidən cəhd et.');
+                                        }
+                                      } finally {
+                                        if (mounted) {
+                                          setState(() => _busy = false);
+                                        }
+                                      }
+                                    },
+                              icon: const Icon(
+                                Icons.local_fire_department_rounded,
+                                size: 28,
+                                color: AppColors.iziOrange,
+                              ),
+                              style: IconButton.styleFrom(
+                                minimumSize: const Size.square(54),
+                                backgroundColor: palette.surface,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(16),
+                                  side: BorderSide(
+                                    color: AppColors.iziOrange
+                                        .withValues(alpha: 0.6),
+                                    width: 2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
                           if (canShowQr) ...[
                             const SizedBox(width: 12),
                             IconButton(

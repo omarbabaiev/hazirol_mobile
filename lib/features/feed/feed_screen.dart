@@ -1,6 +1,8 @@
 import 'package:hazirol_mobile/app/app_scope.dart';
-import 'package:hazirol_mobile/core/app_haptics.dart';
+import 'package:hazirol_mobile/features/feed/feed_reaction.dart';
 import 'package:hazirol_mobile/features/feed/izi_like_burst.dart';
+import 'package:hazirol_mobile/features/feed/question_image_card.dart';
+import 'package:hazirol_mobile/features/feed/reaction_picker.dart';
 import 'package:hazirol_mobile/features/profile/profile_friends.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
@@ -112,6 +114,7 @@ class _FeedScreenState extends State<FeedScreen> {
                     child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 600),
               child: ListView(
+                  addAutomaticKeepAlives: false,
                   padding: const EdgeInsets.only(bottom: 24),
                   children: [
                     const Padding(
@@ -121,7 +124,10 @@ class _FeedScreenState extends State<FeedScreen> {
                     _Stories(onFindFriends: () => showFriendSearch(context)),
                     for (final post in _Post.values) ...[
                       Divider(color: p.border, height: 16, thickness: 1.5),
-                      _PostCard(post: post, following: following[post.author]!),
+                      RepaintBoundary(
+                        child: _PostCard(
+                            post: post, following: following[post.author]!),
+                      ),
                     ],
                   ]),
             ))),
@@ -165,155 +171,156 @@ class _PostCard extends StatefulWidget {
   State<_PostCard> createState() => _PostCardState();
 }
 
-class _PostCardState extends State<_PostCard>
-    with AutomaticKeepAliveClientMixin {
-  bool liked = false;
-  int bursts = 0;
-  Offset tap = Offset.zero;
+class _PostCardState extends State<_PostCard> {
+  FeedReaction? _reaction;
+  int _bursts = 0;
+  FeedReaction _burstReaction = FeedReaction.love;
+  Offset _tap = Offset.zero;
 
-  @override
-  bool get wantKeepAlive => true;
-
-  void share() {
+  void _share() {
     final post = widget.post;
     final content = post == _Post.question
-        ? '2x + 6 = 16 olarsa, x neçədir?'
+        ? FeedQuestion.prompt
         : '${post.author.name} · ${post.message}';
-    showIziShare(context,
-        heading: 'Dostla paylaş',
-        title: content,
-        art: Image.asset('assets/images/izi_map_read.png', height: 125),
-        message: 'İzi · Nümunə: $content\nhttps://hazirol.az');
+    showIziShare(
+      context,
+      heading: 'Dostla paylaş',
+      title: content,
+      squareCard: post == _Post.question
+          ? const QuestionCardSurface(
+              fixedWidth: 360,
+              badgeText: 'Riyaziyyat · Orta',
+              prompt: FeedQuestion.prompt,
+              options: FeedQuestion.options,
+            )
+          : null,
+      art: post == _Post.question
+          ? null
+          : Image.asset('assets/images/izi_map_read.png', height: 125),
+      message: 'İzi · Nümunə: $content\nhttps://hazirol.az',
+    );
   }
 
-  void _recordDoubleTap(TapDownDetails details) {
-    final box = context.findRenderObject() as RenderBox?;
-    tap = box == null
-        ? details.localPosition
-        : box.globalToLocal(details.globalPosition);
-  }
-
-  void _handleDoubleTap() {
-    AppHaptics.success();
+  void _triggerReaction(FeedReaction reaction, Offset pos) {
     setState(() {
-      liked = true;
-      bursts++;
+      _reaction = reaction;
+      _burstReaction = reaction;
+      _tap = pos;
+      _bursts++;
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    super.build(context);
     final post = widget.post;
     final person = post.author;
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
+    final activeColor = _reaction?.inkFor(p.brightness) ?? p.ink;
+    final borderColor = _reaction?.faceColor ?? p.border;
     return Stack(
       clipBehavior: Clip.none,
       children: [
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                GestureDetector(
-                    onDoubleTapDown: _recordDoubleTap,
-                    onDoubleTap: _handleDoubleTap,
-                    child: InkWell(
-                        onTap: () =>
-                            openProfile(context, person, widget.following),
-                        child: Row(children: [
-                          FeedAvatar(person),
-                          const SizedBox(width: 12),
-                          Expanded(
-                              child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                Text(person.name, style: theme.titleMedium),
-                                ValueListenableBuilder(
-                                    valueListenable: widget.following,
-                                    builder: (_, active, child) => Text(
-                                        '${post.time} əvvəl · ${active ? "İzləyirsən" : "Sənin üçün"}',
-                                        style: theme.bodySmall
-                                            ?.copyWith(color: p.muted))),
-                              ])),
-                          const Icon(Icons.chevron_right_rounded),
-                        ]))),
-                const SizedBox(height: 12),
-                if (post == _Post.question) ...[
-                  GestureDetector(
-                      onDoubleTapDown: _recordDoubleTap,
-                      onDoubleTap: _handleDoubleTap,
-                      child: Text(post.message, style: theme.bodyMedium)),
-                  const SizedBox(height: 10),
-                  const FeedQuestionPrompt(),
-                  const FeedQuestion(),
-                ] else
-                  Row(children: [
-                    Expanded(
-                        child: GestureDetector(
-                            onDoubleTapDown: _recordDoubleTap,
-                            onDoubleTap: _handleDoubleTap,
-                            child:
-                                Text(post.message, style: theme.titleMedium))),
-                    const SizedBox(width: 12),
-                    AppSvgIcon(post.asset!, size: 76),
-                  ]),
-              ],
+          IziReactionRegion(
+            currentReaction: _reaction,
+            onDoubleTapLike: (pos) => _triggerReaction(FeedReaction.love, pos),
+            onSelectReaction: _triggerReaction,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkWell(
+                    onTap: () => openProfile(context, person, widget.following),
+                    child: Row(children: [
+                      FeedAvatar(person),
+                      const SizedBox(width: 12),
+                      Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Text(person.name, style: theme.titleMedium),
+                            ValueListenableBuilder(
+                                valueListenable: widget.following,
+                                builder: (_, active, child) => Text(
+                                    '${post.time} əvvəl · ${active ? "İzləyirsən" : "Sənin üçün"}',
+                                    style: theme.bodySmall
+                                        ?.copyWith(color: p.muted))),
+                          ])),
+                      const Icon(Icons.chevron_right_rounded),
+                    ]),
+                  ),
+                  const SizedBox(height: 12),
+                  if (post == _Post.question) ...[
+                    Text(post.message, style: theme.bodyMedium),
+                    const SizedBox(height: 10),
+                    const FeedQuestion(),
+                  ] else
+                    Row(children: [
+                      Expanded(
+                          child: Text(post.message, style: theme.titleMedium)),
+                      const SizedBox(width: 12),
+                      AppSvgIcon(post.asset!, size: 76),
+                    ]),
+                ],
+              ),
             ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
             child: Row(children: [
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                    foregroundColor: liked
-                        ? (p.brightness == Brightness.dark
-                            ? AppColors.error
-                            : const Color(0xFFC62828))
-                        : p.ink,
-                    side: BorderSide(
-                        color: liked
-                            ? (p.brightness == Brightness.dark
-                                ? AppColors.error
-                                : const Color(0xFFC62828))
-                            : p.border,
-                        width: 2)),
-                onPressed: () => setState(() => liked = !liked),
-                icon: AnimatedSwitcher(
+              IziReactionRegion(
+                currentReaction: _reaction,
+                onSelectReaction: _triggerReaction,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                      foregroundColor: activeColor,
+                      side: BorderSide(color: borderColor, width: 2)),
+                  onPressed: () => setState(() => _reaction =
+                      _reaction == null ? FeedReaction.love : null),
+                  icon: AnimatedSwitcher(
                     duration: MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
                         : const Duration(milliseconds: 220),
                     transitionBuilder: (child, animation) =>
                         ScaleTransition(scale: animation, child: child),
-                    child: Icon(
-                        liked
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        key: ValueKey(liked),
-                        semanticLabel: liked ? 'Bəyənməni sil' : 'Bəyən')),
-                label: Text('${post.likes + (liked ? 1 : 0)}'),
+                    child: _reaction != null
+                        ? Text(_reaction!.emoji,
+                            key: ValueKey(_reaction),
+                            style: const TextStyle(fontSize: 18))
+                        : Icon(Icons.favorite_border_rounded,
+                            key: const ValueKey('none'),
+                            semanticLabel: 'Bəyən'),
+                  ),
+                  label: Text('${post.likes + (_reaction != null ? 1 : 0)}'),
+                ),
               ),
               const SizedBox(width: 8),
               IconButton.outlined(
                   tooltip: 'Paylaş',
-                  onPressed: share,
+                  onPressed: _share,
                   style: IconButton.styleFrom(
                       side: BorderSide(color: p.border, width: 2)),
                   icon: const Icon(Icons.ios_share_rounded, size: 20)),
               Expanded(
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onDoubleTapDown: _recordDoubleTap,
-                  onDoubleTap: _handleDoubleTap,
+                child: IziReactionRegion(
+                  currentReaction: _reaction,
+                  onDoubleTapLike: (pos) =>
+                      _triggerReaction(FeedReaction.love, pos),
+                  onSelectReaction: _triggerReaction,
                   child: const SizedBox(height: 44),
                 ),
               ),
             ]),
           ),
         ]),
-        if (bursts > 0) IziLikeBurst(burstId: bursts, position: tap),
+        if (_bursts > 0)
+          IziLikeBurst(
+            burstId: _bursts,
+            position: _tap,
+            reaction: _burstReaction,
+          ),
       ],
     );
   }

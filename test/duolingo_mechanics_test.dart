@@ -606,20 +606,15 @@ void main() {
     expect(store.read<List>('course_history_other'), ['track_mag']);
   });
 
-  testWidgets('Feed shows the boosted amount once for the same question',
+  testWidgets('Feed renders question as a non-interactive image card',
       (tester) async {
     start();
-    await rewards.claimGoal(day: rewards.state.day, dailySolved: () => 200);
     await show(tester,
         const Scaffold(body: SingleChildScrollView(child: FeedQuestion())));
-    await tap(tester, '5');
-    await tap(tester, 'Yoxla');
-    expect(find.text('+10 XP'), findsOneWidget);
-    await tap(tester, 'Yenidən həll et');
-    await tap(tester, '5');
-    await tap(tester, 'Yoxla');
-    expect(find.text('+10 XP'), findsNothing);
-    expect(progress.weeklyXp, 10);
+    await tester.pumpAndSettle();
+    expect(find.text('Yoxla'), findsNothing);
+    expect(find.text('Yenidən həll et'), findsNothing);
+    expect(progress.weeklyXp, 0);
   });
 
   testWidgets('Last wrong answer at one energy opens the free retry',

@@ -12,12 +12,18 @@ import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
 class _Social extends Fake implements ApiSocialRepository {
   bool fail = false;
   int marked = 0;
+  List<String> markedBatchIds = const [];
   String? opened;
   List<SocialActivityItem> items = [];
 
   @override
   Future<SocialFeedPage> getFeed({String? cursor, int size = 20}) async =>
       const SocialFeedPage(items: []);
+
+  @override
+  Future<SocialFeedHead> getFeedHead() async => SocialFeedHead(
+        unreadCount: items.where((e) => !e.read).length,
+      );
 
   @override
   Future<List<SocialStoryGroup>> getStories() async => [];
@@ -33,6 +39,16 @@ class _Social extends Fake implements ApiSocialRepository {
   @override
   Future<void> markActivityRead() async {
     marked++;
+  }
+
+  @override
+  Future<({List<String> readIds, int unreadCount})> markActivityReadBatch(
+      List<String> eventIds) async {
+    markedBatchIds = List.of(eventIds);
+    marked++;
+    final remaining =
+        items.where((e) => !e.read && !eventIds.contains(e.id)).length;
+    return (readIds: eventIds, unreadCount: remaining);
   }
 
   @override
@@ -99,6 +115,7 @@ void main() {
     final social = _Social()..items = _events();
     await _open(tester, social);
     expect(social.marked, 1);
+    expect(social.markedBatchIds, containsAll(['Qoşa xəzinə', 'Öz ritmində']));
     for (final value in [
       'Bu gün',
       'Dünən',
@@ -119,7 +136,7 @@ void main() {
     await tester.tap(find.text('Nailiyyətini təbrik etdi'));
     await tester.pumpAndSettle();
     expect(social.opened, 'a');
-    expect(find.text('Profil'), findsOneWidget);
+    expect(find.byTooltip('Profili bağla'), findsOneWidget);
   });
   testWidgets(
       'Failed activity request preserves unread dot until retry succeeds',

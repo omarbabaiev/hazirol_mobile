@@ -107,24 +107,57 @@ class _ApiActivityScreenState extends State<ApiActivityScreen> {
       }
       return;
     }
-    final unread = _items!.where((item) => !item.read);
+    final unread = _items!.where((item) => !item.read).toList();
     final blocked = widget.social.blockedIds;
+    final visibleUnreadIds = unread
+        .where((item) => !blocked.contains(item.actor?.userId))
+        .map((item) => item.id)
+        .where((id) => id.isNotEmpty)
+        .toList();
     final hidden = unread.any((item) => blocked.contains(item.actor?.userId));
     _offerReadAll = feed.unreadCount > 0 && (_more || hidden);
-    if (_more || stalled || hidden) return;
-    if (unread.length != feed.unreadCount) {
-      setState(
-          () => _footerError = 'Bildiriş siyahısı dəyişdi. Siyahını yenilə.');
+    if (visibleUnreadIds.isNotEmpty && ModalRoute.of(context)?.isCurrent == true) {
+      await _markBatchRead(visibleUnreadIds);
       return;
     }
     if (feed.unreadCount == 0) {
       widget.onRead();
-      return;
     }
-    if (ModalRoute.of(context)?.isCurrent == true) {
-      await _markAllRead();
-    } else {
-      _offerReadAll = feed.unreadCount > 0;
+  }
+
+  Future<void> _markBatchRead(List<String> ids) async {
+    if (ids.isEmpty || _marking) return;
+    setState(() => _marking = true);
+    try {
+      final result = await widget.social.markActivityReadBatch(ids);
+      if (!mounted) return;
+      final readSet = result.readIds.toSet();
+      setState(() {
+        _items = _items
+            ?.map((item) => readSet.contains(item.id)
+                ? SocialActivityItem(
+                    id: item.id,
+                    kind: item.kind,
+                    actor: item.actor,
+                    postId: item.postId,
+                    title: item.title,
+                    read: true,
+                    createdAt: item.createdAt,
+                  )
+                : item)
+            .toList();
+        if (result.unreadCount == 0) {
+          _acknowledged = true;
+          _offerReadAll = false;
+        }
+      });
+      if (result.unreadCount == 0) {
+        widget.onRead();
+      }
+    } catch (_) {
+      if (mounted) setState(() => _offerReadAll = true);
+    } finally {
+      if (mounted) setState(() => _marking = false);
     }
   }
 
@@ -365,7 +398,9 @@ class ActivityList extends StatelessWidget {
     final title = item.title.trim();
     final postId = item.postId?.trim() ?? '';
     final VoidCallback? openPost =
-        item.kind == 'KUDOS' && postId.isNotEmpty ? () => onPost(postId) : null;
+        (item.kind == 'KUDOS' || item.kind == 'COMMENT') && postId.isNotEmpty
+            ? () => onPost(postId)
+            : null;
     if (actor != null && item.kind != 'MEDAL' && item.kind != 'ACHIEVEMENT') {
       final name = actor.displayName.trim();
       final message = title.startsWith('$name ')
@@ -374,7 +409,12 @@ class ActivityList extends StatelessWidget {
       return (
         name.isEmpty ? title : name,
         name.isEmpty || message == name ? '' : message,
-        ActivityAvatar(avatar(actor), follow: item.kind == 'FOLLOW'),
+        ActivityAvatar(
+          avatar(actor),
+          follow: item.kind == 'FOLLOW',
+          comment: item.kind == 'COMMENT',
+          nudge: item.kind == 'FRIEND_STREAK_NUDGE',
+        ),
         openPost ?? (actor.userId.isEmpty ? null : () => openProfile(actor)),
       );
     }
@@ -484,12 +524,34 @@ class ActivityHeading extends StatelessWidget {
 }
 
 class ActivityAvatar extends StatelessWidget {
-  const ActivityAvatar(this.avatar, {super.key, this.follow = false});
+  const ActivityAvatar(
+    this.avatar, {
+    super.key,
+    this.follow = false,
+    this.comment = false,
+    this.nudge = false,
+  });
   final Widget avatar;
   final bool follow;
+  final bool comment;
+  final bool nudge;
 
   @override
   Widget build(BuildContext context) {
+    final badgeColor = follow
+        ? AppColors.info
+        : comment
+            ? AppColors.secondary
+            : nudge
+                ? AppColors.iziOrange
+                : const Color(0xFFFF5577);
+    final badgeIcon = follow
+        ? Icons.person_add_rounded
+        : comment
+            ? Icons.chat_bubble_rounded
+            : nudge
+                ? Icons.local_fire_department_rounded
+                : Icons.favorite_rounded;
     return Stack(clipBehavior: Clip.none, children: [
       avatar,
       Positioned(
@@ -500,13 +562,10 @@ class ActivityAvatar extends StatelessWidget {
           height: 25,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: follow ? AppColors.info : const Color(0xFFFF5577),
+            color: badgeColor,
             border: Border.all(color: context.palette.canvas, width: 2),
           ),
-          child: Icon(
-              follow ? Icons.person_add_rounded : Icons.favorite_rounded,
-              size: 14,
-              color: Colors.white),
+          child: Icon(badgeIcon, size: 14, color: Colors.white),
         ),
       ),
     ]);

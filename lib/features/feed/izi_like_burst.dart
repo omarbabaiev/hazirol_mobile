@@ -2,21 +2,25 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/features/feed/feed_reaction.dart';
 
-/// Tactile Duo / İzi style double-tap heart burst animation.
+/// Tactile Duo / İzi style burst animation for double-tap likes and reactions.
 ///
-/// Renders a plump 3D-rimmed heart with a glossy highlight, expanding ring,
-/// radial rays, and playful brand-colored sparkles bursting from [position].
+/// Renders a plump 3D-rimmed heart (for [FeedReaction.love]) or chunky 3D
+/// reaction medallion with a glossy highlight, expanding ring, radial rays,
+/// and playful brand-colored sparkles bursting from [position].
 class IziLikeBurst extends StatelessWidget {
   const IziLikeBurst({
     super.key,
     required this.burstId,
     required this.position,
-    this.size = 148,
+    this.reaction = FeedReaction.love,
+    this.size = 152,
   });
 
   final int burstId;
   final Offset position;
+  final FeedReaction reaction;
   final double size;
 
   @override
@@ -27,21 +31,57 @@ class IziLikeBurst extends StatelessWidget {
       left: position.dx - half,
       top: position.dy - half,
       child: IgnorePointer(
-        child: TweenAnimationBuilder<double>(
-          key: ValueKey(burstId),
-          tween: Tween(begin: 0, end: 1),
-          duration: reduced
-              ? Duration.zero
-              : const Duration(milliseconds: 720),
-          builder: (_, t, __) {
-            return SizedBox(
-              width: size,
-              height: size,
-              child: CustomPaint(
-                painter: _IziLikeBurstPainter(t),
-              ),
-            );
-          },
+        child: RepaintBoundary(
+          child: TweenAnimationBuilder<double>(
+            key: ValueKey(burstId),
+            tween: Tween(begin: 0, end: 1),
+            duration:
+                reduced ? Duration.zero : const Duration(milliseconds: 760),
+            builder: (_, t, __) {
+              if (t <= 0 || t >= 1) return SizedBox.square(dimension: size);
+              final fade = 1 -
+                  Curves.easeInCubic.transform(((t - 0.58) / 0.42).clamp(0, 1));
+              final popIn =
+                  Curves.easeOutBack.transform((t / 0.30).clamp(0, 1));
+              final shrinkOut =
+                  Curves.easeInCubic.transform(((t - 0.60) / 0.40).clamp(0, 1));
+              final scale = (0.35 + 0.85 * popIn) * (1 + 0.14 * shrinkOut);
+              final rise = -24.0 *
+                  Curves.easeOutCubic.transform(((t - 0.45) / 0.55).clamp(0, 1));
+              final tilt =
+                  math.sin((t / 0.48).clamp(0, 1) * math.pi * 1.5) * -0.16;
+              return SizedBox(
+                width: size,
+                height: size,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    CustomPaint(
+                      size: Size.square(size),
+                      painter: _IziLikeBurstPainter(t, reaction),
+                    ),
+                    if (reaction != FeedReaction.love)
+                      Transform.translate(
+                        offset: Offset(0, rise - 2),
+                        child: Transform.rotate(
+                          angle: tilt,
+                          child: Transform.scale(
+                            scale: scale,
+                            child: Opacity(
+                              opacity: fade.clamp(0.0, 1.0),
+                              child: Text(
+                                reaction.emoji,
+                                style: TextStyle(fontSize: size * 0.25),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -49,12 +89,10 @@ class IziLikeBurst extends StatelessWidget {
 }
 
 class _IziLikeBurstPainter extends CustomPainter {
-  _IziLikeBurstPainter(this.t);
+  _IziLikeBurstPainter(this.t, this.reaction);
   final double t;
+  final FeedReaction reaction;
 
-  static const _heartTop = Color(0xFFFF6B8A);
-  static const _heartFace = Color(0xFFFF3E66);
-  static const _heartEdge = Color(0xFFC81E49);
   static const _sparkleColors = [
     AppColors.primary,
     AppColors.iziOrange,
@@ -68,16 +106,18 @@ class _IziLikeBurstPainter extends CustomPainter {
   }
 
   Path _heartPath(double s) {
-    // Symmetrical, chunky Duo-style rounded heart centered at (0, 0).
     return Path()
       ..moveTo(0, s * 0.42)
       ..cubicTo(-s * 0.08, s * 0.34, -s * 0.56, s * 0.08, -s * 0.56, -s * 0.18)
-      ..cubicTo(
-          -s * 0.56, -s * 0.46, -s * 0.24, -s * 0.54, 0, -s * 0.28)
-      ..cubicTo(
-          s * 0.24, -s * 0.54, s * 0.56, -s * 0.46, s * 0.56, -s * 0.18)
+      ..cubicTo(-s * 0.56, -s * 0.46, -s * 0.24, -s * 0.54, 0, -s * 0.28)
+      ..cubicTo(s * 0.24, -s * 0.54, s * 0.56, -s * 0.46, s * 0.56, -s * 0.18)
       ..cubicTo(s * 0.56, s * 0.08, s * 0.08, s * 0.34, 0, s * 0.42)
       ..close();
+  }
+
+  Path _medallionPath(double s) {
+    final r = s * 0.44;
+    return Path()..addOval(Rect.fromCircle(center: Offset.zero, radius: r));
   }
 
   @override
@@ -86,7 +126,7 @@ class _IziLikeBurstPainter extends CustomPainter {
     final center = Offset(size.width / 2, size.height / 2);
     final fade = 1 - _seg(0.58, 1.0, Curves.easeInCubic);
 
-    // 1. Expanding playful ring wave behind the heart.
+    // 1. Expanding playful ring wave behind the emblem.
     final ringT = _seg(0.04, 0.52, Curves.easeOutCubic);
     final ringAlpha = (1 - ringT) * 0.65;
     if (ringT > 0 && ringAlpha > 0) {
@@ -96,7 +136,7 @@ class _IziLikeBurstPainter extends CustomPainter {
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = (1 - ringT) * 7.0
-          ..color = _heartFace.withValues(alpha: ringAlpha),
+          ..color = reaction.faceColor.withValues(alpha: ringAlpha),
       );
     }
 
@@ -106,12 +146,15 @@ class _IziLikeBurstPainter extends CustomPainter {
     if (burstT > 0 && burstFade > 0) {
       canvas.save();
       canvas.translate(center.dx, center.dy);
+      final palette = [
+        reaction.faceColor,
+        ..._sparkleColors.where((c) => c != reaction.faceColor),
+      ];
       const count = 8;
       for (var i = 0; i < count; i++) {
         final angle = (i * (2 * math.pi / count)) - math.pi / 2 + 0.18;
-        final color = _sparkleColors[i % _sparkleColors.length]
-            .withValues(alpha: burstFade);
-        final inner = size.width * (0.18 + 0.19 * burstT);
+        final color = palette[i % palette.length].withValues(alpha: burstFade);
+        final inner = size.width * (0.18 + 0.20 * burstT);
         final rayLen = size.width * (0.12 * (1 - 0.55 * burstT));
         final p1 = Offset(math.cos(angle) * inner, math.sin(angle) * inner);
         final p2 = Offset(
@@ -127,9 +170,8 @@ class _IziLikeBurstPainter extends CustomPainter {
             ..strokeWidth = i.isEven ? 5.0 : 3.8,
         );
 
-        // Little companion dot slightly offset between rays.
         final dotAngle = angle + math.pi / count;
-        final dotR = size.width * (0.17 + 0.27 * burstT);
+        final dotR = size.width * (0.17 + 0.28 * burstT);
         final dotPos =
             Offset(math.cos(dotAngle) * dotR, math.sin(dotAngle) * dotR);
         canvas.drawCircle(
@@ -141,11 +183,11 @@ class _IziLikeBurstPainter extends CustomPainter {
       canvas.restore();
     }
 
-    // 3. Chunky 3D tactile heart with bounce & tilt.
+    // 3. Chunky 3D tactile heart or reaction medallion with bounce & tilt.
     final popIn = _seg(0.0, 0.30, Curves.easeOutBack);
     final shrinkOut = _seg(0.60, 1.0, Curves.easeInCubic);
     final scale = (0.35 + 0.85 * popIn) * (1 + 0.14 * shrinkOut);
-    final rise = -22.0 * _seg(0.45, 1.0, Curves.easeOutCubic);
+    final rise = -24.0 * _seg(0.45, 1.0, Curves.easeOutCubic);
     final tilt = math.sin(_seg(0.0, 0.48) * math.pi * 1.5) * -0.16;
 
     canvas.save();
@@ -153,8 +195,10 @@ class _IziLikeBurstPainter extends CustomPainter {
     canvas.rotate(tilt);
     canvas.scale(scale);
 
-    final heartSize = size.width * 0.48;
-    final path = _heartPath(heartSize);
+    final emblemSize = size.width * 0.48;
+    final path = reaction == FeedReaction.love
+        ? _heartPath(emblemSize)
+        : _medallionPath(emblemSize);
 
     // Soft drop shadow.
     canvas.save();
@@ -170,7 +214,10 @@ class _IziLikeBurstPainter extends CustomPainter {
     // Tactile 3D bottom lip (Duolingo button style).
     canvas.save();
     canvas.translate(0, 5.5);
-    canvas.drawPath(path, Paint()..color = _heartEdge.withValues(alpha: fade));
+    canvas.drawPath(
+      path,
+      Paint()..color = reaction.edgeColor.withValues(alpha: fade),
+    );
     canvas.restore();
 
     // Main gradient face.
@@ -182,32 +229,51 @@ class _IziLikeBurstPainter extends CustomPainter {
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [
-            _heartTop.withValues(alpha: fade),
-            _heartFace.withValues(alpha: fade),
+            reaction.topColor.withValues(alpha: fade),
+            reaction.faceColor.withValues(alpha: fade),
           ],
         ).createShader(bounds),
     );
 
-    // Glossy white highlight on the left lobe.
-    canvas.save();
-    canvas.translate(-heartSize * 0.22, -heartSize * 0.20);
-    canvas.rotate(-0.48);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromCenter(
-          center: Offset.zero,
-          width: heartSize * 0.22,
-          height: heartSize * 0.10,
+    // Glossy white highlight.
+    if (reaction == FeedReaction.love) {
+      canvas.save();
+      canvas.translate(-emblemSize * 0.22, -emblemSize * 0.20);
+      canvas.rotate(-0.48);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: emblemSize * 0.22,
+            height: emblemSize * 0.10,
+          ),
+          const Radius.circular(8),
         ),
-        const Radius.circular(8),
-      ),
-      Paint()..color = Colors.white.withValues(alpha: 0.62 * fade),
-    );
-    canvas.restore();
+        Paint()..color = Colors.white.withValues(alpha: 0.62 * fade),
+      );
+      canvas.restore();
+    } else {
+      canvas.save();
+      canvas.translate(-emblemSize * 0.15, -emblemSize * 0.24);
+      canvas.rotate(-0.32);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(
+            center: Offset.zero,
+            width: emblemSize * 0.28,
+            height: emblemSize * 0.09,
+          ),
+          const Radius.circular(8),
+        ),
+        Paint()..color = Colors.white.withValues(alpha: 0.36 * fade),
+      );
+      canvas.restore();
+    }
 
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_IziLikeBurstPainter oldDelegate) => oldDelegate.t != t;
+  bool shouldRepaint(_IziLikeBurstPainter oldDelegate) =>
+      oldDelegate.t != t || oldDelegate.reaction != reaction;
 }

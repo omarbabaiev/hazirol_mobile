@@ -172,6 +172,9 @@ class SocialPost {
     this.value = 0,
     this.kudosCount = 0,
     this.kudosByMe = false,
+    this.myReaction,
+    this.reactionCounts = const {},
+    this.commentCount = 0,
     this.dailyQuestion,
     this.createdAt,
   });
@@ -184,12 +187,18 @@ class SocialPost {
   final int value;
   final int kudosCount;
   final bool kudosByMe;
+  final String? myReaction;
+  final Map<String, int> reactionCounts;
+  final int commentCount;
   final SocialDailyQuestion? dailyQuestion;
   final DateTime? createdAt;
 
   SocialPost copyWith({
     int? kudosCount,
     bool? kudosByMe,
+    Object? myReaction = _unset,
+    Map<String, int>? reactionCounts,
+    int? commentCount,
     SocialDailyQuestion? dailyQuestion,
   }) =>
       SocialPost(
@@ -201,13 +210,32 @@ class SocialPost {
         value: value,
         kudosCount: kudosCount ?? this.kudosCount,
         kudosByMe: kudosByMe ?? this.kudosByMe,
+        myReaction: identical(myReaction, _unset)
+            ? this.myReaction
+            : myReaction as String?,
+        reactionCounts: reactionCounts ?? this.reactionCounts,
+        commentCount: commentCount ?? this.commentCount,
         dailyQuestion: dailyQuestion ?? this.dailyQuestion,
         createdAt: createdAt,
       );
 
+  static const _unset = Object();
+
+  static Map<String, int> _parseReactionCounts(Object? raw) {
+    final map = jMap(raw);
+    if (map == null || map.isEmpty) return const {};
+    return {
+      for (final entry in map.entries)
+        if (jInt(entry.value) > 0) entry.key: jInt(entry.value),
+    };
+  }
+
   factory SocialPost.fromJson(Map<String, dynamic> json) {
     final authorMap = jMap(json['author']);
     final dailyMap = jMap(json['dailyQuestion']);
+    final liked = jBool(json['kudosByMe']);
+    final reaction = jStr(json['myReaction']) ?? (liked ? 'LOVE' : null);
+    final counts = _parseReactionCounts(json['reactionCounts']);
     return SocialPost(
       id: jStr(json['id']) ?? '',
       type: jStr(json['type']) ?? 'WEEKLY_XP',
@@ -218,12 +246,106 @@ class SocialPost {
       subject: jStr(json['subject']),
       value: jInt(json['value']),
       kudosCount: jInt(json['kudosCount']),
-      kudosByMe: jBool(json['kudosByMe']),
+      kudosByMe: liked,
+      myReaction: liked ? reaction : null,
+      reactionCounts: counts,
+      commentCount: jInt(json['commentCount']),
       dailyQuestion:
           dailyMap == null ? null : SocialDailyQuestion.fromJson(dailyMap),
       createdAt: jDate(json['createdAt']),
     );
   }
+}
+
+class SocialComment {
+  const SocialComment({
+    required this.id,
+    required this.postId,
+    required this.author,
+    required this.text,
+    this.createdAt,
+    this.canDelete = false,
+  });
+
+  final String id;
+  final String postId;
+  final SocialPerson author;
+  final String text;
+  final DateTime? createdAt;
+  final bool canDelete;
+
+  factory SocialComment.fromJson(Map<String, dynamic> json) {
+    final authorMap = jMap(json['author']);
+    return SocialComment(
+      id: jStr(json['id']) ?? '',
+      postId: jStr(json['postId']) ?? '',
+      author: authorMap == null
+          ? const SocialPerson(userId: '', displayName: 'İstifadəçi')
+          : SocialPerson.fromJson(authorMap),
+      text: jStr(json['text']) ?? '',
+      createdAt: jDate(json['createdAt']),
+      canDelete: jBool(json['canDelete']),
+    );
+  }
+}
+
+class FriendStreakItem {
+  const FriendStreakItem({
+    required this.id,
+    required this.partner,
+    required this.status,
+    this.isIncomingRequest = false,
+    this.streakCount = 0,
+    this.meDoneToday = false,
+    this.partnerDoneToday = false,
+    this.canNudge = false,
+  });
+
+  final String id;
+  final SocialPerson partner;
+  final String status;
+  final bool isIncomingRequest;
+  final int streakCount;
+  final bool meDoneToday;
+  final bool partnerDoneToday;
+  final bool canNudge;
+
+  bool get isActive => status == 'ACTIVE';
+  bool get isPending => status == 'PENDING';
+
+  factory FriendStreakItem.fromJson(Map<String, dynamic> json) {
+    final partnerMap = jMap(json['partner']);
+    return FriendStreakItem(
+      id: jStr(json['id']) ?? '',
+      partner: partnerMap == null
+          ? const SocialPerson(userId: '', displayName: 'Dost')
+          : SocialPerson.fromJson(partnerMap),
+      status: (jStr(json['status']) ?? 'PENDING').toUpperCase(),
+      isIncomingRequest: jBool(json['isIncomingRequest']),
+      streakCount: jInt(json['streakCount']),
+      meDoneToday: jBool(json['meDoneToday']),
+      partnerDoneToday: jBool(json['partnerDoneToday']),
+      canNudge: jBool(json['canNudge']),
+    );
+  }
+}
+
+class SocialFeedHead {
+  const SocialFeedHead({
+    this.latestPostId,
+    this.latestPostedAt,
+    this.unreadCount = 0,
+  });
+
+  final String? latestPostId;
+  final DateTime? latestPostedAt;
+  final int unreadCount;
+
+  factory SocialFeedHead.fromJson(Map<String, dynamic> json) => SocialFeedHead(
+        latestPostId: jStr(json['latestPostId']),
+        latestPostedAt: jDate(json['latestPostedAt']),
+        unreadCount: jInt(json['unreadCount']),
+      );
 }
 
 class SocialFeedPage {
@@ -764,23 +886,128 @@ class ApiSocialRepository {
         auth: true);
   }
 
+  Future<SocialFeedHead> getFeedHead() async {
+    final json = await _client.get(ApiConstants.socialFeedHead, auth: true);
+    if (json == null) throw const FormatException('Invalid feed head');
+    return SocialFeedHead.fromJson(json);
+  }
+
+  Future<SocialPost> shareQuestionToFeed({
+    required String questionId,
+    String? quizTitle,
+  }) async {
+    final trimmed = quizTitle?.trim();
+    final json = await _client.post(
+      ApiConstants.socialPostShareQuestion,
+      auth: true,
+      body: {
+        'questionId': questionId,
+        if (trimmed != null && trimmed.isNotEmpty) 'quizTitle': trimmed,
+      },
+    );
+    if (json == null) throw const FormatException('Invalid shared question');
+    return SocialPost.fromJson(json);
+  }
+
   Future<SocialPost?> getPost(String postId) async {
     final json =
         await _client.get(ApiConstants.socialPost(postId), auth: true);
     return json == null ? null : SocialPost.fromJson(json);
   }
 
-  Future<({bool kudosByMe, int kudosCount})> setKudos(
+  Future<
+      ({
+        bool kudosByMe,
+        int kudosCount,
+        String? myReaction,
+        Map<String, int> reactionCounts,
+      })> setKudos(
     String postId, {
     required bool given,
+    String? reaction,
   }) async {
+    final code = reaction?.trim().toUpperCase();
+    final putPath = code != null && code.isNotEmpty
+        ? '${ApiConstants.socialPostKudos(postId)}?reaction=${Uri.encodeQueryComponent(code)}'
+        : ApiConstants.socialPostKudos(postId);
     final json = given
-        ? await _client.put(ApiConstants.socialPostKudos(postId), auth: true)
+        ? await _client.put(putPath, auth: true)
         : await _client.delete(ApiConstants.socialPostKudos(postId),
             auth: true);
+    final liked = jBool(json?['kudosByMe'], given);
     return (
-      kudosByMe: jBool(json?['kudosByMe'], given),
+      kudosByMe: liked,
       kudosCount: jInt(json?['kudosCount']),
+      myReaction: liked ? (jStr(json?['myReaction']) ?? code ?? 'LOVE') : null,
+      reactionCounts: SocialPost._parseReactionCounts(json?['reactionCounts']),
+    );
+  }
+
+  Future<List<SocialComment>> getComments(
+    String postId, {
+    int page = 0,
+    int size = 20,
+  }) async {
+    final list = await _client.getList(
+      ApiConstants.socialPostComments(postId),
+      auth: true,
+      query: {'page': '$page', 'size': '$size'},
+    );
+    return jList(list, SocialComment.fromJson);
+  }
+
+  Future<SocialComment> addComment(String postId, String text) async {
+    final json = await _client.post(
+      ApiConstants.socialPostComments(postId),
+      auth: true,
+      body: {'text': text.trim()},
+    );
+    if (json == null) throw const FormatException('Invalid comment response');
+    return SocialComment.fromJson(json);
+  }
+
+  Future<void> deleteComment(String postId, String commentId) async {
+    await _client.delete(
+      ApiConstants.socialPostComment(postId, commentId),
+      auth: true,
+    );
+  }
+
+  Future<List<FriendStreakItem>> getFriendStreaks() async {
+    final list =
+        await _client.getList(ApiConstants.socialFriendStreaks, auth: true);
+    return jList(list, FriendStreakItem.fromJson);
+  }
+
+  Future<FriendStreakItem> inviteFriendStreak(String userId) async {
+    final json = await _client.post(
+      ApiConstants.socialFriendStreakInvite(userId),
+      auth: true,
+    );
+    if (json == null) throw const FormatException('Invalid friend streak');
+    return FriendStreakItem.fromJson(json);
+  }
+
+  Future<FriendStreakItem> acceptFriendStreak(String streakId) async {
+    final json = await _client.post(
+      ApiConstants.socialFriendStreakAccept(streakId),
+      auth: true,
+    );
+    if (json == null) throw const FormatException('Invalid friend streak');
+    return FriendStreakItem.fromJson(json);
+  }
+
+  Future<void> endFriendStreak(String streakId) async {
+    await _client.delete(
+      ApiConstants.socialFriendStreak(streakId),
+      auth: true,
+    );
+  }
+
+  Future<void> nudgeFriendStreak(String streakId) async {
+    await _client.post(
+      ApiConstants.socialFriendStreakNudge(streakId),
+      auth: true,
     );
   }
 

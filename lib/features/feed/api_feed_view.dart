@@ -1,28 +1,29 @@
-import 'package:hazirol_mobile/core/navigation/app_shell.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/network_image_view.dart';
-import 'package:hazirol_mobile/features/feed/social_stories.dart';
-import 'package:hazirol_mobile/features/feed/social_controls.dart';
 import 'dart:async';
-import 'package:hazirol_mobile/core/app_haptics.dart';
-import 'package:hazirol_mobile/core/app_logger.dart';
 
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/core/app_logger.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_refresh_scroll_view.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_tab_title.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/network_image_view.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/tactile_option_card.dart';
+import 'package:hazirol_mobile/core/navigation/app_shell.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
-import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
-import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
-import 'package:hazirol_mobile/data/api/api_reward_repository.dart';
 import 'package:hazirol_mobile/data/api/api_social_repository.dart';
-import 'package:hazirol_mobile/features/feed/izi_like_burst.dart';
 import 'package:hazirol_mobile/features/feed/activity_view.dart';
+import 'package:hazirol_mobile/features/feed/feed_reaction.dart';
+import 'package:hazirol_mobile/features/feed/friend_streaks_strip.dart';
+import 'package:hazirol_mobile/features/feed/izi_like_burst.dart';
+import 'package:hazirol_mobile/features/feed/post_comments_sheet.dart';
+import 'package:hazirol_mobile/features/feed/question_image_card.dart';
+import 'package:hazirol_mobile/features/feed/reaction_picker.dart';
+import 'package:hazirol_mobile/features/feed/social_controls.dart';
+import 'package:hazirol_mobile/features/feed/social_stories.dart';
 import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
 import 'package:hazirol_mobile/features/profile/profile_friends.dart';
 import 'package:hazirol_mobile/features/profile/public_profile_screen.dart';
@@ -41,7 +42,7 @@ Widget _personAvatar(
   SocialPerson person, {
   double size = 44,
 }) {
-  final colors = [
+  const colors = [
     AppColors.info,
     AppColors.iziOrange,
     AppColors.secondary,
@@ -81,32 +82,44 @@ class ApiFeedView extends StatefulWidget {
 }
 
 class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
+  static const _metaCacheTtl = Duration(seconds: 30);
+
   final _posts = <SocialPost>[];
   final _usedCursors = <String>{};
   final _kudosBusy = <String>{};
-  final _kudosDesired = <String, bool>{};
+  final _kudosDesired = <String, String?>{}; // null = remove reaction
   final _uncertain = <String>{};
-  final _submitting = <(String, String)>{};
+  final _updatedLikes = <String>{};
+  final _streakBusy = <String>{};
   final _scroll = ScrollController();
+
   List<SocialStoryGroup> _stories = const [];
+  List<FriendStreakItem> _friendStreaks = const [];
   String? _nextCursor;
-  int _unreadCount = 0, _generation = 0, _storyRequest = 0, _badgeRequest = 0;
+  int _unreadCount = 0,
+      _generation = 0,
+      _storyRequest = 0,
+      _headRequest = 0,
+      _streakRequest = 0;
+  DateTime? _lastHeadCheck;
+  DateTime? _lastStoryCheck;
+  DateTime? _lastStreakCheck;
   bool _loading = true,
       _loadingMore = false,
       _refreshing = false,
-      _active = false;
+      _active = false,
+      _dirty = false,
+      _newPosts = false,
+      _pageError = false;
   String? _error;
-  bool _pageError = false;
   String? _target;
   ValueNotifier<int>? _revision;
-  // Track local changes while an older GET is in flight.
-  final _updatedLikes = <String>{};
-  final _updatedAnswers = <String>{};
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _scroll.addListener(_onScroll);
   }
 
   @override
@@ -133,33 +146,55 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed && _active) _resumeFeed();
   }
 
-  bool _dirty = false;
+  void _onScroll() {
+    if (!_scroll.hasClients || _target != null) return;
+    if (_loading || _refreshing || _loadingMore || _nextCursor == null) return;
+    if (_pageError) return;
+    final pos = _scroll.position;
+    if (pos.maxScrollExtent - pos.pixels < 600) {
+      unawaited(_loadMore());
+    }
+  }
+
   void _resumeFeed() {
-    // Avoid dropping older pages and the reader’s scroll position on tab return.
-    if (!_dirty &&
-        _posts.isNotEmpty &&
-        (_target != null || (_scroll.hasClients && _scroll.offset > 0))) {
-      unawaited(_loadStories());
-      unawaited(_loadBadge());
-      unawaited(_checkForNewPosts());
+    // Keep scroll position and avoid hammering the server on rapid tab flips.
+    if (!_dirty && _posts.isNotEmpty) {
+      final now = DateTime.now();
+      if (_lastStoryCheck == null ||
+          now.difference(_lastStoryCheck!) >= _metaCacheTtl) {
+        unawaited(_loadStories());
+      }
+      if (_lastStreakCheck == null ||
+          now.difference(_lastStreakCheck!) >= _metaCacheTtl) {
+        unawaited(_loadFriendStreaks());
+      }
+      if (_lastHeadCheck == null ||
+          now.difference(_lastHeadCheck!) >= _metaCacheTtl) {
+        unawaited(_checkFeedHead());
+      }
       return;
     }
     _loadAll();
   }
 
-  bool _newPosts = false;
-  Future<void> _checkForNewPosts() async {
-    final request = _generation;
+  /// Lightweight single-row HEAD check (~80 bytes instead of full 20-post page).
+  Future<void> _checkFeedHead() async {
+    final request = ++_headRequest;
+    _lastHeadCheck = DateTime.now();
     try {
-      final page = await widget.social.getFeed();
-      if (!mounted || request != _generation || _posts.isEmpty) return;
-      final visible =
-          page.items.where((p) => !widget.social.hidesPosts(p.author.userId));
-      if (visible.isEmpty || visible.first.id != _posts.first.id) {
-        setState(() => _newPosts = true);
+      final head = await widget.social.getFeedHead();
+      if (!mounted || request != _headRequest) return;
+      final hasNew = head.latestPostId != null &&
+          head.latestPostId!.isNotEmpty &&
+          (_posts.isEmpty || head.latestPostId != _posts.first.id);
+      if (head.unreadCount != _unreadCount || hasNew != _newPosts) {
+        setState(() {
+          _unreadCount = head.unreadCount;
+          if (hasNew) _newPosts = true;
+        });
       }
     } catch (e) {
-      logIgnoredError('feed.check', e);
+      logIgnoredError('feed.head', e);
     }
   }
 
@@ -172,7 +207,9 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _revision?.removeListener(_socialChanged);
-    _scroll.dispose();
+    _scroll
+      ..removeListener(_onScroll)
+      ..dispose();
     super.dispose();
   }
 
@@ -184,13 +221,64 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
         .toList();
     _generation++;
     _storyRequest++;
-    _badgeRequest++;
+    _headRequest++;
+    _streakRequest++;
+    _lastHeadCheck = null;
+    _lastStoryCheck = null;
+    _lastStreakCheck = null;
     _dirty = true;
     if (_active) _loadAll();
   }
 
+  Future<void> _loadFriendStreaks() async {
+    final request = ++_streakRequest;
+    _lastStreakCheck = DateTime.now();
+    try {
+      final items = await widget.social.getFriendStreaks();
+      if (!mounted || request != _streakRequest) return;
+      setState(() => _friendStreaks = items
+          .where((s) => !widget.social.hidesPosts(s.partner.userId))
+          .toList());
+    } catch (e) {
+      logIgnoredError('feed.friend_streaks', e);
+    }
+  }
+
+  Future<void> _handleStreakAction(
+    FriendStreakItem item,
+    String action,
+  ) async {
+    if (!_streakBusy.add(item.id)) return;
+    setState(() {});
+    try {
+      if (action == 'accept') {
+        await widget.social.acceptFriendStreak(item.id);
+        if (mounted) {
+          showIziNotice(context, 'Ortaq seriya başladı! 🔥', success: true);
+        }
+      } else if (action == 'end') {
+        await widget.social.endFriendStreak(item.id);
+      } else if (action == 'nudge') {
+        await widget.social.nudgeFriendStreak(item.id);
+        if (mounted) {
+          showIziNotice(context, '${item.partner.displayName}-a xatırlatma göndərildi!',
+              success: true);
+        }
+      }
+      await _loadFriendStreaks();
+    } on ApiException catch (e) {
+      if (mounted) showIziNotice(context, e.message);
+    } catch (_) {
+      if (mounted) showIziNotice(context, 'Əməliyyat alınmadı.');
+    } finally {
+      _streakBusy.remove(item.id);
+      if (mounted) setState(() {});
+    }
+  }
+
   Future<void> _loadStories() async {
     final request = ++_storyRequest;
+    _lastStoryCheck = DateTime.now();
     try {
       final groups = await widget.social.getStories();
       if (!mounted || request != _storyRequest) return;
@@ -204,18 +292,6 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadBadge() async {
-    final request = ++_badgeRequest;
-    try {
-      final feed = await widget.social.getActivity(size: 1);
-      if (mounted && request == _badgeRequest) {
-        setState(() => _unreadCount = feed.unreadCount);
-      }
-    } catch (e) {
-      logIgnoredError('feed.badge', e);
-    }
-  }
-
   void _merge(SocialFeedPage page, {required bool append}) {
     final current = {for (final p in _posts) p.id: p};
     final merged = <String, SocialPost>{if (append) ...current};
@@ -226,15 +302,14 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
         continue;
       }
       final old = current[post.id];
-      if (old != null) {
-        if (_updatedLikes.contains(post.id) || _kudosBusy.contains(post.id)) {
-          post = post.copyWith(
-              kudosCount: old.kudosCount, kudosByMe: old.kudosByMe);
-        }
-        if (_updatedAnswers.contains(post.id) &&
-            old.dailyQuestion?.questionId == post.dailyQuestion?.questionId) {
-          post = post.copyWith(dailyQuestion: old.dailyQuestion);
-        }
+      if (old != null &&
+          (_updatedLikes.contains(post.id) || _kudosBusy.contains(post.id))) {
+        post = post.copyWith(
+          kudosCount: old.kudosCount,
+          kudosByMe: old.kudosByMe,
+          myReaction: old.myReaction,
+          reactionCounts: old.reactionCounts,
+        );
       }
       merged[post.id] = post;
     }
@@ -252,7 +327,6 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     final request = ++_generation;
     _usedCursors.clear();
     _updatedLikes.clear();
-    _updatedAnswers.clear();
     setState(() {
       _loading = _posts.isEmpty;
       _refreshing = true;
@@ -261,7 +335,8 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
       _pageError = false;
     });
     unawaited(_loadStories());
-    unawaited(_loadBadge());
+    unawaited(_loadFriendStreaks());
+    unawaited(_checkFeedHead());
     try {
       final page = await widget.social.getFeed();
       if (!mounted || request != _generation) return;
@@ -309,57 +384,77 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     }
   }
 
-  void _toggleKudos(SocialPost post, {bool onlyLike = false}) {
+  void _setReaction(SocialPost post, FeedReaction? targetReaction) {
     if (_uncertain.contains(post.id)) return;
     final index = _posts.indexWhere((p) => p.id == post.id);
     if (index < 0) return;
     final current = _posts[index];
-    if (onlyLike && current.kudosByMe) return;
+    final previousCode = current.kudosByMe ? (current.myReaction ?? 'LOVE') : null;
+    final desiredCode = targetReaction?.apiCode;
+    if (desiredCode == previousCode) return;
 
-    final desired = onlyLike ? true : !current.kudosByMe;
-    final nextCount =
-        (current.kudosCount + (desired ? 1 : -1)).clamp(0, 1 << 30);
+    final nextCounts = FeedReaction.applyOptimistic(
+      current.reactionCounts,
+      previous: previousCode,
+      next: desiredCode,
+    );
+    final nextTotal =
+        (current.kudosCount + (desiredCode == null ? 0 : 1) - (previousCode == null ? 0 : 1))
+            .clamp(0, 1 << 30);
+
     setState(() {
       _updatedLikes.add(post.id);
       _posts[index] = current.copyWith(
-        kudosByMe: desired,
-        kudosCount: nextCount,
+        kudosByMe: desiredCode != null,
+        myReaction: desiredCode,
+        kudosCount: nextTotal,
+        reactionCounts: nextCounts,
       );
     });
 
-    _kudosDesired[post.id] = desired;
+    _kudosDesired[post.id] = desiredCode;
     if (_kudosBusy.add(post.id)) {
-      unawaited(_syncKudos(
+      unawaited(_syncReaction(
         post.id,
-        baselineLiked: current.kudosByMe,
+        baselineReaction: previousCode,
         baselineCount: current.kudosCount,
+        baselineCounts: current.reactionCounts,
       ));
     }
   }
 
-  Future<void> _syncKudos(
+  Future<void> _syncReaction(
     String postId, {
-    required bool baselineLiked,
+    required String? baselineReaction,
     required int baselineCount,
+    required Map<String, int> baselineCounts,
   }) async {
-    var serverLiked = baselineLiked;
+    var serverReaction = baselineReaction;
     var serverCount = baselineCount;
+    var serverCounts = baselineCounts;
     try {
       while (mounted) {
         final desired = _kudosDesired[postId];
-        if (desired == null || desired == serverLiked) break;
-        final updated = await widget.social.toggleKudos(postId);
-        serverLiked = updated.kudosByMe;
+        if (desired == serverReaction) break;
+        final updated = await widget.social.setKudos(
+          postId,
+          given: desired != null,
+          reaction: desired,
+        );
+        serverReaction = updated.kudosByMe ? (updated.myReaction ?? 'LOVE') : null;
         serverCount = updated.kudosCount;
+        serverCounts = updated.reactionCounts;
         if (!mounted) return;
-        if (_kudosDesired[postId] == serverLiked) {
+        if (_kudosDesired[postId] == serverReaction) {
           final i = _posts.indexWhere((p) => p.id == postId);
           if (i >= 0) {
             setState(() {
               _updatedLikes.add(postId);
               _posts[i] = _posts[i].copyWith(
-                kudosByMe: serverLiked,
+                kudosByMe: updated.kudosByMe,
+                myReaction: serverReaction,
                 kudosCount: serverCount,
+                reactionCounts: serverCounts,
               );
             });
           }
@@ -372,14 +467,15 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
         if (i >= 0) {
           setState(() {
             _posts[i] = _posts[i].copyWith(
-              kudosByMe: serverLiked,
+              kudosByMe: serverReaction != null,
+              myReaction: serverReaction,
               kudosCount: serverCount,
+              reactionCounts: serverCounts,
             );
           });
         }
         showIziNotice(context,
             e is ApiException ? e.message : 'Əməliyyat təsdiqlənmədi.');
-        // A toggle is not idempotent. Reconcile by reading, never replay.
         if (e is! ApiException ||
             e.isConnectionError ||
             (e.status ?? 500) >= 500) {
@@ -393,68 +489,6 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _answer(SocialPost post, String label) async {
-    final q = post.dailyQuestion!;
-    final key = (post.id, q.questionId);
-    if (_uncertain.contains(post.id) ||
-        q.answered ||
-        !q.valid ||
-        !q.options.any((o) => o.label == label) ||
-        !_submitting.add(key)) {
-      return;
-    }
-    setState(() {});
-    final deps = AppScope.maybeOf(context);
-    final owner = deps?.authRepository.currentUser?.id;
-    try {
-      final result = await widget.social.answerDailyQuestion(post.id, label);
-      if (result.questionId != q.questionId || !result.answered) {
-        throw const FormatException();
-      }
-      if (deps != null &&
-          owner != null &&
-          owner == deps.authRepository.currentUser?.id) {
-        unawaited(_syncRewards(deps, result)
-            .catchError((Object e) => logIgnoredError('feed.sync', e)));
-      }
-      if (!mounted) return;
-      final i = _posts.indexWhere((p) =>
-          p.id == post.id && p.dailyQuestion?.questionId == q.questionId);
-      if (i >= 0) {
-        _updatedAnswers.add(post.id);
-        _posts[i] = _posts[i].copyWith(dailyQuestion: result);
-      }
-    } catch (e) {
-      if (mounted) {
-        showIziNotice(
-            context,
-            e is ApiException
-                ? e.message
-                : 'Cavab təsdiqlənmədi. Lent yenilənir.');
-        _uncertain.add(post.id);
-        await _loadAll();
-      }
-    } finally {
-      _submitting.remove(key);
-      if (mounted) setState(() {});
-    }
-  }
-
-  Future<void> _syncRewards(
-      AppDependencies deps, SocialDailyQuestion result) async {
-    final auth = deps.authRepository;
-    final progress = deps.progressRepository;
-    await Future.wait([
-      if (result.earnedXp > 0)
-        if (auth is ApiAuthRepository)
-          auth.refreshGamificationSnapshot()
-        else
-          auth.awardLocalXp(result.earnedXp),
-      if (progress is ApiProgressRepository) progress.refreshDailySolved(),
-      if (deps.rewards is ApiRewardRepository) deps.rewards.refreshDiamonds(),
-    ]);
-  }
-
   Future<void> _openActivity() async {
     await Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => ApiActivityScreen(
@@ -466,35 +500,50 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
               onRead: () {
                 if (mounted) {
                   setState(() {
-                    _badgeRequest++;
+                    _headRequest++;
                     _unreadCount = 0;
                   });
                 }
               },
             )));
+    if (mounted) unawaited(_checkFeedHead());
   }
 
+  /// Direct single-post lookup via `GET /social/posts/{postId}` instead of cursor scanning.
   Future<void> _findPost(String id) async {
     if (!mounted) return;
-    final continuing = _target == id;
-    setState(() => _target = id);
+    setState(() {
+      _target = id;
+      _error = null;
+      _pageError = false;
+    });
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    if (!continuing && !_posts.any((p) => p.id == id)) {
-      await _loadAll();
-    }
-    if (!mounted || _target != id) return;
-    final request = _generation;
-    // Scan in small batches until the backend exposes a direct lookup.
-    for (var i = 0;
-        i < 3 &&
-            mounted &&
-            request == _generation &&
-            _target == id &&
-            _nextCursor != null &&
-            (_error == null || (_pageError && i == 0)) &&
-            !_posts.any((p) => p.id == id);
-        i++) {
-      await _loadMore();
+    if (_posts.any((p) => p.id == id)) return;
+    setState(() => _loading = true);
+    try {
+      final post = await widget.social.getPost(id);
+      if (!mounted || _target != id) return;
+      if (post != null &&
+          post.id.isNotEmpty &&
+          !widget.social.hidesPosts(post.author.userId)) {
+        setState(() {
+          _posts.removeWhere((p) => p.id == post.id);
+          _posts.insert(0, post);
+        });
+      }
+    } on ApiException catch (e) {
+      if (!mounted || _target != id) return;
+      if (e.status != 404) {
+        _error = e.message;
+      }
+    } catch (_) {
+      if (mounted && _target == id) {
+        _error = 'Paylaşım yüklənmədi.';
+      }
+    } finally {
+      if (mounted && _target == id) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -510,248 +559,299 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
         ? _posts
         : _posts.where((p) => p.id == _target).toList();
     return PopScope(
-        canPop: !_active || _target == null,
-        onPopInvokedWithResult: (didPop, result) {
-          if (!didPop && _active && _target != null) _returnToList();
-        },
-        child: Scaffold(
-          backgroundColor: p.canvas,
-          body: SafeArea(
-            bottom: false,
-            child: Column(
-              children: [
-                Stack(
-                  alignment: Alignment.centerRight,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.only(right: 104),
-                      child: IziTabTitle('Lent', scaleDown: true),
-                    ),
-                    if (AppScope.maybeOf(context)?.authRepository.currentUser !=
-                        null)
-                      Positioned(
-                          right: 55,
-                          bottom: -2,
-                          child: IconButton(
-                              tooltip: 'Lent ayarları',
-                              icon: const Icon(Icons.tune_rounded),
-                              onPressed: () =>
-                                  showSocialControls(context, widget.social))),
+      canPop: !_active || _target == null,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop && _active && _target != null) _returnToList();
+      },
+      child: Scaffold(
+        backgroundColor: p.canvas,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              Stack(
+                alignment: Alignment.centerRight,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(right: 104),
+                    child: IziTabTitle('Lent', scaleDown: true),
+                  ),
+                  if (AppScope.maybeOf(context)?.authRepository.currentUser !=
+                      null)
                     Positioned(
-                      right: 9,
-                      bottom: -2,
-                      child: IconButton(
-                        tooltip: 'Bildirişlər',
-                        onPressed: _openActivity,
-                        icon: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            AppSvgIcon(
-                              AppIconAssets.feedBell,
-                              size: 27,
-                              color: p.ink,
-                              blendMode: BlendMode.srcIn,
-                            ),
-                            if (_unreadCount > 0)
-                              Positioned(
-                                right: -1,
-                                top: 0,
-                                child: Semantics(
-                                  label: '$_unreadCount oxunmamış',
-                                  child: Container(
-                                    width: 11,
-                                    height: 11,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: AppColors.iziOrange,
-                                      border:
-                                          Border.all(color: p.canvas, width: 2),
-                                    ),
+                        right: 55,
+                        bottom: -2,
+                        child: IconButton(
+                            tooltip: 'Lent ayarları',
+                            icon: const Icon(Icons.tune_rounded),
+                            onPressed: () =>
+                                showSocialControls(context, widget.social))),
+                  Positioned(
+                    right: 9,
+                    bottom: -2,
+                    child: IconButton(
+                      tooltip: 'Bildirişlər',
+                      onPressed: _openActivity,
+                      icon: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          AppSvgIcon(
+                            AppIconAssets.feedBell,
+                            size: 27,
+                            color: p.ink,
+                            blendMode: BlendMode.srcIn,
+                          ),
+                          if (_unreadCount > 0)
+                            Positioned(
+                              right: -1,
+                              top: 0,
+                              child: Semantics(
+                                label: '$_unreadCount oxunmamış',
+                                child: Container(
+                                  width: 11,
+                                  height: 11,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    color: AppColors.iziOrange,
+                                    border:
+                                        Border.all(color: p.canvas, width: 2),
                                   ),
                                 ),
                               ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (_newPosts && _target == null)
-                  TextButton.icon(
-                      icon: const Icon(Icons.arrow_upward),
-                      label: const Text('Lenti yenilə'),
-                      onPressed: () {
-                        _returnToList();
-                        _loadAll();
-                      }),
-                Expanded(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 600),
-                      child: IziRefreshScrollView(
-                        controller: _scroll,
-                        onRefresh: _loadAll,
-                        slivers: [
-                          if (_loading)
-                            const SliverToBoxAdapter(child: IziFeedSkeleton())
-                          else ...[
-                            if (_target == null)
-                              SliverToBoxAdapter(child: _storyStrip(context)),
-                            if (_target != null)
-                              SliverToBoxAdapter(
-                                  child: ListTile(
-                                title: const Text('Bildirişdəki paylaşım'),
-                                trailing: IconButton(
-                                    tooltip: 'Lentə qayıt',
-                                    icon: const Icon(Icons.close),
-                                    onPressed: _returnToList),
-                              )),
-                            if (shown.isEmpty &&
-                                !_loadingMore &&
-                                _error == null)
-                              SliverToBoxAdapter(
-                                  child: Padding(
-                                      padding: const EdgeInsets.all(28),
-                                      child: Column(children: [
-                                        Image.asset(
-                                            'assets/images/izi_wink.png',
-                                            height: 92),
-                                        const SizedBox(height: 12),
-                                        Text(
-                                            _target == null
-                                                ? 'Hələ paylaşım yoxdur. Dostlarını izləyib yenilikləri burada gör!'
-                                                : _nextCursor == null
-                                                    ? 'Paylaşım silinib və ya artıq əlçatan deyil.'
-                                                    : 'Paylaşım daha əvvəlki səhifədə ola bilər.',
-                                            textAlign: TextAlign.center),
-                                      ]))),
-                            SliverList.builder(
-                                itemCount: shown.length,
-                                findChildIndexCallback: (key) {
-                                  final index = shown
-                                      .indexWhere((p) => ValueKey(p.id) == key);
-                                  return index < 0 ? null : index;
-                                },
-                                itemBuilder: (context, i) {
-                                  final post = shown[i];
-                                  return Column(
-                                      key: ValueKey(post.id),
-                                      children: [
-                                        Divider(
-                                            color: p.border,
-                                            height: 16,
-                                            thickness: 1.5),
-                                        _ApiPostCard(
-                                          post: post,
-                                          social: widget.social,
-                                          onKudos: _uncertain.contains(post.id)
-                                              ? null
-                                              : () => _toggleKudos(post),
-                                          onDoubleTapLike:
-                                              _uncertain.contains(post.id)
-                                                  ? null
-                                                  : () => _toggleKudos(post,
-                                                      onlyLike: true),
-                                          busy: _submitting.contains((
-                                            post.id,
-                                            post.dailyQuestion?.questionId
-                                          )),
-                                          onAnswer: (label) =>
-                                              _answer(post, label),
-                                          onRefresh: _loadAll,
-                                        )
-                                      ]);
-                                }),
-                            if (_error != null)
-                              SliverToBoxAdapter(
-                                  child: Padding(
-                                      padding: const EdgeInsets.all(16),
-                                      child: Text(_error!,
-                                          textAlign: TextAlign.center))),
-                            if (_loadingMore)
-                              const SliverToBoxAdapter(
-                                  child: IziFeedSkeleton(
-                                      includeStories: false, posts: 1))
-                            else if (!_refreshing &&
-                                (_error != null ||
-                                    (_nextCursor != null &&
-                                        (_target == null || shown.isEmpty))))
-                              SliverToBoxAdapter(
-                                  child: Padding(
-                                      padding: const EdgeInsets.all(16),
-                                      child: TactileButton(
-                                        label: _error != null
-                                            ? 'Yenidən cəhd et'
-                                            : _target != null
-                                                ? 'Axtarmağa davam et'
-                                                : 'Daha çox göstər',
-                                        variant: TactileButtonVariant.neutral,
-                                        onPressed: _error != null && !_pageError
-                                            ? _loadAll
-                                            : _target != null
-                                                ? () => _findPost(_target!)
-                                                : _loadMore,
-                                      ))),
-                          ],
-                          const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                            ),
                         ],
                       ),
                     ),
                   ),
+                ],
+              ),
+              if (_newPosts && _target == null)
+                TextButton.icon(
+                    icon: const Icon(Icons.arrow_upward),
+                    label: const Text('Lenti yenilə'),
+                    onPressed: () {
+                      _returnToList();
+                      _loadAll();
+                    }),
+              Expanded(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: IziRefreshScrollView(
+                      controller: _scroll,
+                      onRefresh: _loadAll,
+                      slivers: [
+                        if (_loading)
+                          const SliverToBoxAdapter(child: IziFeedSkeleton())
+                        else ...[
+                          if (_target == null)
+                            SliverToBoxAdapter(child: _storyStrip(context)),
+                          if (_target == null && _friendStreaks.isNotEmpty)
+                            SliverToBoxAdapter(
+                              child: FriendStreaksStrip(
+                                streaks: _friendStreaks,
+                                busyIds: _streakBusy,
+                                onAccept: (s) =>
+                                    _handleStreakAction(s, 'accept'),
+                                onEnd: (s) => _handleStreakAction(s, 'end'),
+                                onNudge: (s) => _handleStreakAction(s, 'nudge'),
+                              ),
+                            ),
+                          if (_target != null)
+                            SliverToBoxAdapter(
+                                child: ListTile(
+                              title: const Text('Bildirişdəki paylaşım'),
+                              trailing: IconButton(
+                                  tooltip: 'Lentə qayıt',
+                                  icon: const Icon(Icons.close),
+                                  onPressed: _returnToList),
+                            )),
+                          if (shown.isEmpty && !_loadingMore && _error == null)
+                            SliverToBoxAdapter(
+                                child: Padding(
+                                    padding: const EdgeInsets.all(28),
+                                    child: Column(children: [
+                                      Image.asset('assets/images/izi_wink.png',
+                                          height: 92),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                          _target == null
+                                              ? 'Hələ paylaşım yoxdur. Dostlarını izləyib yenilikləri burada gör!'
+                                              : 'Paylaşım silinib və ya artıq əlçatan deyil.',
+                                          textAlign: TextAlign.center),
+                                    ]))),
+                          SliverList(
+                            delegate: SliverChildBuilderDelegate(
+                              (context, i) {
+                                final post = shown[i];
+                                return RepaintBoundary(
+                                  key: ValueKey(post.id),
+                                  child: Column(
+                                    children: [
+                                      Divider(
+                                          color: p.border,
+                                          height: 16,
+                                          thickness: 1.5),
+                                      _ApiPostCard(
+                                        post: post,
+                                        social: widget.social,
+                                        uncertain: _uncertain.contains(post.id),
+                                        onSelectReaction: (r) =>
+                                            _setReaction(post, r),
+                                        onOpenComments: () async {
+                                          final updated =
+                                              await showPostCommentsSheet(
+                                            context,
+                                            social: widget.social,
+                                            postId: post.id,
+                                            initialCount: post.commentCount,
+                                          );
+                                          if (!mounted || updated == null) {
+                                            return;
+                                          }
+                                          final idx = _posts.indexWhere(
+                                              (p) => p.id == post.id);
+                                          if (idx >= 0 &&
+                                              _posts[idx].commentCount !=
+                                                  updated) {
+                                            setState(() => _posts[idx] =
+                                                _posts[idx].copyWith(
+                                                    commentCount: updated));
+                                          }
+                                        },
+                                        onRefresh: _loadAll,
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                              childCount: shown.length,
+                              addAutomaticKeepAlives: false,
+                              findChildIndexCallback: (key) {
+                                final index = shown
+                                    .indexWhere((p) => ValueKey(p.id) == key);
+                                return index < 0 ? null : index;
+                              },
+                            ),
+                          ),
+                          if (_error != null)
+                            SliverToBoxAdapter(
+                                child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: Text(_error!,
+                                        textAlign: TextAlign.center))),
+                          if (_loadingMore)
+                            const SliverToBoxAdapter(
+                                child: IziFeedSkeleton(
+                                    includeStories: false, posts: 1))
+                          else if (!_refreshing &&
+                              (_error != null ||
+                                  (_nextCursor != null && _target == null)))
+                            SliverToBoxAdapter(
+                                child: Padding(
+                                    padding: const EdgeInsets.all(16),
+                                    child: TactileButton(
+                                      label: _error != null
+                                          ? 'Yenidən cəhd et'
+                                          : 'Daha çox göstər',
+                                      variant: TactileButtonVariant.neutral,
+                                      onPressed: _error != null && !_pageError
+                                          ? (_target != null
+                                              ? () => _findPost(_target!)
+                                              : _loadAll)
+                                          : _loadMore,
+                                    ))),
+                        ],
+                        const SliverToBoxAdapter(child: SizedBox(height: 24)),
+                      ],
+                    ),
+                  ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ));
+        ),
+      ),
+    );
   }
 
   Widget _storyStrip(BuildContext context) {
     final p = context.palette;
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-      child: Row(
-        children: [
-          for (final group in _stories)
+    return RepaintBoundary(
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+        child: Row(
+          children: [
+            for (final group in _stories)
+              SizedBox(
+                width: 80,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () => _openStory(group),
+                  child: Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(3.5),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: group.allSeen ? p.border : null,
+                          gradient: group.allSeen
+                              ? null
+                              : const LinearGradient(
+                                  begin: Alignment.bottomLeft,
+                                  end: Alignment.topRight,
+                                  colors: [
+                                    AppColors.primary,
+                                    AppColors.iziOrange,
+                                    Color(0xffFA5286),
+                                  ],
+                                ),
+                        ),
+                        child: CircleAvatar(
+                          radius: 30,
+                          backgroundColor: p.canvas,
+                          child: _personAvatar(
+                            context,
+                            group.author,
+                            size: 54,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        group.author.displayName,
+                        semanticsLabel:
+                            '${group.author.displayName}, ${group.allSeen ? "baxılıb" : "yeni hekayə"}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context)
+                            .textTheme
+                            .labelMedium
+                            ?.copyWith(fontWeight: FontWeight.w500),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             SizedBox(
               width: 80,
               child: InkWell(
                 borderRadius: BorderRadius.circular(20),
-                onTap: () => _openStory(group),
+                onTap: () => showFriendSearch(context),
                 child: Column(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(3.5),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: group.allSeen ? p.border : null,
-                        gradient: group.allSeen
-                            ? null
-                            : const LinearGradient(
-                                begin: Alignment.bottomLeft,
-                                end: Alignment.topRight,
-                                colors: [
-                                  AppColors.primary,
-                                  AppColors.iziOrange,
-                                  Color(0xffFA5286),
-                                ],
-                              ),
-                      ),
-                      child: CircleAvatar(
-                        radius: 30,
-                        backgroundColor: p.canvas,
-                        child: _personAvatar(
-                          context,
-                          group.author,
-                          size: 54,
-                        ),
+                    CircleAvatar(
+                      radius: 33.5,
+                      backgroundColor: p.surfaceElevated,
+                      child: Icon(
+                        Icons.person_add_alt_1_rounded,
+                        color: p.ink,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      group.author.displayName,
-                      semanticsLabel:
-                          '${group.author.displayName}, ${group.allSeen ? "baxılıb" : "yeni hekayə"}',
+                      'Dost tap',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context)
@@ -763,36 +863,8 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
                 ),
               ),
             ),
-          SizedBox(
-            width: 80,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: () => showFriendSearch(context),
-              child: Column(
-                children: [
-                  CircleAvatar(
-                    radius: 33.5,
-                    backgroundColor: p.surfaceElevated,
-                    child: Icon(
-                      Icons.person_add_alt_1_rounded,
-                      color: p.ink,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Dost tap',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelMedium
-                        ?.copyWith(fontWeight: FontWeight.w500),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -802,19 +874,17 @@ class _ApiPostCard extends StatefulWidget {
   const _ApiPostCard({
     required this.post,
     required this.social,
-    required this.onKudos,
-    required this.onDoubleTapLike,
-    required this.onAnswer,
-    required this.busy,
+    required this.uncertain,
+    required this.onSelectReaction,
+    required this.onOpenComments,
     required this.onRefresh,
   });
 
   final SocialPost post;
   final ApiSocialRepository social;
-  final VoidCallback? onKudos;
-  final VoidCallback? onDoubleTapLike;
-  final ValueChanged<String> onAnswer;
-  final bool busy;
+  final bool uncertain;
+  final ValueChanged<FeedReaction?> onSelectReaction;
+  final VoidCallback onOpenComments;
   final VoidCallback onRefresh;
 
   @override
@@ -823,6 +893,7 @@ class _ApiPostCard extends StatefulWidget {
 
 class _ApiPostCardState extends State<_ApiPostCard> {
   int _bursts = 0;
+  FeedReaction _burstReaction = FeedReaction.love;
   Offset _tap = Offset.zero;
 
   String get _iconAsset => switch (widget.post.type) {
@@ -834,18 +905,80 @@ class _ApiPostCardState extends State<_ApiPostCard> {
         _ => AppIconAssets.iziGoal,
       };
 
-  void _recordDoubleTap(TapDownDetails details) {
-    final box = context.findRenderObject() as RenderBox?;
-    _tap = box == null
-        ? details.localPosition
-        : box.globalToLocal(details.globalPosition);
+  bool get _isQuestionPost =>
+      widget.post.type == 'DAILY_QUESTION' ||
+      widget.post.type == 'SHARED_QUESTION' ||
+      widget.post.dailyQuestion != null;
+
+  void _triggerReaction(FeedReaction reaction, Offset pos, bool canReact) {
+    setState(() {
+      _burstReaction = reaction;
+      _tap = pos;
+      _bursts++;
+    });
+    if (canReact) {
+      widget.onSelectReaction(reaction);
+    }
   }
 
-  void _handleDoubleTap() {
-    if (widget.onDoubleTapLike == null) return;
-    AppHaptics.success();
-    setState(() => _bursts++);
-    widget.onDoubleTapLike!();
+  Future<void> _share() async {
+    final post = widget.post;
+    final q = post.dailyQuestion;
+    if (q != null && q.valid) {
+      final images = <ImageProvider>[];
+      for (final raw in [q.imageUrl, ...q.options.map((o) => o.imageUrl)]) {
+        if (raw?.trim().isNotEmpty == true) {
+          final uri = NetworkImageView.resolveUri(raw!);
+          if (uri != null) {
+            images.add(NetworkImage(
+              uri.toString(),
+              headers: NetworkImageView.headersFor(context, uri),
+            ));
+          }
+        }
+      }
+      final optionsText =
+          q.options.map((o) => '${o.label}) ${o.text}').join('\n');
+      final message = optionsText.isEmpty
+          ? 'HazırOl · ${post.title}\n\n${q.text}\nhttps://hazirol.az'
+          : 'HazırOl · ${post.title}\n\n${q.text}\n\n$optionsText\nhttps://hazirol.az';
+      await showIziShare(
+        context,
+        heading: 'Sualı paylaş',
+        title: q.text,
+        message: message,
+        images: images,
+        squareCard: QuestionCardSurface(
+          fixedWidth: 360,
+          badgeText: post.type == 'DAILY_QUESTION'
+              ? 'HazırOl · Günün sualı'
+              : post.subject?.trim().isNotEmpty == true
+                  ? 'HazırOl · ${post.subject!.trim()}'
+                  : 'HazırOl · Sual',
+          prompt: q.text,
+          imageUrl: q.imageUrl,
+          options: [
+            for (final o in q.options)
+              QuestionCardOption(
+                label: o.label,
+                text: o.text,
+                imageUrl: o.imageUrl,
+              ),
+          ],
+        ),
+      );
+      return;
+    }
+    final content = post.author.userId.isEmpty
+        ? post.title
+        : '${post.author.displayName} · ${post.title}';
+    await showIziShare(
+      context,
+      heading: 'Dostla paylaş',
+      title: content,
+      art: AppSvgIcon(_iconAsset, size: 112),
+      message: 'İzi · $content\nhttps://hazirol.az',
+    );
   }
 
   @override
@@ -853,144 +986,222 @@ class _ApiPostCardState extends State<_ApiPostCard> {
     final post = widget.post;
     final p = context.palette;
     final theme = Theme.of(context).textTheme;
-    final daily = post.dailyQuestion;
+    final q = post.dailyQuestion;
     final viewer = AppScope.maybeOf(context)?.authRepository.currentUser?.id;
-    final own = viewer == post.author.userId;
-    final likeColor = p.brightness == Brightness.dark
-        ? AppColors.error
-        : const Color(0xFFC62828);
+    final own = post.author.userId.isNotEmpty && viewer == post.author.userId;
+    final canReact = !widget.uncertain && !own;
+    final myReaction = post.kudosByMe
+        ? (FeedReaction.tryParse(post.myReaction) ?? FeedReaction.love)
+        : null;
+    final topReactions = FeedReaction.topReactions(
+      post.reactionCounts,
+      fallback: myReaction?.apiCode,
+    );
+    final activeColor = myReaction?.inkFor(p.brightness) ?? p.ink;
+    final borderColor = myReaction?.faceColor ?? p.border;
+
     return Stack(
       clipBehavior: Clip.none,
       children: [
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  InkWell(
-                    onTap: post.author.userId.isEmpty || own
-                        ? null
-                        : () => openPublicUserProfile(
-                            context, widget.social, post.author),
-                    child: Row(
-                      children: [
-                        _personAvatar(context, post.author),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              GestureDetector(
-                                  onDoubleTapDown: _recordDoubleTap,
-                                  onDoubleTap: _handleDoubleTap,
-                                  child: Text(post.author.displayName,
-                                      style: theme.titleMedium)),
-                              Text(
-                                _formatRelativeTime(post.createdAt),
-                                style:
-                                    theme.bodySmall?.copyWith(color: p.muted),
+            IziReactionRegion(
+              enabled: !widget.uncertain,
+              currentReaction: myReaction,
+              onDoubleTapLike: (pos) =>
+                  _triggerReaction(FeedReaction.love, pos, canReact),
+              onSelectReaction: canReact
+                  ? (reaction, pos) => _triggerReaction(reaction, pos, true)
+                  : null,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (post.author.userId.isNotEmpty) ...[
+                      InkWell(
+                        onTap: own
+                            ? null
+                            : () => openPublicUserProfile(
+                                context, widget.social, post.author),
+                        child: Row(
+                          children: [
+                            _personAvatar(context, post.author),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(post.author.displayName,
+                                      style: theme.titleMedium),
+                                  Text(
+                                    _formatRelativeTime(post.createdAt),
+                                    style: theme.bodySmall
+                                        ?.copyWith(color: p.muted),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
+                            ),
+                            if (!own) const Icon(Icons.chevron_right_rounded),
+                            if (!own && viewer != null)
+                              const SizedBox(width: 44),
+                          ],
                         ),
-                        if (post.author.userId.isNotEmpty && !own)
-                          const Icon(Icons.chevron_right_rounded),
-                        if (!own && viewer != null)
-                          IconButton(
-                              tooltip: 'Paylaşım seçimləri',
-                              icon: const Icon(Icons.more_horiz_rounded),
-                              onPressed: () => showSocialControls(
-                                  context, widget.social,
-                                  person: post.author, postId: post.id)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (daily != null)
-                    GestureDetector(
-                        onDoubleTapDown: _recordDoubleTap,
-                        onDoubleTap: _handleDoubleTap,
-                        child: Text(post.title, style: theme.bodyMedium))
-                  else
-                    Row(
-                      children: [
-                        Expanded(
-                            child: GestureDetector(
-                                onDoubleTapDown: _recordDoubleTap,
-                                onDoubleTap: _handleDoubleTap,
-                                child: Text(post.title,
-                                    style: theme.titleMedium))),
-                        const SizedBox(width: 12),
-                        AppSvgIcon(_iconAsset, size: 68),
-                      ],
-                    ),
-                  if (widget.onKudos == null)
-                    TextButton(
-                        onPressed: widget.onRefresh,
-                        child: const Text('Vəziyyəti yenilə'))
-                  else if ((daily != null && !daily.valid) ||
-                      (daily == null && post.type == 'DAILY_QUESTION'))
-                    Column(children: [
-                      const Text('Sual tam yüklənmədi.'),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (_isQuestionPost) ...[
+                      Text(
+                        post.type == 'DAILY_QUESTION'
+                            ? 'Günün sualı'
+                            : post.title,
+                        style: theme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      if (q == null || !q.valid)
+                        Column(children: [
+                          const Text('Sual tam yüklənmədi.'),
+                          TextButton(
+                            onPressed: widget.onRefresh,
+                            child: const Text('Yenidən cəhd et'),
+                          ),
+                        ])
+                      else
+                        QuestionImageCard(
+                          cacheKey: 'api_${post.id}_${q.questionId}',
+                          badgeText: post.type == 'DAILY_QUESTION'
+                              ? 'HazırOl · Günün sualı'
+                              : post.subject?.trim().isNotEmpty == true
+                                  ? 'HazırOl · ${post.subject!.trim()}'
+                                  : 'HazırOl · Sual',
+                          prompt: q.text,
+                          imageUrl: q.imageUrl,
+                          options: [
+                            for (final opt in q.options)
+                              QuestionCardOption(
+                                label: opt.label,
+                                text: opt.text,
+                                imageUrl: opt.imageUrl,
+                              ),
+                          ],
+                        ),
+                    ] else
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(post.title, style: theme.titleMedium),
+                          ),
+                          const SizedBox(width: 12),
+                          AppSvgIcon(_iconAsset, size: 68),
+                        ],
+                      ),
+                    if (widget.uncertain)
                       TextButton(
-                          onPressed: widget.onRefresh,
-                          child: const Text('Yenidən cəhd et'))
-                    ])
-                  else if (daily != null) ...[
-                    const SizedBox(height: 8),
-                    _ApiDailyQuestionBox(
-                      key: ValueKey((post.id, daily.questionId)),
-                      question: daily,
-                      busy: widget.busy,
-                      onAnswer: widget.onAnswer,
-                    ),
+                        onPressed: widget.onRefresh,
+                        child: const Text('Vəziyyəti yenilə'),
+                      ),
                   ],
-                ],
+                ),
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
               child: Row(
                 children: [
+                  if (!own)
+                    IziReactionRegion(
+                      enabled: canReact,
+                      currentReaction: myReaction,
+                      onSelectReaction: canReact
+                          ? (reaction, pos) =>
+                              _triggerReaction(reaction, pos, true)
+                          : null,
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: activeColor,
+                          side: BorderSide(color: borderColor, width: 2),
+                        ),
+                        onPressed: widget.uncertain
+                            ? null
+                            : () => widget.onSelectReaction(
+                                  myReaction == null ? FeedReaction.love : null,
+                                ),
+                        icon: AnimatedSwitcher(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 220),
+                          transitionBuilder: (child, animation) =>
+                              ScaleTransition(
+                            scale: CurvedAnimation(
+                              parent: animation,
+                              curve: Curves.easeOutBack,
+                            ),
+                            child: child,
+                          ),
+                          child: myReaction != null
+                              ? Text(
+                                  myReaction.emoji,
+                                  key: ValueKey(myReaction),
+                                  style: const TextStyle(fontSize: 18),
+                                )
+                              : Icon(
+                                  Icons.favorite_border_rounded,
+                                  key: const ValueKey('none'),
+                                  semanticLabel: 'Bəyən',
+                                ),
+                        ),
+                        label: Text('${post.kudosCount}'),
+                      ),
+                    ),
+                  if (own && post.kudosCount > 0)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Text(
+                        '${post.kudosCount} təbrik',
+                        style: theme.bodySmall?.copyWith(
+                          color: p.muted,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  if (topReactions.length > 1 ||
+                      (own && topReactions.isNotEmpty)) ...[
+                    const SizedBox(width: 8),
+                    _ReactionSummaryPills(reactions: topReactions),
+                  ],
+                  const SizedBox(width: 8),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: post.kudosByMe ? likeColor : p.ink,
-                      side: BorderSide(
-                        color: post.kudosByMe ? likeColor : p.border,
-                        width: 2,
-                      ),
+                      foregroundColor: p.ink,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      side: BorderSide(color: p.border, width: 2),
                     ),
-                    onPressed: widget.onKudos,
-                    icon: AnimatedSwitcher(
-                      duration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 220),
-                      transitionBuilder: (child, animation) => ScaleTransition(
-                        scale: CurvedAnimation(
-                          parent: animation,
-                          curve: Curves.easeOutBack,
-                        ),
-                        child: child,
-                      ),
-                      child: Icon(
-                        post.kudosByMe
-                            ? Icons.favorite_rounded
-                            : Icons.favorite_border_rounded,
-                        key: ValueKey(post.kudosByMe),
-                        semanticLabel:
-                            post.kudosByMe ? 'Bəyənməni sil' : 'Bəyən',
-                      ),
+                    onPressed: widget.onOpenComments,
+                    icon: const Icon(Icons.chat_bubble_outline_rounded, size: 19),
+                    label: Text('${post.commentCount}'),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.outlined(
+                    tooltip: 'Paylaş',
+                    onPressed: _share,
+                    style: IconButton.styleFrom(
+                      side: BorderSide(color: p.border, width: 2),
                     ),
-                    label: Text('${post.kudosCount}'),
+                    icon: const Icon(Icons.ios_share_rounded, size: 20),
                   ),
                   Expanded(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onDoubleTapDown: _recordDoubleTap,
-                      onDoubleTap: _handleDoubleTap,
+                    child: IziReactionRegion(
+                      enabled: !widget.uncertain,
+                      currentReaction: myReaction,
+                      onDoubleTapLike: (pos) =>
+                          _triggerReaction(FeedReaction.love, pos, canReact),
+                      onSelectReaction: canReact
+                          ? (reaction, pos) =>
+                              _triggerReaction(reaction, pos, true)
+                          : null,
                       child: const SizedBox(height: 44),
                     ),
                   ),
@@ -999,139 +1210,64 @@ class _ApiPostCardState extends State<_ApiPostCard> {
             ),
           ],
         ),
-        if (_bursts > 0) IziLikeBurst(burstId: _bursts, position: _tap),
+        if (post.author.userId.isNotEmpty && !own && viewer != null)
+          Positioned(
+            top: 6,
+            right: 8,
+            child: IconButton(
+              tooltip: 'Paylaşım seçimləri',
+              icon: const Icon(Icons.more_horiz_rounded),
+              onPressed: () => showSocialControls(
+                context,
+                widget.social,
+                person: post.author,
+                postId: post.id,
+              ),
+            ),
+          ),
+        if (_bursts > 0)
+          IziLikeBurst(
+            burstId: _bursts,
+            position: _tap,
+            reaction: _burstReaction,
+          ),
       ],
     );
   }
 }
 
-class _ApiDailyQuestionBox extends StatefulWidget {
-  const _ApiDailyQuestionBox(
-      {super.key,
-      required this.question,
-      required this.busy,
-      required this.onAnswer});
-  final SocialDailyQuestion question;
-  final bool busy;
-  final ValueChanged<String> onAnswer;
-  @override
-  State<_ApiDailyQuestionBox> createState() => _ApiDailyQuestionBoxState();
-}
-
-class _ApiDailyQuestionBoxState extends State<_ApiDailyQuestionBox> {
-  String? _selected;
-  final _loaded = <String>{};
-  void _loadedImage(String url) {
-    if (mounted && _loaded.add(url)) setState(() {});
-  }
-
-  OptionCardState _stateFor(SocialDailyOption opt) {
-    final q = widget.question;
-    if (q.answered) {
-      if (q.correctLabel == opt.label) return OptionCardState.correct;
-      if (q.selectedLabel == opt.label && q.correct == false) {
-        return OptionCardState.incorrect;
-      }
-      return OptionCardState.dimmed;
-    }
-    return _selected == opt.label
-        ? OptionCardState.selected
-        : OptionCardState.idle;
-  }
+class _ReactionSummaryPills extends StatelessWidget {
+  const _ReactionSummaryPills({required this.reactions});
+  final List<FeedReaction> reactions;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final q = widget.question;
-    final images = [q.imageUrl, ...q.options.map((o) => o.imageUrl)]
-        .whereType<String>()
-        .where((url) => url.trim().isNotEmpty);
-    final ready = images.every(_loaded.contains);
-    final shell = AppShellScope.maybeOf(context);
-    final selected = q.options.any((o) => o.label == _selected);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: p.questionBackground,
-            borderRadius: BorderRadius.circular(18),
-          ),
-          child: Text(
-            q.text,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  color: p.questionInk,
-                  fontWeight: FontWeight.w500,
+    return SizedBox(
+      height: 26,
+      width: 22.0 + (reactions.length - 1) * 16.0,
+      child: Stack(
+        children: [
+          for (var i = 0; i < reactions.length; i++)
+            Positioned(
+              left: i * 16.0,
+              child: Container(
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: p.surfaceElevated,
+                  border: Border.all(color: p.canvas, width: 1.8),
                 ),
-          ),
-        ),
-        if (q.imageUrl?.trim().isNotEmpty == true)
-          NetworkImageView(
-              url: q.imageUrl, onLoaded: () => _loadedImage(q.imageUrl!)),
-        for (final opt in q.options)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: TactileOptionCard(
-              labelId: opt.label,
-              text: opt.text,
-              imageUrl: opt.imageUrl,
-              onImageLoaded: () => _loadedImage(opt.imageUrl!),
-              state: _stateFor(opt),
-              selected: (q.answered ? q.selectedLabel : _selected) == opt.label,
-              onTap: q.answered || widget.busy
-                  ? null
-                  : () => setState(() => _selected = opt.label),
-            ),
-          ),
-        const SizedBox(height: 12),
-        if (!q.answered)
-          TactileButton(
-            label: !ready
-                ? 'Şəkillər yüklənməlidir'
-                : widget.busy
-                    ? 'Yoxlanır...'
-                    : 'Yoxla (+${q.bonusXp} XP)',
-            onPressed: !selected || widget.busy || !ready
-                ? null
-                : () => widget.onAnswer(_selected!),
-          )
-        else
-          Semantics(
-            container: true,
-            liveRegion: true,
-            child: Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: q.correct == true ? p.successTint : p.errorTint,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    q.correct == true
-                        ? 'Əla, düzdür!${q.earnedXp > 0 ? ' (+${q.earnedXp} XP)' : ''}'
-                        : 'Doğru cavab: ${q.correctLabel ?? ''}',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  if (q.explanation?.isNotEmpty == true) ...[
-                    const SizedBox(height: 4),
-                    Text(q.explanation!),
-                  ],
-                ],
+                child: Text(
+                  reactions[i].emoji,
+                  style: const TextStyle(fontSize: 12),
+                ),
               ),
             ),
-          ),
-        if (q.answered && shell != null)
-          Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: TactileButton(
-                  label: 'Məşqə davam et',
-                  onPressed: () => shell.selectTab(0))),
-      ],
+        ],
+      ),
     );
   }
 }
-
-

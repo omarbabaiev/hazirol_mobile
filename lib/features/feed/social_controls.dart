@@ -49,7 +49,7 @@ Future<void> showSocialControls(
                         'Lentdə öz nəticələrini, izlədiyin şəxslərin paylaşımlarını və günün sualını görürsən. Səni izləyənlər də nəticələrini görə bilər.'),
                     const SizedBox(height: 12),
                     const Text(
-                        'Səssizə alma bu cihazda paylaşımları və hekayələri gizlədir. Bloklama isə serverdə saxlanılır, qarşılıqlı izləməni silir və bir-birinizin profilini gizlədir.'),
+                        'Səssizə alma serverdə saxlanılır, izləməni saxlayır, lakin paylaşımları və hekayələri gizlədir. Bloklama isə qarşılıqlı izləməni silir və bir-birinizin profilini gizlədir.'),
                     if (other) ...[
                       ListTile(
                           leading: const Icon(Icons.volume_off_outlined),
