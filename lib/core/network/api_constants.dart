@@ -11,6 +11,12 @@ abstract final class ApiConstants {
 
   static const _v1 = '/api/v1';
 
+  // Public onboarding
+  static const publicOnboardingTracks = '$_v1/public/onboarding/tracks';
+  static const publicOnboardingDiagnostic = '$_v1/public/onboarding/diagnostic';
+  static const publicOnboardingDiagnosticCheck =
+      '$_v1/public/onboarding/diagnostic/check';
+
   // Public users
   static const register = '$_v1/public/users/register';
   static const verifyOtp = '$_v1/public/users/verify-otp';

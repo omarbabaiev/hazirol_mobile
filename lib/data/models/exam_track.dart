@@ -8,6 +8,7 @@ class ExamTrack {
     required this.accentKey,
     required this.iconKey,
     required this.ordinal,
+    this.diagnosticQuestionCount = 3,
   });
 
   final String id;
@@ -17,4 +18,5 @@ class ExamTrack {
   final String accentKey;
   final String iconKey;
   final int ordinal;
+  final int diagnosticQuestionCount;
 }

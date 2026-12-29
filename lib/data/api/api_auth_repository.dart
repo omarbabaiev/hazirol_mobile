@@ -14,6 +14,8 @@ import 'package:hazirol_mobile/core/network/api_constants.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/network/json_read.dart';
 import 'package:hazirol_mobile/core/network/jwt_claims.dart';
+import 'package:hazirol_mobile/data/models/exam_track.dart';
+import 'package:hazirol_mobile/data/models/question.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
 import 'package:hazirol_mobile/data/models/study_preferences.dart';
 import 'package:hazirol_mobile/data/repositories/auth_repository.dart';
@@ -63,6 +65,7 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   static const _deviceIdKey = 'api_device_id';
   static const _fcmTokenKey = 'api_fcm_token';
   static const _pendingOtpKey = 'api_pending_otp';
+  static const pendingDiagnosticKey = 'pending_onboarding_diagnostic_v1';
 
   static final _uuidRegex = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
@@ -1214,6 +1217,139 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     } catch (_) {}
   }
 
+  /// Fetches published tracks before login using the public onboarding API.
+  Future<List<ExamTrack>> fetchPublicOnboardingTracks() async {
+    final list = await _client.getList(
+      ApiConstants.publicOnboardingTracks,
+      auth: false,
+    );
+    final dtos = jList(list, _CatalogTrackDto.fromJson)
+      ..sort((a, b) => a.ordinal.compareTo(b.ordinal));
+    return [
+      for (final dto in dtos)
+        _mapPublicTrack(dto),
+    ];
+  }
+
+  static ExamTrack _mapPublicTrack(_CatalogTrackDto dto) {
+    final code = dto.code.toUpperCase();
+    final (subtitle, accentKey, iconKey) = switch (code) {
+      'MAGISTRATURA' => (
+          'Məntiq, İnformatika və Xarici dil üzrə sürətli hazırlıq',
+          'general',
+          'graduation',
+        ),
+      'DOVLET_QULLUGU' => (
+          'Qanunvericilik, məntiq, informatika və Azərbaycan dili',
+          'logic',
+          'shapes',
+        ),
+      'ABITURIYENT' => (
+          'Buraxılış və blok imtahanlarına addım-addım hazırlıq',
+          'azerbaijani',
+          'book',
+        ),
+      'MIQ' => (
+          'Kurikulum, metodika və məntiqi təfəkkür məşqləri',
+          'english',
+          'language',
+        ),
+      'SURUCULUK' => (
+          'Yol hərəkəti qaydaları və imtahan məşqləri',
+          'informatics',
+          'shapes',
+        ),
+      _ => (
+          'İmtahana sistemli və sürətli hazırlıq',
+          'general',
+          'graduation',
+        ),
+    };
+    return ExamTrack(
+      id: dto.id,
+      code: dto.code,
+      name: dto.name,
+      subtitle: subtitle,
+      accentKey: accentKey,
+      iconKey: iconKey,
+      ordinal: dto.ordinal,
+      diagnosticQuestionCount: dto.diagnosticQuestionCount,
+    );
+  }
+
+  /// Fetches randomized diagnostic questions from the public onboarding API.
+  Future<List<Question>> fetchPublicDiagnosticQuestions(String trackId) async {
+    final json = await _client.get(
+      ApiConstants.publicOnboardingDiagnostic,
+      auth: false,
+      query: {'trackId': trackId},
+    );
+    if (json == null) return const [];
+    final rawQuestions = json['questions'];
+    if (rawQuestions is! List) return const [];
+    final parsed = <Question>[];
+    for (final item in rawQuestions) {
+      if (item is! Map) continue;
+      final q = Map<String, dynamic>.from(item);
+      final id = jStr(q['questionId']) ?? jStr(q['id']) ?? '';
+      if (id.isEmpty) continue;
+      final rawOptions = q['options'];
+      final options = <AnswerOption>[];
+      if (rawOptions is List) {
+        for (final opt in rawOptions) {
+          if (opt is! Map) continue;
+          final o = Map<String, dynamic>.from(opt);
+          final label = jStr(o['label']) ?? '';
+          if (label.isEmpty) continue;
+          options.add(
+            AnswerOption(
+              id: label,
+              text: jStr(o['text']) ?? '',
+              imageUrl: jStr(o['imageUrl']),
+            ),
+          );
+        }
+      }
+      parsed.add(
+        Question(
+          id: id,
+          prompt: jStr(q['text']) ?? '',
+          imageUrl: jStr(q['imageUrl']),
+          hint: jStr(q['hint']),
+          options: options,
+          correctOptionId: '',
+          explanation: '',
+        ),
+      );
+    }
+    return parsed;
+  }
+
+  /// Grades diagnostic answers before login without persisting or granting XP.
+  Future<PublicDiagnosticResult> checkPublicDiagnostic({
+    required String trackId,
+    required List<({String questionId, String selectedLabel})> answers,
+  }) async {
+    final json = await _client.post(
+      ApiConstants.publicOnboardingDiagnosticCheck,
+      auth: false,
+      body: {
+        'trackId': trackId,
+        'answers': [
+          for (final a in answers)
+            {
+              'questionId': a.questionId,
+              'selectedLabel': a.selectedLabel,
+            },
+        ],
+      },
+    );
+    if (json == null) {
+      throw const ApiException(message: 'Diaqnostika nəticəsi alınmadı.');
+    }
+    return PublicDiagnosticResult.fromJson(json);
+  }
+
   /// Fetches server-authored diagnostic questions for [trackId].
   Future<Map<String, dynamic>?> fetchDiagnosticQuestions(String trackId) async {
     if (!syncPostLoginWithServer || !isAuthenticated) return null;
@@ -1736,13 +1872,9 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
 
     if (onboardingPrefs != null) {
       unawaited(
-        saveOnboarding(
-          activeTrackId: resolvedTrack ?? _currentUser?.activeTrackId,
-          dailyGoalQuestions: onboardingPrefs.dailyGoalQuestions,
-          experienceLevel: onboardingPrefs.experienceLevel,
-          diagnosticScorePercent: onboardingPrefs.diagnosticScorePercent,
-          initialXp: onboardingPrefs.initialXp,
-          remindersEnabled: onboardingPrefs.remindersEnabled,
+        _syncOnboardingAfterAuth(
+          resolvedTrack: resolvedTrack ?? _currentUser?.activeTrackId,
+          onboardingPrefs: onboardingPrefs,
         ),
       );
     } else {
@@ -1764,6 +1896,66 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       unawaited(_pullNotificationPreferences(epoch: activeEpoch));
     }
     unawaited(syncPushToken());
+  }
+
+  Future<void> _syncOnboardingAfterAuth({
+    required String? resolvedTrack,
+    required _OnboardingPrefs onboardingPrefs,
+  }) async {
+    final pendingRaw = _store.read<Map<dynamic, dynamic>>(pendingDiagnosticKey);
+    if (pendingRaw != null) {
+      final pendingTrack = jStr(pendingRaw['trackId']);
+      final rawAnswers = pendingRaw['answers'];
+      final answers = <({String questionId, String selectedLabel})>[];
+      if (rawAnswers is List) {
+        for (final entry in rawAnswers) {
+          if (entry is! Map) continue;
+          final qId = jStr(entry['questionId']);
+          final label = jStr(entry['selectedLabel']);
+          if (qId != null && qId.isNotEmpty && label != null) {
+            answers.add((questionId: qId, selectedLabel: label));
+          }
+        }
+      }
+      if (answers.length >= 3 &&
+          (resolvedTrack == null ||
+              pendingTrack == null ||
+              pendingTrack == resolvedTrack)) {
+        try {
+          final result = await submitDiagnostic(
+            trackId: resolvedTrack ?? pendingTrack,
+            dailyGoalQuestions: onboardingPrefs.dailyGoalQuestions,
+            experienceLevel: onboardingPrefs.experienceLevel,
+            remindersEnabled: onboardingPrefs.remindersEnabled,
+            answers: answers,
+          );
+          await _store.remove(pendingDiagnosticKey);
+          if (result != null && _currentUser != null) {
+            final serverScore = jIntOrNull(result['diagnosticScorePercent']);
+            final awardedXp = jIntOrNull(result['awardedXp']) ?? 0;
+            final updated = _currentUser!.copyWith(
+              diagnosticScorePercent:
+                  serverScore ?? _currentUser!.diagnosticScorePercent,
+              xpPoints: _currentUser!.xpPoints + awardedXp,
+            );
+            await _saveOnboardingPrefs(updated);
+            await _persistUser(updated);
+          }
+          return;
+        } catch (_) {
+          // If diagnostic pool changed before auth, fall back to saving onboarding prefs.
+          await _store.remove(pendingDiagnosticKey);
+        }
+      }
+    }
+    await saveOnboarding(
+      activeTrackId: resolvedTrack,
+      dailyGoalQuestions: onboardingPrefs.dailyGoalQuestions,
+      experienceLevel: onboardingPrefs.experienceLevel,
+      diagnosticScorePercent: onboardingPrefs.diagnosticScorePercent,
+      initialXp: onboardingPrefs.initialXp,
+      remindersEnabled: onboardingPrefs.remindersEnabled,
+    );
   }
 
   static String studyPushKey(String id) => 'serverStudyPush.$id';

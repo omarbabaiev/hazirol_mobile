@@ -92,11 +92,13 @@ class _CatalogTrackDto {
     required this.code,
     required this.name,
     required this.ordinal,
+    this.diagnosticQuestionCount = 5,
   });
   final String id;
   final String code;
   final String name;
   final int ordinal;
+  final int diagnosticQuestionCount;
 
   factory _CatalogTrackDto.fromJson(Map<String, dynamic> json) =>
       _CatalogTrackDto(
@@ -104,5 +106,65 @@ class _CatalogTrackDto {
         code: jStr(json['code']) ?? '',
         name: jStr(json['name']) ?? '',
         ordinal: jInt(json['ordinal']),
+        diagnosticQuestionCount: jIntOrNull(json['diagnosticQuestionCount']) ?? 5,
+      );
+}
+
+class PublicDiagnosticItemResult {
+  const PublicDiagnosticItemResult({
+    required this.questionId,
+    required this.subjectId,
+    required this.correct,
+    required this.correctLabel,
+    required this.explanation,
+    this.selectedLabel,
+  });
+
+  final String questionId;
+  final String subjectId;
+  final bool correct;
+  final String? selectedLabel;
+  final String correctLabel;
+  final String explanation;
+
+  factory PublicDiagnosticItemResult.fromJson(Map<String, dynamic> json) =>
+      PublicDiagnosticItemResult(
+        questionId: jStr(json['questionId']) ?? '',
+        subjectId: jStr(json['subjectId']) ?? '',
+        correct: jBool(json['correct']),
+        selectedLabel: jStr(json['selectedLabel']),
+        correctLabel: jStr(json['correctLabel']) ?? '',
+        explanation: jStr(json['explanation']) ?? '',
+      );
+}
+
+class PublicDiagnosticResult {
+  const PublicDiagnosticResult({
+    required this.trackId,
+    required this.scorePercent,
+    required this.correctCount,
+    required this.totalCount,
+    required this.results,
+    this.recommendedSubjectId,
+    this.recommendedTopicId,
+  });
+
+  final String trackId;
+  final int scorePercent;
+  final int correctCount;
+  final int totalCount;
+  final String? recommendedSubjectId;
+  final String? recommendedTopicId;
+  final List<PublicDiagnosticItemResult> results;
+
+  factory PublicDiagnosticResult.fromJson(Map<String, dynamic> json) =>
+      PublicDiagnosticResult(
+        trackId: jStr(json['trackId']) ?? '',
+        scorePercent: jInt(json['diagnosticScorePercent']),
+        correctCount: jInt(json['correctCount']),
+        totalCount: jInt(json['totalCount']),
+        recommendedSubjectId: jStr(json['recommendedSubjectId']),
+        recommendedTopicId: jStr(json['recommendedTopicId']),
+        results: jList(json['results'], PublicDiagnosticItemResult.fromJson),
       );
 }

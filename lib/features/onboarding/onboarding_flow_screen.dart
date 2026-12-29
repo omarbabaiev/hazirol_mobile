@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
 import 'package:hazirol_mobile/data/mock/mock_auth_repository.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/network/push_notifications.dart';
@@ -65,10 +66,40 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
     super.didChangeDependencies();
     if (_loadedDraft) return;
     final deps = AppScope.maybeOf(context);
-    if (deps != null && deps.authRepository is MockAuthRepository) {
-      _loadedDraft = true;
+    if (deps == null) return;
+    _loadedDraft = true;
+    final auth = deps.authRepository;
+    if (auth is MockAuthRepository) {
       _controller.attachDraft(deps.profileStore);
       _lastStage = _controller.stage;
+    } else if (auth is ApiAuthRepository && auth.syncPostLoginWithServer) {
+      _controller.configureRemoteApi(
+        tracksLoader: auth.fetchPublicOnboardingTracks,
+        diagnosticLoader: auth.fetchPublicDiagnosticQuestions,
+        diagnosticChecker: (trackId, answers) => auth.checkPublicDiagnostic(
+          trackId: trackId,
+          answers: answers,
+        ),
+        onDiagnosticCompleted: (trackId, answers) async {
+          await deps.profileStore.write(
+            ApiAuthRepository.pendingDiagnosticKey,
+            {
+              'trackId': trackId,
+              'answers': [
+                for (final a in answers)
+                  {
+                    'questionId': a.questionId,
+                    'selectedLabel': a.selectedLabel,
+                  },
+              ],
+            },
+          );
+        },
+        onDiagnosticSkipped: () {
+          deps.profileStore.remove(ApiAuthRepository.pendingDiagnosticKey);
+        },
+      );
+      _controller.loadTracks();
     }
   }
 
@@ -417,22 +448,55 @@ class _TrackStep extends StatelessWidget {
                   subtitle: 'Hazırda magistraturaya hazırlaşa bilərik.',
                 ),
                 const SizedBox(height: AppSpacing.xl),
-                for (var i = 0; i < controller.tracks.length; i++) ...[
-                  if (i > 0) const SizedBox(height: AppSpacing.md),
-                  AnimatedStaggerItem(
-                    index: i,
-                    child: _TactileSelectCard(
-                      title: controller.tracks[i].name,
-                      subtitle: controller.tracks[i].subtitle,
-                      svgAsset: subjectSvgFor(controller.tracks[i].iconKey),
-                      showIconBox: false,
-                      accent: palette.accentFor(controller.tracks[i].accentKey),
-                      selected: controller.selectedTrack?.id ==
-                          controller.tracks[i].id,
-                      onTap: () => controller.selectTrack(controller.tracks[i]),
+                if (controller.isLoadingTracks)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: AppSpacing.xxl),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (controller.tracksError != null)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    decoration: BoxDecoration(
+                      color: palette.errorTint,
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
                     ),
-                  ),
-                ],
+                    child: Column(
+                      children: [
+                        Text(
+                          controller.tracksError!,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context)
+                              .textTheme
+                              .bodyMedium
+                              ?.copyWith(color: palette.error),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        TactileButton(
+                          label: 'YENİDƏN CƏHD ET',
+                          fontWeight: FontWeight.w700,
+                          onPressed: controller.loadTracks,
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  for (var i = 0; i < controller.tracks.length; i++) ...[
+                    if (i > 0) const SizedBox(height: AppSpacing.md),
+                    AnimatedStaggerItem(
+                      index: i,
+                      child: _TactileSelectCard(
+                        title: controller.tracks[i].name,
+                        subtitle: controller.tracks[i].subtitle,
+                        svgAsset: subjectSvgFor(controller.tracks[i].iconKey),
+                        showIconBox: false,
+                        accent: palette.accentFor(controller.tracks[i].accentKey),
+                        selected: controller.selectedTrack?.id ==
+                            controller.tracks[i].id,
+                        onTap: () => controller.selectTrack(controller.tracks[i]),
+                      ),
+                    ),
+                  ],
               ],
             ),
           ),
@@ -622,12 +686,51 @@ class _DailyGoalStep extends StatelessWidget {
           ),
         ),
         _BottomCtaBar(
-          child: TactileButton(
-            label: 'İLK 3 SUALA BAŞLA',
-            fontWeight: FontWeight.w700,
-            backgroundColor: accent.primary,
-            shadowColor: accent.shadow,
-            onPressed: controller.startDiagnostic,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (controller.diagnosticError != null) ...[
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: context.palette.errorTint,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Text(
+                    controller.diagnosticError!,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(color: context.palette.error),
+                  ),
+                ),
+              ],
+              TactileButton(
+                label: controller.isLoadingDiagnostic
+                    ? 'YÜKLƏNİR...'
+                    : 'İLK ${controller.selectedTrack?.diagnosticQuestionCount ?? 3} SUALA BAŞLA',
+                fontWeight: FontWeight.w700,
+                backgroundColor: accent.primary,
+                shadowColor: accent.shadow,
+                onPressed: controller.isLoadingDiagnostic
+                    ? null
+                    : controller.startDiagnostic,
+              ),
+              if (controller.diagnosticError != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpacing.xs),
+                  child: TextButton(
+                    onPressed: controller.skipDiagnostic,
+                    child: const Text(
+                      'Diaqnostikasız davam et',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ),
       ],
@@ -715,17 +818,40 @@ class _DiagnosticQuizStep extends StatelessWidget {
             letterSpacing: FeedbackBannerSheet.buttonLetterSpacing,
             onPressed: controller.nextFromQuestion,
           )
-        : TactileButton(
-            label: 'NÖVBƏTİ',
-            backgroundColor: accent.primary,
-            shadowColor: accent.shadow,
-            fontSize: FeedbackBannerSheet.buttonFontSize,
-            fontWeight: FeedbackBannerSheet.buttonFontWeight,
-            letterSpacing: FeedbackBannerSheet.buttonLetterSpacing,
-            onPressed: controller.selectedOptionId != null
-                ? controller.checkAnswer
-                : null,
-          );
+        : controller.isCheckingDiagnostic
+            ? TactileButton(
+                label: 'YOXLANILIR...',
+                backgroundColor: accent.primary,
+                shadowColor: accent.shadow,
+                fontSize: FeedbackBannerSheet.buttonFontSize,
+                fontWeight: FeedbackBannerSheet.buttonFontWeight,
+                letterSpacing: FeedbackBannerSheet.buttonLetterSpacing,
+                onPressed: null,
+              )
+            : controller.diagnosticError != null && !question.hasImmediateAnswer
+                ? TactileButton(
+                    label: 'YENİDƏN CƏHD ET',
+                    backgroundColor: accent.primary,
+                    shadowColor: accent.shadow,
+                    fontSize: FeedbackBannerSheet.buttonFontSize,
+                    fontWeight: FeedbackBannerSheet.buttonFontWeight,
+                    letterSpacing: FeedbackBannerSheet.buttonLetterSpacing,
+                    onPressed: controller.retryFinishRemoteDiagnostic,
+                  )
+                : TactileButton(
+                    label: controller.isLastQuestion &&
+                            !question.hasImmediateAnswer
+                        ? 'NƏTİCƏMƏ BAX'
+                        : 'NÖVBƏTİ',
+                    backgroundColor: accent.primary,
+                    shadowColor: accent.shadow,
+                    fontSize: FeedbackBannerSheet.buttonFontSize,
+                    fontWeight: FeedbackBannerSheet.buttonFontWeight,
+                    letterSpacing: FeedbackBannerSheet.buttonLetterSpacing,
+                    onPressed: controller.selectedOptionId != null
+                        ? controller.checkAnswer
+                        : null,
+                  );
 
     return QuizDockLayout(
       isChecked: controller.isChecked,
@@ -801,12 +927,43 @@ class _DiagnosticQuizStep extends StatelessWidget {
                 const SizedBox(height: AppSpacing.md),
               ],
               QuestionHeader(topic: 'İlkin yoxlama', prompt: question.prompt),
+              if (question.imageUrl != null &&
+                  question.imageUrl!.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  child: Image.network(
+                    question.imageUrl!,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+              ],
               if (!controller.isChecked && question.hint != null) ...[
                 const SizedBox(height: AppSpacing.sm),
                 _DiagnosticHint(accent: accent, message: question.hint!),
                 const SizedBox(height: AppSpacing.sm),
               ] else
                 const SizedBox(height: AppSpacing.lg),
+              if (controller.diagnosticError != null &&
+                  !question.hasImmediateAnswer) ...[
+                Container(
+                  width: double.infinity,
+                  margin: const EdgeInsets.only(bottom: AppSpacing.md),
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  decoration: BoxDecoration(
+                    color: palette.errorTint,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Text(
+                    controller.diagnosticError!,
+                    style: Theme.of(context)
+                        .textTheme
+                        .bodyMedium
+                        ?.copyWith(color: palette.error),
+                  ),
+                ),
+              ],
               for (var i = 0; i < question.options.length; i++) ...[
                 if (i > 0) const SizedBox(height: AppSpacing.sm + 2),
                 TactileOptionCard(
