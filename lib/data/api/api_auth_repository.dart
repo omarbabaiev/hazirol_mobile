@@ -59,8 +59,6 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       'Hesabınıza başqa cihazdan daxil olundu.';
   static const defaultAccountBlockedMessage =
       'Hesabınız müvəqqəti olaraq dayandırılıb. Dəstək ilə əlaqə saxlayın.';
-  static const defaultDeviceLimitMessage =
-      'Bu hesab başqa cihazda aktivdir. Eyni anda yalnız bir cihazdan istifadə edə bilərsiniz.';
   static const _sessionCheckMinInterval = Duration(seconds: 10);
 
   static const _defaultLocalTrackId = 'track_mag';
@@ -603,42 +601,6 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     _sessionMessage = msg;
     _requiresSessionAlert = true;
     unawaited(_clearLocalSession());
-  }
-
-  String _deviceLimitMessage(ApiException error) {
-    final raw = error.message.trim();
-    if (raw.isNotEmpty && !raw.startsWith('Xəta (')) return raw;
-    return defaultDeviceLimitMessage;
-  }
-
-  void _handleDeviceLimitReached(
-    ApiException error, {
-    bool requiresAlert = true,
-  }) {
-    final msg = _deviceLimitMessage(error);
-    _sessionMessage = msg;
-    _requiresSessionAlert = requiresAlert;
-    unawaited(_revokeCurrentTokensBestEffort());
-    unawaited(_clearLocalSession());
-  }
-
-  Future<void> _revokeCurrentTokensBestEffort() async {
-    final access = _accessToken;
-    final refresh = _refreshToken;
-    if (refresh == null || refresh.isEmpty) return;
-    try {
-      await _client.post(
-        ApiConstants.logout,
-        headers: {
-          if (access != null && access.isNotEmpty)
-            'Authorization': 'Bearer $access',
-          'X-Device-Id': _deviceId,
-          'Refresh-Token': refresh,
-        },
-        auth: false,
-        timeout: const Duration(seconds: 5),
-      );
-    } catch (_) {}
   }
 
   @override
@@ -2370,8 +2332,8 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   }
 
   /// Verifies the active session with the backend to detect second-device
-  /// logins (`401 SESSION_REPLACED`), device limit violations (`409`), device
-  /// revocations, or blocked accounts (`403 ACCOUNT_BLOCKED`).
+  /// logins (`401 SESSION_REPLACED`), device revocations, or blocked accounts
+  /// (`403 ACCOUNT_BLOCKED`).
   Future<void> verifyActiveSession({
     bool registerDevice = false,
     bool force = false,
@@ -2423,8 +2385,6 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
         _handleSessionReplaced();
       } else if (e.isAccountBlocked) {
         _handleAccountBlocked(e);
-      } else if (e.status == 409) {
-        _handleDeviceLimitReached(e);
       }
     } catch (_) {
       // Transient connectivity issues must not log out an active session.
@@ -2526,18 +2486,8 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
         if (strict) rethrow;
         return false;
       }
-      if (e.status == 409) {
-        final msg = _deviceLimitMessage(e);
-        _handleDeviceLimitReached(e, requiresAlert: !strict);
-        if (strict) {
-          throw ApiException(
-            status: 409,
-            code: e.code ?? 'DEVICE_LIMIT_REACHED',
-            message: msg,
-          );
-        }
-        return false;
-      }
+      // Single-session rule replaces the previous device on login; ignore any
+      // legacy 409 device-limit response instead of blocking entry.
       return true;
     } catch (_) {
       return true;

@@ -156,18 +156,6 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
           ),
           const SizedBox(height: AppSpacing.md),
         ],
-        if (_snapshot?.limit != null || _snapshot?.removalsLeft != null) ...[
-          Text(
-            [
-              if (_snapshot?.limit != null)
-                'Cihaz limiti: ${_snapshot!.limit}',
-              if (_snapshot?.removalsLeft != null)
-                'Bu ay qalan çıxarma: ${_snapshot!.removalsLeft}',
-            ].join(' · '),
-            style: text.bodySmall?.copyWith(color: p.muted),
-          ),
-          const SizedBox(height: AppSpacing.md),
-        ],
         if (devices.isEmpty)
           Text(
             'Qeydiyyatda olan aktiv cihaz tapılmadı.',

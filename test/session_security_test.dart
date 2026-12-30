@@ -133,7 +133,7 @@ void main() {
     );
   });
 
-  test('login fails and revokes tokens when POST /users/devices returns 409',
+  test('login ignores legacy 409 device-limit response on POST /users/devices',
       () async {
     var logoutCalled = false;
     final store = MemoryKeyValueStore();
@@ -143,17 +143,23 @@ void main() {
         if (req.url.path == ApiConstants.login) {
           return _json({
             'accessToken': _jwt(),
-            'refreshToken': 'rt-rejected',
+            'refreshToken': 'rt-ok',
             'status': 'ACTIVE',
             'isVerified': true,
           });
+        }
+        if (req.url.path == ApiConstants.myTracks) {
+          return _json([
+            {'trackId': '22222222-2222-2222-2222-222222222222', 'active': true},
+          ]);
         }
         if (req.url.path == ApiConstants.devices && req.method == 'POST') {
           return _json(
             {
               'status': 409,
               'code': 'DEVICE_LIMIT_REACHED',
-              'message': 'Bu hesab başqa cihazda aktivdir.',
+              'message':
+                  'Aktiv cihaz limitinə çatılıb (1). Bu cihazda davam etmək üçün başqa bir cihazı silin',
             },
             status: 409,
           );
@@ -172,10 +178,10 @@ void main() {
     );
     await Future<void>.delayed(Duration.zero);
 
-    expect(err, contains('başqa cihazda aktivdir'));
-    expect(auth.isAuthenticated, isFalse);
-    expect(auth.currentUser, isNull);
-    expect(logoutCalled, isTrue);
+    expect(err, isNull);
+    expect(auth.isAuthenticated, isTrue);
+    expect(auth.currentUser, isNotNull);
+    expect(logoutCalled, isFalse);
     expect(auth.takeSessionAlertFlag(), isFalse);
     auth.dispose();
   });
