@@ -22,6 +22,7 @@ class QuizController extends ChangeNotifier {
     this.practiceIds = const {},
     this.isSpacedReview = false,
     this.sessionLoader,
+    this.onEnergyUpdated,
     required QuizRepository quizRepository,
     required ProgressRepository progressRepository,
   })  : _stopwatch = stopwatch ?? Stopwatch(),
@@ -31,6 +32,7 @@ class QuizController extends ChangeNotifier {
   final Set<String> practiceIds;
   final bool isSpacedReview;
   final Future<QuizSession> Function()? sessionLoader;
+  final void Function(Map<String, dynamic> energy)? onEnergyUpdated;
   final String _localId = DateTime.now().microsecondsSinceEpoch.toString();
   final String quizId;
   final String topicId;
@@ -82,6 +84,8 @@ class QuizController extends ChangeNotifier {
   List<Question> _questions = const [];
   final Map<String, ServerAnswerResult> _serverChecks = {};
   QuizAttemptResult? _result;
+  Future<void> _answerSaveChain = Future.value();
+  bool _attemptClosedRemotely = false;
 
   bool get isLoading => _isLoading;
   bool get isSubmitting => _isSubmitting;
@@ -180,6 +184,8 @@ class QuizController extends ChangeNotifier {
     _wrongRun = 0;
     _recovered = false;
     _serverChecks.clear();
+    _answerSaveChain = Future.value();
+    _attemptClosedRemotely = false;
     _finishFailed = false;
     _loadError = null;
     _isLoading = true;
@@ -423,6 +429,79 @@ class QuizController extends ChangeNotifier {
     final repo = _quizRepository;
     if (attemptId == null || repo is! ApiQuizRepository) return null;
 
+    // Fast path: backend provided correctLabel for non-exam practice lessons
+    // so check/feedback/sound/haptics happen in 0 ms while server syncs
+    // energy, lock state, and paywall-gated explanation in the background.
+    if (isUntimedServerLesson && !_inRetryPhase && question.hasImmediateAnswer) {
+      final isCorrect = selected == question.correctOptionId;
+      final immediate = ServerAnswerResult(
+        questionId: question.id,
+        outcome: isCorrect ? 'CORRECT' : 'WRONG',
+        selectedLabel: selected,
+        correctLabel: question.correctOptionId,
+        explanation: question.explanation,
+        locked: true,
+        wasChecked: true,
+      );
+      _serverChecks[question.id] = immediate;
+      _selectedByQuestion[question.id] = selected;
+      final answer = AnsweredQuestion(
+        question: question,
+        selectedOptionId: selected,
+        outcome: immediate.outcome,
+      );
+      _answers.removeWhere((a) => a.question.id == question.id);
+      _answers.add(answer);
+      if (!isCorrect && !_retryQueue.any((q) => q.id == question.id)) {
+        _retryQueue.addLast(question);
+      }
+      _publishAnswer(isCorrect);
+
+      final qIndex = _currentIndex;
+      _enqueueBackgroundSave(() async {
+        final serverCheck = await repo.submitAndCheckAnswer(
+          attemptId: attemptId,
+          questionId: question.id,
+          optionId: selected,
+          check: true,
+        );
+        if (_disposed) return;
+        if (serverCheck.energy != null) {
+          onEnergyUpdated?.call(serverCheck.energy!);
+        }
+        final updated = Question(
+          id: question.id,
+          prompt: question.prompt,
+          options: question.options,
+          correctOptionId: serverCheck.correctLabel ?? question.correctOptionId,
+          explanation: serverCheck.explanation ?? question.explanation,
+          hint: question.hint,
+          imageUrl: question.imageUrl,
+          explanationVisible: serverCheck.explanation != null,
+        );
+        _serverChecks[question.id] = serverCheck;
+        if (qIndex < _questions.length && _questions[qIndex].id == question.id) {
+          _questions[qIndex] = updated;
+        }
+        final answerIdx = _answers.indexWhere((a) => a.question.id == question.id);
+        if (answerIdx >= 0) {
+          _answers[answerIdx] = AnsweredQuestion(
+            question: updated,
+            selectedOptionId: selected,
+            outcome: serverCheck.outcome,
+          );
+        }
+        final retryList = _retryQueue.toList();
+        if (retryList.any((q) => q.id == question.id)) {
+          _retryQueue
+            ..clear()
+            ..addAll(retryList.map((q) => q.id == question.id ? updated : q));
+        }
+        _safeNotify();
+      });
+      return immediate;
+    }
+
     _isSubmitting = true;
     _errorMessage = null;
     _safeNotify();
@@ -452,6 +531,10 @@ class QuizController extends ChangeNotifier {
       _isSubmitting = false;
       _safeNotify();
       rethrow;
+    }
+
+    if (check.energy != null) {
+      onEnergyUpdated?.call(check.energy!);
     }
 
     final revealed = Question(
@@ -566,6 +649,38 @@ class QuizController extends ChangeNotifier {
     }
   }
 
+  void _enqueueBackgroundSave(Future<void> Function() task) {
+    _answerSaveChain = _answerSaveChain.then((_) async {
+      if (_attemptClosedRemotely || _isCompleted) return;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          await task();
+          return;
+        } on ApiException catch (e) {
+          if (e.status == 409 || e.status == 410) {
+            _attemptClosedRemotely = true;
+            unawaited(_finishServerAttemptInternal(drainQueue: false));
+            return;
+          }
+          if (attempt == 1 ||
+              (e.status != null && e.status! >= 400 && e.status! < 500)) {
+            return;
+          }
+        } catch (_) {
+          if (attempt == 1) return;
+        }
+      }
+    });
+  }
+
+  /// Waits for all queued background answer writes to complete (useful before
+  /// exit or in tests).
+  Future<void> flushPendingSaves() => _answerSaveChain;
+
+  Future<void> _drainAnswerQueue() async {
+    await _answerSaveChain;
+  }
+
   Future<QuizAttemptResult?> submitAndAdvance() async {
     if (_isSubmitting || _isCompleted) return _result;
     final question = currentQuestion;
@@ -573,34 +688,22 @@ class QuizController extends ChangeNotifier {
     final attemptId = _attemptId;
     if (question == null || selected == null || attemptId == null) return null;
 
-    _isSubmitting = true;
     _errorMessage = null;
-    _safeNotify();
-
-    try {
-      await _quizRepository.submitAnswer(
-        attemptId: attemptId,
-        questionId: question.id,
-        optionId: selected,
-      );
-    } on ApiException catch (e) {
-      _isSubmitting = false;
-      if (e.status == 410 || e.status == 409) {
-        return finishServerAttempt();
-      }
-      _safeNotify();
-      rethrow;
-    } catch (_) {
-      _isSubmitting = false;
-      _safeNotify();
-      rethrow;
-    }
-
     _selectedByQuestion[question.id] = selected;
     _answers.removeWhere((a) => a.question.id == question.id);
     _answers.add(
       AnsweredQuestion(question: question, selectedOptionId: selected),
     );
+
+    // Advance immediately (0 ms) and persist answers serially in the background;
+    // finishServerAttempt() drains the queue before calling POST /finish.
+    _enqueueBackgroundSave(() async {
+      await _quizRepository.submitAnswer(
+        attemptId: attemptId,
+        questionId: question.id,
+        optionId: selected,
+      );
+    });
 
     if (!isLastQuestion) {
       AppHaptics.light();
@@ -608,16 +711,19 @@ class QuizController extends ChangeNotifier {
       _selectedOptionId = currentQuestion != null
           ? _selectedByQuestion[currentQuestion!.id]
           : null;
-      _isSubmitting = false;
       _safeNotify();
       return null;
     }
 
-    _isSubmitting = false;
     return finishServerAttempt();
   }
 
-  Future<QuizAttemptResult?> finishServerAttempt() async {
+  Future<QuizAttemptResult?> finishServerAttempt() =>
+      _finishServerAttemptInternal(drainQueue: true);
+
+  Future<QuizAttemptResult?> _finishServerAttemptInternal({
+    required bool drainQueue,
+  }) async {
     final attemptId = _attemptId;
     if (attemptId == null || _isCompleted || _isSubmitting) return _result;
 
@@ -627,6 +733,10 @@ class QuizController extends ChangeNotifier {
     _safeNotify();
 
     try {
+      if (drainQueue) {
+        await _drainAnswerQueue();
+      }
+      if (_isCompleted) return _result;
       _stopwatch.stop();
       final result = await _quizRepository.finishSession(
         attemptId: attemptId,
@@ -656,6 +766,7 @@ class QuizController extends ChangeNotifier {
     final attemptId = _attemptId;
     if (!_isServerGraded || attemptId == null || _isCompleted) return;
     try {
+      await _drainAnswerQueue();
       await _quizRepository.savePosition(
         attemptId: attemptId,
         position: _currentIndex + 1,

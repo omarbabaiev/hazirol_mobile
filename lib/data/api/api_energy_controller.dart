@@ -206,6 +206,14 @@ class ApiEnergyController extends EnergyController {
     } catch (_) {}
   }
 
+  /// Applies an energy snapshot returned inline by another endpoint (e.g.
+  /// `PUT /exam/attempts/{id}/questions/{qid}/answer`) to avoid a duplicate
+  /// HTTP round-trip.
+  void applyServerJson(Map<String, dynamic> json) {
+    if (_disposed || !_auth.isAuthenticated) return;
+    _applyJson(json);
+  }
+
   void _applyJson(Map<String, dynamic> json) {
     final now = _clock();
     final current = jInt(json['current'], EnergyController.maxEnergy);

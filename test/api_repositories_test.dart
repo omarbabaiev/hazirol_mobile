@@ -1739,7 +1739,10 @@ void main() {
 
       await controller.load();
       controller.selectOption('A');
-      final result = await controller.submitAndAdvance();
+      final immediate = await controller.submitAndAdvance();
+      await controller.flushPendingSaves();
+      await Future<void>.delayed(Duration.zero);
+      final result = immediate ?? controller.result;
       expect(result, isNotNull);
       expect(controller.isCompleted, isTrue);
       expect(result!.answers[0].isCorrect, isTrue);

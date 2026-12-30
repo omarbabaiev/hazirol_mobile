@@ -16,6 +16,7 @@ class ServerAnswerResult {
     this.explanation,
     this.locked = false,
     this.wasChecked = false,
+    this.energy,
   });
 
   final String questionId;
@@ -26,6 +27,7 @@ class ServerAnswerResult {
   final String? explanation;
   final bool locked;
   final bool wasChecked;
+  final Map<String, dynamic>? energy;
 
   bool get isCorrect => outcome.toUpperCase() == 'CORRECT';
   bool get isWrong => outcome.toUpperCase() == 'WRONG';
@@ -242,7 +244,7 @@ class ApiQuizRepository implements QuizRepository {
             for (final o in q.options)
               AnswerOption(id: o.label, text: o.text, imageUrl: o.imageUrl),
           ],
-          correctOptionId: '',
+          correctOptionId: q.correctLabel ?? '',
           explanation: '',
         ),
     ];
@@ -325,6 +327,7 @@ class ApiQuizRepository implements QuizRepository {
       explanation: jStr(json?['explanation']),
       locked: jBool(json?['locked']),
       wasChecked: rawOutcome != null,
+      energy: jMap(json?['energy']),
     );
   }
 
@@ -480,6 +483,7 @@ class _AttemptQuestionDto {
     required this.options,
     this.imageUrl,
     this.selectedLabel,
+    this.correctLabel,
     required this.locked,
   });
 
@@ -489,6 +493,7 @@ class _AttemptQuestionDto {
   final String? imageUrl;
   final List<_OptionDto> options;
   final String? selectedLabel;
+  final String? correctLabel;
   final bool locked;
 
   factory _AttemptQuestionDto.fromJson(Map<String, dynamic> json) =>
@@ -499,6 +504,7 @@ class _AttemptQuestionDto {
         imageUrl: jStr(json['imageUrl']),
         options: jList(json['options'], _OptionDto.fromJson),
         selectedLabel: jStr(json['selectedLabel']),
+        correctLabel: jStr(json['correctLabel']),
         locked: jBool(json['answerLocked']),
       );
 }

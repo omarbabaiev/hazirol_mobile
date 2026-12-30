@@ -499,9 +499,13 @@ class ApiProgressRepository extends ChangeNotifier
     if (key != null) _persistCache(key);
     if (!_disposed) notifyListeners();
 
-    await syncRemote(
-      subjectId: result.subjectId.isNotEmpty ? result.subjectId : null,
-      force: true,
+    // Open the result screen immediately; refresh aggregate server progress in
+    // the background instead of blocking navigation on 4-5 extra HTTP calls.
+    unawaited(
+      syncRemote(
+        subjectId: result.subjectId.isNotEmpty ? result.subjectId : null,
+        force: true,
+      ).catchError((Object e) => logIgnoredError('progress.sync_after_quiz', e)),
     );
     if (_auth is ApiAuthRepository) {
       unawaited(_auth.refreshGamificationSnapshot());

@@ -96,6 +96,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
   bool _openingHint = false;
   final Set<String> _revealedHints = {};
   final Map<String, Set<String>> _eliminatedOptions = {};
+  final Set<String> _prefetchedImageUrls = {};
 
   String? _account;
   Set<String> _savedMedals = const {};
@@ -258,6 +259,12 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
         practiceIds: widget.practiceIds,
         isSpacedReview: widget.isSpacedReview,
         sessionLoader: widget.sessionLoader,
+        onEnergyUpdated: (json) {
+          final energy = deps.energy;
+          if (mounted && energy is ApiEnergyController) {
+            energy.applyServerJson(json);
+          }
+        },
         quizId: widget.quizId,
         topicId: widget.topicId,
         subjectId: widget.subject.id,
@@ -324,9 +331,49 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
     super.dispose();
   }
 
+  void _prefetchUpcomingImages(QuizController controller) {
+    if (!mounted || controller.questions.isEmpty) return;
+    final start = controller.currentIndex + 1;
+    final end = (start + 2).clamp(0, controller.questions.length);
+    for (var i = start; i < end; i++) {
+      final q = controller.questions[i];
+      final urls = [
+        q.imageUrl,
+        for (final o in q.options) o.imageUrl,
+      ];
+      for (final raw in urls) {
+        if (raw == null || raw.isEmpty) continue;
+        if (!_prefetchedImageUrls.add(raw)) continue;
+        final uri = NetworkImageView.resolveUri(raw);
+        if (uri == null) continue;
+        unawaited(
+          precacheImage(NetworkImage(uri.toString()), context)
+              .catchError((Object _) {}),
+        );
+      }
+    }
+  }
+
   void _onControllerChanged() {
     final controller = _controller;
     if (controller == null) return;
+    if (controller.isCompleted &&
+        controller.result != null &&
+        !_navigatedToResult) {
+      final finished = controller.result!;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            !_navigatedToResult &&
+            ModalRoute.isCurrentOf(context) == true) {
+          unawaited(_openResult(finished));
+        }
+      });
+    }
+    if (!controller.isLoading && controller.questions.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _prefetchUpcomingImages(controller);
+      });
+    }
     if (!_entryChecked &&
         _usesEnergy &&
         widget.sessionLoader == null &&
@@ -584,9 +631,20 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
     final question = controller.currentQuestion;
     final attemptId = controller.attemptId;
     try {
+      final usedInstantCheck =
+          controller.isUntimedServerLesson &&
+              !wasRetry &&
+              (question?.hasImmediateAnswer ?? false);
       final check = await controller.submitAndCheck();
       if (!mounted || check == null || wasRetry || !_usesEnergy) return;
       final energy = deps.energy;
+      // Backend already deducted energy during PUT /answer and returned the
+      // updated snapshot inline; avoid a duplicate POST /energy/consume call.
+      if (check.energy != null && energy is ApiEnergyController) {
+        energy.applyServerJson(check.energy!);
+        return;
+      }
+      if (usedInstantCheck) return;
       if (energy is ApiEnergyController &&
           attemptId != null &&
           question != null) {
