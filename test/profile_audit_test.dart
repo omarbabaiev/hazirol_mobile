@@ -19,6 +19,7 @@ import 'package:hazirol_mobile/features/achievements/achievement_store.dart';
 import 'package:hazirol_mobile/features/achievements/widgets/achievement_detail_sheet.dart';
 import 'package:hazirol_mobile/features/profile/profile_screen.dart';
 import 'package:hazirol_mobile/features/profile/settings/profile_settings.dart';
+import 'package:hazirol_mobile/features/profile/weekly_report.dart';
 import 'settings_flow_test.dart' show settingsDeps;
 
 void main() {
@@ -81,26 +82,43 @@ void main() {
         child: MaterialApp(
             theme: AppTheme.dark(),
             home: Builder(
-                builder: (context) => TextButton(
-                    onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => const ProfileScreen())),
-                    child: const Text('Subjects'))))));
-    for (final title in ['Həftəlik hesabata bax', '0 test']) {
-      await t.tap(find.text('Subjects'));
-      await t.pumpAndSettle();
-      await t.ensureVisible(find.text(title));
-      await t.pumpAndSettle();
-      await t.tap(find.text(title));
-      await t.pumpAndSettle();
-      final start = find.text('Məşqə başla');
-      await t.ensureVisible(start);
-      await t.pumpAndSettle();
-      await t.tap(start);
-      await t.pumpAndSettle();
-      expect(find.text('Subjects'), findsOneWidget);
-    }
+                builder: (context) => Scaffold(
+                      body: Column(
+                        children: [
+                          TextButton(
+                              onPressed: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) => const ProfileScreen())),
+                              child: const Text('Subjects')),
+                          const WeeklySummaryCard(),
+                        ],
+                      ),
+                    )))));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('Həftəlik hesabata bax'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Həftəlik hesabata bax'));
+    await t.pumpAndSettle();
+    final weekStart = find.text('Məşqə başla');
+    await t.ensureVisible(weekStart);
+    await t.pumpAndSettle();
+    await t.tap(weekStart);
+    await t.pumpAndSettle();
+    expect(find.text('Subjects'), findsOneWidget);
+
+    await t.tap(find.text('Subjects'));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.text('0 test'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('0 test'));
+    await t.pumpAndSettle();
+    final start = find.text('Məşqə başla');
+    await t.ensureVisible(start);
+    await t.pumpAndSettle();
+    await t.tap(start);
+    await t.pumpAndSettle();
+    expect(find.text('Subjects'), findsOneWidget);
   });
   test('An incomplete delete acknowledgement must not count as deletion',
       () async {

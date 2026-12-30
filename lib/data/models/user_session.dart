@@ -14,6 +14,7 @@ class UserProfile {
     required this.activeTrackId,
     this.registeredAt,
     this.followerCount,
+    this.followingCount,
     this.username = '',
     this.dailyGoalQuestions = 10,
     this.diagnosticScorePercent,
@@ -34,6 +35,7 @@ class UserProfile {
   final String activeTrackId;
   final DateTime? registeredAt;
   final int? followerCount;
+  final int? followingCount;
   final String username;
   final int dailyGoalQuestions;
   final int? diagnosticScorePercent;
@@ -68,6 +70,7 @@ class UserProfile {
     String? activeTrackId,
     DateTime? registeredAt,
     int? followerCount,
+    int? followingCount,
     String? username,
     int? dailyGoalQuestions,
     int? diagnosticScorePercent,
@@ -88,6 +91,7 @@ class UserProfile {
       activeTrackId: activeTrackId ?? this.activeTrackId,
       registeredAt: registeredAt ?? this.registeredAt,
       followerCount: followerCount ?? this.followerCount,
+      followingCount: followingCount ?? this.followingCount,
       username: username ?? this.username,
       dailyGoalQuestions: dailyGoalQuestions ?? this.dailyGoalQuestions,
       diagnosticScorePercent:
@@ -112,6 +116,7 @@ class UserProfile {
         if (registeredAt != null)
           'registeredAt': registeredAt!.toIso8601String(),
         if (followerCount != null) 'followerCount': followerCount,
+        if (followingCount != null) 'followingCount': followingCount,
         'username': username,
         'dailyGoalQuestions': dailyGoalQuestions,
         'diagnosticScorePercent': diagnosticScorePercent,
@@ -146,6 +151,7 @@ class UserProfile {
       activeTrackId: json['activeTrackId'] as String? ?? 'track_mag',
       registeredAt: DateTime.tryParse(json['registeredAt']?.toString() ?? ''),
       followerCount: (json['followerCount'] as num?)?.toInt(),
+      followingCount: (json['followingCount'] as num?)?.toInt(),
       username: json['username'] as String? ?? '',
       dailyGoalQuestions: (json['dailyGoalQuestions'] as num?)?.toInt() ?? 10,
       diagnosticScorePercent: (json['diagnosticScorePercent'] as num?)?.toInt(),

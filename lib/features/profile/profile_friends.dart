@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/core/app_logger.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
@@ -9,6 +10,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_panel_skeletons.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/data/api/api_social_repository.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
 import 'package:hazirol_mobile/data/repositories/leaderboard_repository.dart';
@@ -110,7 +112,7 @@ class _ProfileFriendsState extends State<ProfileFriends> {
               .take(8)
               .toList();
           final count = people.social != null
-              ? people.followingCount
+              ? (people.followingCount ?? widget.user.followingCount)
               : AppScope.of(context)
                       .profileStore
                       .read<List>('profile.following.${widget.user.id}')
@@ -159,11 +161,23 @@ class _ProfileFriendsState extends State<ProfileFriends> {
                           borderRadius: BorderRadius.circular(16),
                           side: BorderSide(color: p.border, width: 2)))),
             ]),
-            if ((people.failed || people.countsFailed) && !people.loading)
+            if ((people.failed || people.countsFailed) &&
+                !people.loading &&
+                !people.countsLoading) ...[
               TextButton.icon(
                   onPressed: people.load,
                   icon: const Icon(Icons.refresh),
                   label: const Text('Dostlar yenilənmədi. Yenidən cəhd et')),
+              if ((people.errorMessage ?? people.countsError) case final msg?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Text(
+                    msg,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: p.muted, fontSize: 13),
+                  ),
+                ),
+            ],
             if (people.loading && entries.isEmpty)
               const IziFriendSuggestionsSkeleton()
             else if (entries.isNotEmpty) ...[
@@ -285,12 +299,15 @@ class _People extends ChangeNotifier {
   String get _hiddenKey => 'profile.hiddenSuggestions.${user.id}';
   bool hiding = false;
   bool countsFailed = false;
+  bool countsLoading = false;
+  String? errorMessage, countsError;
   final busy = <String>{};
   List<SocialPerson> entries = [];
   int? followingCount, followerCount;
   bool loading = true, failed = false, disposed = false;
   int _request = 0, _countRequest = 0;
   bool _publishing = false;
+  bool get isPublishing => _publishing;
 
   bool follows(SocialPerson e) =>
       _signals[e.userId]?.value ?? _overrides[e.userId] ?? e.isFollowing;
@@ -308,6 +325,9 @@ class _People extends ChangeNotifier {
 
   Future<void> _counts(ApiSocialRepository api) async {
     final request = ++_countRequest;
+    countsLoading = true;
+    countsFailed = false;
+    countsError = null;
     try {
       // Counts describe the viewer, not the target of a follow operation.
       final profile = await api.getPublicProfile(user.id);
@@ -315,13 +335,24 @@ class _People extends ChangeNotifier {
         return;
       }
       countsFailed = false;
+      countsError = null;
       followingCount = profile.followingCount;
       followerCount = profile.followerCount;
-      notifyListeners();
-    } catch (_) {
+    } on ApiException catch (e) {
       if (disposed || request != _countRequest) return;
+      logIgnoredError('profile.counts', e);
       countsFailed = true;
-      notifyListeners();
+      countsError = e.message;
+    } catch (e) {
+      if (disposed || request != _countRequest) return;
+      logIgnoredError('profile.counts', e);
+      countsFailed = true;
+      countsError = null;
+    } finally {
+      if (!disposed && request == _countRequest) {
+        countsLoading = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -329,11 +360,13 @@ class _People extends ChangeNotifier {
     final request = ++_request;
     loading = true;
     failed = false;
+    errorMessage = null;
     notifyListeners();
     try {
       final api = social;
       if (api != null) {
         if (loadCounts) unawaited(_counts(api));
+        unawaited(_syncHidden(api));
         final list = await api.getSuggestions();
         if (disposed || request != _request) return;
         entries = {
@@ -361,9 +394,16 @@ class _People extends ChangeNotifier {
                 ..addListener(notifyListeners));
         }
       }
-    } catch (_) {
+    } on ApiException catch (e) {
       if (disposed || request != _request) return;
+      logIgnoredError('profile.suggestions', e);
       failed = true;
+      errorMessage = e.message;
+    } catch (e) {
+      if (disposed || request != _request) return;
+      logIgnoredError('profile.suggestions', e);
+      failed = true;
+      errorMessage = null;
     }
     loading = false;
     notifyListeners();
@@ -392,7 +432,13 @@ class _People extends ChangeNotifier {
       // The person search route can already be closed by the time this returns.
       _publishing = true;
       api.notifySocialChanged(userId: id, following: result.isFollowing);
-    } catch (_) {
+    } on ApiException catch (e) {
+      logIgnoredError('profile.follow_toggle', e);
+      if (context.mounted) {
+        showIziNotice(context, e.message);
+      }
+    } catch (e) {
+      logIgnoredError('profile.follow_toggle', e);
       if (context.mounted) {
         showIziNotice(context, 'İzləmə yenilənmədi. Yenidən cəhd et.');
       }
@@ -403,12 +449,35 @@ class _People extends ChangeNotifier {
     }
   }
 
+  Future<void> _syncHidden(ApiSocialRepository api) async {
+    try {
+      final remote = await api.getHiddenSuggestions();
+      if (disposed) return;
+      final before = hidden.length;
+      hidden.addAll(remote.where((id) => id.isNotEmpty));
+      if (hidden.length != before) {
+        await deps.profileStore.write(_hiddenKey, hidden.toList());
+        if (!disposed) notifyListeners();
+      }
+    } catch (e) {
+      logIgnoredError('profile.hidden_suggestions_sync', e);
+    }
+  }
+
   Future<void> hide(BuildContext context, String id) async {
     if (hiding || !hidden.add(id)) return;
     hiding = true;
     notifyListeners();
     try {
       await deps.profileStore.write(_hiddenKey, hidden.toList());
+      final api = social;
+      if (api != null) {
+        try {
+          await api.hideSuggestion(id);
+        } catch (e) {
+          logIgnoredError('profile.hide_suggestion', e);
+        }
+      }
     } catch (_) {
       hidden.remove(id);
       if (context.mounted) {
@@ -455,6 +524,7 @@ class _FindFriendsState extends State<_FindFriends> {
   int _generation = 0, _page = 0;
   final _items = <String, SocialPerson>{};
   bool _loading = false, _failed = false, _more = false;
+  String? _errorMessage;
   _People get people => widget.people;
   bool get _remote => people.social != null;
   bool get _search => kind == _ListKind.all && query.length >= 2;
@@ -477,11 +547,13 @@ class _FindFriendsState extends State<_FindFriends> {
   }
 
   void _reload() {
+    if (people.isPublishing) return;
     setState(() {
       _generation++;
       _items.clear();
       _page = 0;
       _loading = _failed = _more = false;
+      _errorMessage = null;
     });
     if (_paged) _loadPage();
   }
@@ -493,6 +565,7 @@ class _FindFriendsState extends State<_FindFriends> {
     setState(() {
       _loading = true;
       _failed = false;
+      _errorMessage = null;
     });
     try {
       final page = await switch (kind) {
@@ -511,10 +584,18 @@ class _FindFriendsState extends State<_FindFriends> {
       }
       _more = page.length >= _size && _items.length > before;
       _page++;
-    } catch (_) {
+    } on ApiException catch (e) {
       if (!mounted || generation != _generation) return;
+      logIgnoredError('friends.load_${kind.name}', e);
       _failed = true;
+      _errorMessage = e.message;
+    } catch (e) {
+      if (!mounted || generation != _generation) return;
+      logIgnoredError('friends.load_${kind.name}', e);
+      _failed = true;
+      _errorMessage = null;
     }
+    if (!mounted || generation != _generation) return;
     setState(() => _loading = false);
   }
 
@@ -615,18 +696,25 @@ class _FindFriendsState extends State<_FindFriends> {
                                 border: OutlineInputBorder(
                                     borderRadius: BorderRadius.circular(16)))),
                         const SizedBox(height: 10),
-                        Wrap(spacing: 8, children: [
-                          for (final tab in _ListKind.values)
-                            if (_remote || tab != _ListKind.followers)
-                              ChoiceChip(
-                                  label: Text(tab.label),
-                                  selected: kind == tab,
-                                  onSelected: (_) {
-                                    if (kind == tab) return;
-                                    kind = tab;
-                                    _reload();
-                                  })
-                        ]),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(children: [
+                            for (final tab in _ListKind.values)
+                              if (_remote || tab != _ListKind.followers)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: ChoiceChip(
+                                      showCheckmark: false,
+                                      label: Text(tab.label),
+                                      selected: kind == tab,
+                                      onSelected: (_) {
+                                        if (kind == tab) return;
+                                        kind = tab;
+                                        _reload();
+                                      }),
+                                )
+                          ]),
+                        ),
                         if (!_remote)
                           Padding(
                               padding: const EdgeInsets.symmetric(vertical: 12),
@@ -636,14 +724,40 @@ class _FindFriendsState extends State<_FindFriends> {
                         for (final e in results) _row(context, e),
                         if (loading)
                           const IziListSkeleton(rows: 4, compact: true)
-                        else if (failed) ...[
-                          Text(_remote
-                              ? 'İstifadəçilər yüklənmədi.'
-                              : 'Reytinq yüklənmədi.'),
-                          TextButton(
-                              onPressed: _paged ? _loadPage : people.load,
-                              child: const Text('Yenidən cəhd et'))
-                        ] else if (_more)
+                        else if (failed)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 28),
+                            child: Column(
+                              children: [
+                                Icon(Icons.cloud_off_rounded,
+                                    color: p.muted, size: 36),
+                                const SizedBox(height: 10),
+                                Text(
+                                  _remote
+                                      ? 'İstifadəçilər yüklənmədi.'
+                                      : 'Reytinq yüklənmədi.',
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.titleMedium,
+                                ),
+                                if ((_paged
+                                        ? _errorMessage
+                                        : people.errorMessage)
+                                    case final msg?) ...[
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    msg,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(color: p.muted),
+                                  ),
+                                ],
+                                const SizedBox(height: 8),
+                                TextButton.icon(
+                                    onPressed: _paged ? _loadPage : people.load,
+                                    icon: const Icon(Icons.refresh_rounded),
+                                    label: const Text('Yenidən cəhd et')),
+                              ],
+                            ),
+                          ) else if (_more)
                           TextButton(
                               onPressed: _loadPage,
                               child: const Text('Daha çox göstər'))

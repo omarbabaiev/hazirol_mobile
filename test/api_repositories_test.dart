@@ -162,13 +162,14 @@ void main() {
     String normalize(String path) =>
         path.replaceAll(RegExp(r'\{[^}]+\}'), '{}').replaceAll('/X', '/{}');
 
-    final specPaths = <String, Set<String>>{
-      for (final e in paths.entries)
-        normalize(e.key): (e.value as Map<String, dynamic>)
-            .keys
-            .map((m) => m.toUpperCase())
-            .toSet(),
-    };
+    final specPaths = <String, Set<String>>{};
+    for (final e in paths.entries) {
+      specPaths
+          .putIfAbsent(normalize(e.key), () => <String>{})
+          .addAll((e.value as Map<String, dynamic>)
+              .keys
+              .map((m) => m.toUpperCase()));
+    }
 
     const x = 'X';
     final constants = <String, String>{
@@ -273,17 +274,40 @@ void main() {
       'billingPromoQuote': ApiConstants.billingPromoQuote,
       'billingPromoRedeem': ApiConstants.billingPromoRedeem,
       'socialFeed': ApiConstants.socialFeed,
+      'socialFeedHead': ApiConstants.socialFeedHead,
+      'socialPostShareQuestion': ApiConstants.socialPostShareQuestion,
+      'socialPost': ApiConstants.socialPost(x),
       'socialStories': ApiConstants.socialStories,
       'socialStorySeen': ApiConstants.socialStorySeen(x),
       'socialActivity': ApiConstants.socialActivity,
       'socialActivityRead': ApiConstants.socialActivityRead,
+      'socialActivityReadBatch': ApiConstants.socialActivityReadBatch,
       'socialPostAnswer': ApiConstants.socialPostAnswer(x),
       'socialPostKudos': ApiConstants.socialPostKudos(x),
+      'socialPostComments': ApiConstants.socialPostComments(x),
+      'socialPostComment': ApiConstants.socialPostComment(x, x),
+      'socialFriendStreaks': ApiConstants.socialFriendStreaks,
+      'socialFriendStreakInvite': ApiConstants.socialFriendStreakInvite(x),
+      'socialFriendStreakAccept': ApiConstants.socialFriendStreakAccept(x),
+      'socialFriendStreak': ApiConstants.socialFriendStreak(x),
+      'socialFriendStreakNudge': ApiConstants.socialFriendStreakNudge(x),
       'socialSuggestions': ApiConstants.socialSuggestions,
+      'socialSuggestionsHidden': ApiConstants.socialSuggestionsHidden,
+      'socialSuggestionHidden': ApiConstants.socialSuggestionHidden(x),
       'socialUsersSearch': ApiConstants.socialUsersSearch,
       'socialUserFollow': ApiConstants.socialUserFollow(x),
       'socialUserFollowers': ApiConstants.socialUserFollowers(x),
       'socialUserFollowing': ApiConstants.socialUserFollowing(x),
+      'socialBlocks': ApiConstants.socialBlocks,
+      'socialUserBlock': ApiConstants.socialUserBlock(x),
+      'socialMutes': ApiConstants.socialMutes,
+      'socialUserMute': ApiConstants.socialUserMute(x),
+      'socialUserReport': ApiConstants.socialUserReport(x),
+      'socialPreferences': ApiConstants.socialPreferences,
+      'publicOnboardingTracks': ApiConstants.publicOnboardingTracks,
+      'publicOnboardingDiagnostic': ApiConstants.publicOnboardingDiagnostic,
+      'publicOnboardingDiagnosticCheck':
+          ApiConstants.publicOnboardingDiagnosticCheck,
       'mobileHome': ApiConstants.mobileHome,
       'mobileBanners': ApiConstants.mobileBanners,
       'mobileWidgetSnapshot': ApiConstants.mobileWidgetSnapshot,
@@ -3081,5 +3105,71 @@ void main() {
       progress.dispose();
       auth.dispose();
     });
+
+    test(
+      'fetchMe resolves Keycloak sub to backend userId and rejects subsequent mismatch',
+      () async {
+        const keycloakSub = '5e9dca14-156a-44e8-b52c-46b6e519c22b';
+        const backendUserId = '1a7b19aa-2f63-4618-af28-e00eba3b8c3c';
+        var meId = backendUserId;
+        final mockClient = MockClient((req) async {
+          if (req.url.path == ApiConstants.login) {
+            return jsonRes({
+              'accessToken': _makeJwt(sub: keycloakSub, email: 'salam@hazirol.az'),
+              'refreshToken': 'ref-kc',
+              'status': 'ACTIVE',
+              'isVerified': true,
+            });
+          }
+          if (req.url.path == ApiConstants.me) {
+            return jsonRes({
+              'id': meId,
+              'name': 'Salam',
+              'surname': 'Babayev',
+              'username': 'salamki',
+              'registeredAt': '2026-12-24T12:43:53.688016Z',
+              'followerCount': 2,
+              'followingCount': 4,
+              'hasPassword': true,
+            });
+          }
+          if (req.url.path == ApiConstants.gamificationProfile) {
+            return jsonRes({
+              'userId': backendUserId,
+              'totalXp': 492,
+              'currentStreak': 6,
+              'longestStreak': 6,
+              'leagueTier': 'BRONZE',
+              'rankLabel': 'Bürünc',
+            });
+          }
+          return jsonRes({}, status: 404);
+        });
+
+        final store = MemoryKeyValueStore();
+        final auth = ApiAuthRepository(store: store, httpClient: mockClient);
+        expect(
+          await auth.loginWithEmail(
+            email: 'salamki',
+            password: 'TestPassword123',
+          ),
+          isNull,
+        );
+        expect(auth.currentUser?.id, backendUserId);
+        expect(auth.currentUser?.username, 'salamki');
+        expect(auth.currentUser?.followerCount, 2);
+        expect(auth.currentUser?.followingCount, 4);
+        expect(auth.currentUser?.registeredAt, isNotNull);
+
+        meId = '99999999-9999-9999-9999-999999999999';
+        await auth.fetchMe();
+        expect(auth.currentUser?.id, backendUserId);
+        await expectLater(
+          auth.fetchMe(strict: true),
+          throwsA(isA<FormatException>()),
+        );
+        auth.dispose();
+      },
+    );
   });
 }

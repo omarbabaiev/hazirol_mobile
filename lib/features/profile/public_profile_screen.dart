@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
+import 'package:hazirol_mobile/core/app_logger.dart';
 import 'package:hazirol_mobile/core/baku_clock.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
@@ -156,7 +157,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
       setState(() {
         _following = res.isFollowing;
         _followerCount = res.followerCount;
-        _followingCount = res.followingCount;
       });
     } on ApiException catch (e) {
       if (mounted) showIziNotice(context, e.message);
@@ -579,7 +579,10 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                   '—',
                             ),
                             label: 'İzlədikləri',
-                            onTap: (profile?.followingCount ?? 0) > 0
+                            onTap: (_followingCount ??
+                                        profile?.followingCount ??
+                                        0) >
+                                    0
                                 ? () => _openConnections(followers: false)
                                 : null,
                           ),
@@ -590,7 +593,10 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                   '—',
                             ),
                             label: 'İzləyicilər',
-                            onTap: (profile?.followerCount ?? 0) > 0
+                            onTap: (_followerCount ??
+                                        profile?.followerCount ??
+                                        0) >
+                                    0
                                 ? () => _openConnections(followers: true)
                                 : null,
                           ),
@@ -1516,37 +1522,83 @@ class _PublicConnectionsScreen extends StatefulWidget {
 }
 
 class _PublicConnectionsScreenState extends State<_PublicConnectionsScreen> {
-  final _items = <SocialPerson>[];
+  static const _pageSize = 20;
+  final _items = <String, SocialPerson>{};
+  int _page = 0;
   bool _loading = true;
+  bool _loadingMore = false;
   bool _failed = false;
+  bool _more = false;
+  String? _errorMessage;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _load(reset: true);
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _failed = false;
-    });
+  Future<void> _load({bool reset = false}) async {
+    if (reset) {
+      setState(() {
+        _loading = true;
+        _loadingMore = false;
+        _failed = false;
+        _more = false;
+        _page = 0;
+        _errorMessage = null;
+        _items.clear();
+      });
+    } else {
+      if (_loading || _loadingMore || !_more) return;
+      setState(() {
+        _loadingMore = true;
+        _failed = false;
+        _errorMessage = null;
+      });
+    }
     try {
       final list = widget.followers
-          ? await widget.social.getFollowers(widget.userId)
-          : await widget.social.getFollowing(widget.userId);
+          ? await widget.social.getFollowers(
+              widget.userId,
+              page: _page,
+              size: _pageSize,
+            )
+          : await widget.social.getFollowing(
+              widget.userId,
+              page: _page,
+              size: _pageSize,
+            );
       if (!mounted) return;
+      final before = _items.length;
+      for (final person in list) {
+        if (person.userId.isNotEmpty) {
+          _items[person.userId] = person;
+        }
+      }
       setState(() {
-        _items
-          ..clear()
-          ..addAll(list);
+        _more = list.length >= _pageSize && _items.length > before;
+        _page++;
         _loading = false;
+        _loadingMore = false;
       });
-    } catch (_) {
+    } on ApiException catch (e) {
+      logIgnoredError('public_profile.connections', e);
       if (mounted) {
         setState(() {
           _loading = false;
+          _loadingMore = false;
           _failed = true;
+          _errorMessage = e.message;
+        });
+      }
+    } catch (e) {
+      logIgnoredError('public_profile.connections', e);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _loadingMore = false;
+          _failed = true;
+          _errorMessage = null;
         });
       }
     }
@@ -1556,6 +1608,7 @@ class _PublicConnectionsScreenState extends State<_PublicConnectionsScreen> {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final viewerId = AppScope.maybeOf(context)?.authRepository.currentUser?.id;
+    final people = _items.values.toList();
     return Scaffold(
       backgroundColor: palette.canvas,
       appBar: AppBar(
@@ -1568,15 +1621,29 @@ class _PublicConnectionsScreenState extends State<_PublicConnectionsScreen> {
               padding: EdgeInsets.all(20),
               child: IziListSkeleton(rows: 5, compact: true),
             )
-          : _failed
+          : _failed && people.isEmpty
               ? Center(
-                  child: TextButton.icon(
-                    onPressed: _load,
-                    icon: const Icon(Icons.refresh_rounded),
-                    label: const Text('Siyahı yüklənmədi. Yenidən cəhd et'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => _load(reset: true),
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Siyahı yüklənmədi. Yenidən cəhd et'),
+                        ),
+                        if (_errorMessage case final msg?)
+                          Text(
+                            msg,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: palette.muted),
+                          ),
+                      ],
+                    ),
                   ),
                 )
-              : _items.isEmpty
+              : people.isEmpty
                   ? Center(
                       child: Text(
                         widget.followers
@@ -1588,9 +1655,53 @@ class _PublicConnectionsScreenState extends State<_PublicConnectionsScreen> {
                   : ListView.builder(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 16, vertical: 8),
-                      itemCount: _items.length,
+                      itemCount: people.length + (_more || _loadingMore || _failed ? 1 : 0),
                       itemBuilder: (context, index) {
-                        final person = _items[index];
+                        if (index >= people.length) {
+                          if (_loadingMore) {
+                            return const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 16),
+                              child: Center(
+                                child: SizedBox.square(
+                                  dimension: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+                          if (_failed) {
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              child: Column(
+                                children: [
+                                  if (_errorMessage case final msg?)
+                                    Text(
+                                      msg,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(color: palette.muted),
+                                    ),
+                                  TextButton.icon(
+                                    onPressed: _load,
+                                    icon: const Icon(Icons.refresh_rounded),
+                                    label: const Text('Yenidən cəhd et'),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Center(
+                              child: TextButton(
+                                onPressed: _load,
+                                child: const Text('Daha çox göstər'),
+                              ),
+                            ),
+                          );
+                        }
+                        final person = people[index];
                         final handle = _formatHandle(person.username);
                         final isMe = person.userId == viewerId;
                         return ListTile(

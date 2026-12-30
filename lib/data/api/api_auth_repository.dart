@@ -1101,12 +1101,28 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     }
   }
 
+  String? _resolveServerUserId(String currentId, String? serverId) {
+    if (serverId == null || serverId.isEmpty || serverId == currentId) {
+      return currentId;
+    }
+    final jwtSub = JwtClaims.tryParse(_accessToken)?.subject;
+    if (currentId == jwtSub || (jwtSub == null && currentId.startsWith('usr_'))) {
+      return serverId;
+    }
+    return null;
+  }
+
   Future<void> fetchMe({int? epoch, bool strict = false}) async {
     if (!syncPostLoginWithServer || !isAuthenticated) return;
     final activeEpoch = epoch ?? _sessionEpoch;
     try {
       final json = await _client.get(ApiConstants.me, auth: true);
-      if (strict && (json == null || json['id'] != _currentUser?.id)) {
+      final serverId = jStr(json?['id']);
+      final currentId = _currentUser?.id;
+      final resolvedId = currentId == null
+          ? null
+          : _resolveServerUserId(currentId, serverId);
+      if (strict && (json == null || serverId == null || resolvedId == null)) {
         throw const FormatException('Incomplete profile');
       }
       if (activeEpoch != _sessionEpoch ||
@@ -1114,11 +1130,20 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
           _currentUser == null) {
         return;
       }
-      final id = _currentUser!.id;
-      if (json['id'] != null && json['id'] != id) return;
+      final id = resolvedId;
+      if (id == null) {
+        logIgnoredError(
+          'auth.fetch_me_id_mismatch',
+          'expected=${_currentUser!.id} got=$serverId',
+        );
+        return;
+      }
       if (json['hasPassword'] case final bool hasPassword) {
         await _store.write('profile.passwordSet.$id', hasPassword);
-        if (activeEpoch != _sessionEpoch || _currentUser?.id != id) return;
+        if (activeEpoch != _sessionEpoch ||
+            (_currentUser?.id != currentId && _currentUser?.id != id)) {
+          return;
+        }
       }
       final latest = _currentUser!;
       final nextName = jStr(json['name']) ?? latest.name;
@@ -1131,7 +1156,9 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       final nextAvatar = AvatarStyle.tryParse(json['avatar']);
       final nextRegisteredAt = jDate(json['registeredAt']);
       final nextFollowers = jIntOrNull(json['followerCount']);
+      final nextFollowing = jIntOrNull(json['followingCount']);
       final updated = latest.copyWith(
+        id: id,
         name: nextName,
         surname: nextSurname,
         username: nextUsername,
@@ -1139,6 +1166,7 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
         avatar: nextAvatar,
         registeredAt: nextRegisteredAt,
         followerCount: nextFollowers,
+        followingCount: nextFollowing,
       );
       await _persistUser(updated);
     } catch (_) {
@@ -1584,6 +1612,7 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       avatar: AvatarStyle.tryParse(updatedJson?['avatar']),
       registeredAt: jDate(updatedJson?['registeredAt']),
       followerCount: jIntOrNull(updatedJson?['followerCount']),
+      followingCount: jIntOrNull(updatedJson?['followingCount']),
     ));
   }
 
@@ -2152,15 +2181,25 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       final json =
           await _client.get(ApiConstants.gamificationProfile, auth: true);
       if (track != _currentUser?.activeTrackId) return;
+      final serverId = jStr(json?['userId']);
+      final currentId = _currentUser?.id;
+      final resolvedId = currentId == null
+          ? null
+          : _resolveServerUserId(currentId, serverId);
       if (strict &&
-          (json == null ||
-              json['totalXp'] is! num ||
-              (json['userId'] != null && json['userId'] != _currentUser?.id))) {
+          (json == null || json['totalXp'] is! num || resolvedId == null)) {
         throw const FormatException('Incomplete gamification profile');
       }
       if (activeEpoch != _sessionEpoch ||
           json == null ||
           _currentUser == null) {
+        return;
+      }
+      if (resolvedId == null) {
+        logIgnoredError(
+          'auth.gamification_id_mismatch',
+          'expected=${_currentUser!.id} got=$serverId',
+        );
         return;
       }
       final totalXp = jInt(json['totalXp'], _currentUser!.xpPoints);
@@ -2197,7 +2236,8 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       final registeredAt = DateTime.tryParse(jStr(json['registeredAt']) ?? '');
       final followers =
           jInt(json['followerCount'] ?? json['followersCount'], -1);
-      if (rankChanged ||
+      if (resolvedId != _currentUser!.id ||
+          rankChanged ||
           (registeredAt != null &&
               registeredAt != _currentUser!.registeredAt) ||
           (followers >= 0 && followers != _currentUser!.followerCount) ||
@@ -2208,6 +2248,7 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
           (serverPhotoFileId != null &&
               serverPhotoFileId != _currentUser!.profilePhotoFileId)) {
         _currentUser = _currentUser!.copyWith(
+          id: resolvedId,
           registeredAt: registeredAt,
           followerCount: followers >= 0 ? followers : null,
           xpPoints: totalXp,
