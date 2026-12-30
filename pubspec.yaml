@@ -1,7 +1,7 @@
 name: hazirol_mobile
 description: "Hazırol imtahana hazırlıq tətbiqi"
 publish_to: 'none'
-version: 0.7.0+33
+version: 0.7.0+34
 
 environment:
   sdk: ^3.6.1
