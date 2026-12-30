@@ -168,3 +168,56 @@ class PublicDiagnosticResult {
         results: jList(json['results'], PublicDiagnosticItemResult.fromJson),
       );
 }
+
+class RegisteredDevice {
+  const RegisteredDevice({
+    required this.id,
+    required this.deviceId,
+    required this.platform,
+    required this.name,
+    this.registeredAt,
+    this.lastSeenAt,
+    this.current = false,
+    this.hasCurrentFlag = false,
+  });
+
+  final String id;
+  final String deviceId;
+  final String platform;
+  final String name;
+  final DateTime? registeredAt;
+  final DateTime? lastSeenAt;
+  final bool current;
+  final bool hasCurrentFlag;
+
+  factory RegisteredDevice.fromJson(Map<String, dynamic> json) =>
+      RegisteredDevice(
+        id: jStr(json['id']) ?? '',
+        deviceId: jStr(json['deviceId']) ?? '',
+        platform: (jStr(json['platform']) ?? '').toUpperCase(),
+        name: jStr(json['name']) ?? '',
+        registeredAt: jDate(json['registeredAt']),
+        lastSeenAt: jDate(json['lastSeenAt']),
+        current: json['current'] == true,
+        hasCurrentFlag: json.containsKey('current') && json['current'] is bool,
+      );
+}
+
+class DevicesSnapshot {
+  const DevicesSnapshot({
+    this.limit,
+    this.removalsLeft,
+    this.devices = const [],
+  });
+
+  final int? limit;
+  final int? removalsLeft;
+  final List<RegisteredDevice> devices;
+
+  factory DevicesSnapshot.fromJson(Map<String, dynamic> json) =>
+      DevicesSnapshot(
+        limit: jIntOrNull(json['limit']),
+        removalsLeft: jIntOrNull(json['removalsLeft']),
+        devices: jList(json['devices'], RegisteredDevice.fromJson),
+      );
+}

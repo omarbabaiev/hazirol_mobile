@@ -98,7 +98,7 @@ class ApiRewardRepository extends ChangeNotifier
   int _repairCost = defaultRepairCost;
   int _energyRefillCost = defaultEnergyRefillCost;
   final Map<ShopItem, int> _itemCosts = {
-    ShopItem.streakFreeze: 20,
+    ShopItem.streakFreeze: 30,
     ShopItem.xpBoost: 25,
     ShopItem.hint: 15,
   };

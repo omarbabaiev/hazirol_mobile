@@ -60,10 +60,13 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
   final _navigatorKey = GlobalKey<NavigatorState>();
   Timer? _midnight;
   Timer? _tokenRefresh;
+  Timer? _sessionHeartbeat;
   String? _scheduledRefreshForToken;
   String? _checkedInUserId;
+  bool _sessionAlertOpen = false;
   final _applyingReferrals = <String>{};
   static const _unclaimedReferral = 'unclaimed_referral_link';
+  static const _sessionHeartbeatInterval = Duration(seconds: 45);
 
   void _captureReferral(String? route) {
     if (route == null || route.isEmpty) return;
@@ -231,6 +234,7 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
         WidgetsBinding.instance.platformDispatcher.defaultRouteName);
     _checkInIfSessionChanged();
     _scheduleProactiveTokenRefresh();
+    _startSessionHeartbeat();
   }
 
   @override
@@ -256,21 +260,67 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
     _scheduledRefreshForToken = null;
     _checkInIfSessionChanged();
     _scheduleProactiveTokenRefresh();
+    _startSessionHeartbeat();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _midnight?.cancel();
     _tokenRefresh?.cancel();
-    if (state == AppLifecycleState.paused) {
+    _sessionHeartbeat?.cancel();
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
       unawaited(dependencies.streakIcon.pause());
     } else if (state == AppLifecycleState.resumed) {
       unawaited(dependencies.proPurchases.retry());
       _scheduledRefreshForToken = null;
       _refreshSessionOnResume();
+      _verifySessionOnResume();
+      _startSessionHeartbeat();
       _checkIn(refreshProgress: true);
       _syncIcon();
     }
+  }
+
+  void _verifySessionOnResume() {
+    final auth = dependencies.authRepository;
+    if (auth is ApiAuthRepository &&
+        auth.syncPostLoginWithServer &&
+        auth.isAuthenticated) {
+      unawaited(
+        auth.verifyActiveSession(registerDevice: true, force: true).catchError(
+              (Object e) =>
+                  logIgnoredError('hazirol_app.verify_session_resume', e),
+            ),
+      );
+    }
+  }
+
+  void _startSessionHeartbeat() {
+    _sessionHeartbeat?.cancel();
+    final auth = dependencies.authRepository;
+    if (auth is! ApiAuthRepository ||
+        !auth.syncPostLoginWithServer ||
+        !auth.isAuthenticated) {
+      return;
+    }
+    _sessionHeartbeat = Timer.periodic(_sessionHeartbeatInterval, (_) {
+      if (!mounted) return;
+      final current = dependencies.authRepository;
+      if (current is! ApiAuthRepository ||
+          !current.syncPostLoginWithServer ||
+          !current.isAuthenticated) {
+        _sessionHeartbeat?.cancel();
+        return;
+      }
+      unawaited(
+        current.verifyActiveSession().catchError(
+              (Object e) =>
+                  logIgnoredError('hazirol_app.verify_session_heartbeat', e),
+            ),
+      );
+    });
   }
 
   void _refreshSessionOnResume() {
@@ -324,6 +374,8 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
   void _onAuthChanged() {
     final auth = dependencies.authRepository;
     final msg = auth.takeSessionMessage();
+    final requiresAlert =
+        auth is ApiAuthRepository ? auth.takeSessionAlertFlag() : false;
     final subscription =
         auth is ApiAuthRepository ? auth.takeSubscriptionNotice() : null;
     // Schedule the route reset before showing any post-deletion dialog.
@@ -334,12 +386,32 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
         if (overlay == null || !overlay.mounted || auth.isAuthenticated) return;
         if (subscription != null) {
           showSubscriptionNotice(overlay.context, msg, subscription.url);
+        } else if (requiresAlert && !_sessionAlertOpen) {
+          _sessionAlertOpen = true;
+          showDialog<void>(
+            context: overlay.context,
+            builder: (ctx) => AlertDialog(
+              title: const Text('Sessiya bağlandı'),
+              content: Text(msg),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Başa düşdüm'),
+                ),
+              ],
+            ),
+          ).whenComplete(() => _sessionAlertOpen = false);
         } else {
           showIziNotice(overlay.context, msg);
         }
       });
     }
     _scheduleProactiveTokenRefresh();
+    if (auth.isAuthenticated) {
+      _startSessionHeartbeat();
+    } else {
+      _sessionHeartbeat?.cancel();
+    }
   }
 
   void _checkInIfSessionChanged() {
@@ -410,6 +482,7 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
     PushNotificationCoordinator.weeklyRequested.removeListener(_openWeekly);
     _midnight?.cancel();
     _tokenRefresh?.cancel();
+    _sessionHeartbeat?.cancel();
     _unbindIcon(dependencies);
     dependencies.proPurchases.dispose();
     dependencies.authRepository.changes.removeListener(_onAuthChanged);

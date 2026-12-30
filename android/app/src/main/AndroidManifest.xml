@@ -6,6 +6,7 @@
         android:label="HazırOl"
         android:name="${applicationName}"
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:icon="@mipmap/ic_izi">
         <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="${adMobAppId}" />

@@ -19,7 +19,22 @@ const List<int> kStreakMilestones = [7, 14, 30, 50, 100, 180, 365];
       return (start: current, target: next);
     }
   }
-  return (start: 365, target: ((streak ~/ 100) + 1) * 100);
+  final bucket = (streak ~/ 100) * 100;
+  return (start: bucket <= 300 ? 365 : bucket, target: bucket + 100);
+}
+
+/// Returns whether [streak] sits directly on a completed milestone threshold.
+bool isStreakMilestoneReached(int streak) =>
+    streak > 0 && (kStreakMilestones.contains(streak) || (streak > 365 && streak % 100 == 0));
+
+/// Normalized [0, 1] fill for the Streak Goal progress bar.
+/// Shows a full bar right on a completed milestone instead of dropping to empty.
+double streakGoalProgress(int streak, ({int start, int target}) range) {
+  if (streak <= 0) return 0.0;
+  if (isStreakMilestoneReached(streak)) return 1.0;
+  if (streak < 7) return (streak / 7).clamp(0.0, 1.0);
+  final span = math.max(1, range.target - range.start);
+  return ((streak - range.start) / span).clamp(0.0, 1.0);
 }
 
 /// Keep the fox silhouette visible when the streak is inactive.

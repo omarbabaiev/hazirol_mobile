@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_panel_skeletons.dart';
@@ -8,9 +9,11 @@ import 'package:hazirol_mobile/core/design_system/widgets/izi_exit_dialog.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
+import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
 import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
 import 'package:hazirol_mobile/features/auth/widgets/legal_document_sheet.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
+import 'settings/devices_settings.dart';
 import 'settings/settings_widgets.dart';
 import 'settings/learning_settings.dart';
 import 'settings/licenses_screen.dart';
@@ -123,6 +126,10 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                 onTap: () => openSettings(context, const NotificationSettings())),
             SettingsRow('Kurslar',
                 onTap: () => openSettings(context, const CourseSettings())),
+            if (auth is ApiAuthRepository && auth.syncPostLoginWithServer)
+              SettingsRow('Aktiv cihazlar',
+                  onTap: () =>
+                      openSettings(context, const ActiveDevicesScreen())),
             if (deps.extrasRepository != null)
               SettingsRow('Hazırkı planım',
                   onTap: () =>
@@ -162,13 +169,14 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                               fontWeight: FontWeight.w500, letterSpacing: .5)),
                   onPressed: () => _legal(item.$1, item.$2),
                   child: Text(item.$2)),
-            TactileButton(
-                label: 'Mükafat demosu',
-                variant: TactileButtonVariant.neutral,
-                onPressed: () => Navigator.of(context, rootNavigator: true)
-                    .push(MaterialPageRoute<void>(
-                        builder: deps.rewardDemoBuilder ??
-                            (_) => const RewardDemo()))),
+            if (kDebugMode || deps.rewardDemoBuilder != null)
+              TactileButton(
+                  label: 'Mükafat demosu',
+                  variant: TactileButtonVariant.neutral,
+                  onPressed: () => Navigator.of(context, rootNavigator: true)
+                      .push(MaterialPageRoute<void>(
+                          builder: deps.rewardDemoBuilder ??
+                              (_) => const RewardDemo()))),
           ]);
         });
   }

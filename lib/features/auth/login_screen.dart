@@ -477,6 +477,8 @@ class _GroupedCredentialsCard extends StatelessWidget {
               controller: emailController,
               keyboardType: TextInputType.emailAddress,
               textInputAction: TextInputAction.next,
+              autocorrect: false,
+              enableSuggestions: false,
               autofillHints: const [
                 AutofillHints.username,
                 AutofillHints.email,
@@ -492,6 +494,8 @@ class _GroupedCredentialsCard extends StatelessWidget {
               key: const Key('login_password_field'),
               controller: passwordController,
               obscureText: obscurePassword,
+              enableSuggestions: false,
+              autocorrect: false,
               textInputAction: TextInputAction.done,
               autofillHints: const [AutofillHints.password],
               textAlignVertical: TextAlignVertical.center,

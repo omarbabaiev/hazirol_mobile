@@ -91,6 +91,14 @@ class ApiException implements Exception {
   bool get isConnectionError => code == 'CLIENT_CONNECTION_ERROR';
 
   bool get isSessionReplaced => code == 'SESSION_REPLACED';
+  bool get isAccountBlocked =>
+      code == 'ACCOUNT_BLOCKED' || code == 'ACCOUNT_INACTIVE';
+  bool get isSessionInvalidated => isSessionReplaced || isAccountBlocked;
+  bool get isDeviceLimitReached =>
+      status == 409 &&
+      (code == 'DEVICE_LIMIT_REACHED' ||
+          code == 'MAX_DEVICES_REACHED' ||
+          code == 'DEVICE_LIMIT_EXCEEDED');
   bool get isUnauthorized => status == 401;
   bool get isForbiddenOrPaywall => status == 402 || status == 403;
   bool get isRateLimited => status == 429;

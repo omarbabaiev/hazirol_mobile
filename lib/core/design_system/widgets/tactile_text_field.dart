@@ -69,6 +69,9 @@ class _TactileTextFieldState extends State<TactileTextField> {
           textInputAction: widget.textInputAction,
           textCapitalization: widget.textCapitalization,
           obscureText: _obscured,
+          enableSuggestions: !widget.obscureText,
+          autocorrect: !widget.obscureText &&
+              widget.keyboardType != TextInputType.emailAddress,
           autofocus: widget.autofocus,
           onChanged: widget.onChanged,
           onSubmitted: widget.onSubmitted,

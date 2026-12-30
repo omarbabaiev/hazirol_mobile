@@ -53,6 +53,7 @@ class StreakCalendarData {
     required this.repairedDays,
     required this.currentStreak,
     required this.nextMilestone,
+    this.suppressProjectedMilestone = false,
   });
 
   final int todayOrdinal;
@@ -61,6 +62,7 @@ class StreakCalendarData {
   final Set<int> repairedDays;
   final int currentStreak;
   final int nextMilestone;
+  final bool suppressProjectedMilestone;
 
   bool isInChain(int ordinal) =>
       activeDays.contains(ordinal) ||
@@ -70,6 +72,7 @@ class StreakCalendarData {
   /// Projected day ordinal when the user reaches [nextMilestone] if they
   /// practice daily from today (or tomorrow if already studied today).
   int? get projectedMilestoneOrdinal {
+    if (suppressProjectedMilestone) return null;
     final remaining = nextMilestone - currentStreak;
     if (remaining <= 0 || remaining > 90) return null;
     return todayOrdinal + remaining - (isInChain(todayOrdinal) ? 0 : 1);
@@ -233,9 +236,7 @@ class _StreakCalendarSectionState extends State<StreakCalendarSection> {
           child: Container(
             padding: const EdgeInsets.fromLTRB(12, 16, 12, 14),
             decoration: BoxDecoration(
-              color: p.brightness == Brightness.dark
-                  ? p.canvas
-                  : p.canvas,
+              color: p.canvas,
               borderRadius: BorderRadius.circular(20),
               border: Border.all(color: p.border, width: 1.5),
             ),

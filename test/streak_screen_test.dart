@@ -12,7 +12,11 @@ import 'package:hazirol_mobile/data/mock/mock_catalog_repository.dart';
 import 'package:hazirol_mobile/data/mock/mock_quiz_repository.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
+import 'package:hazirol_mobile/core/network/api_client.dart';
+import 'package:hazirol_mobile/data/api/api_social_repository.dart';
+import 'package:hazirol_mobile/features/streak/streak_art.dart';
 import 'package:hazirol_mobile/features/streak/streak_calendar.dart';
+import 'package:hazirol_mobile/features/streak/streak_friends_tab.dart';
 import 'package:hazirol_mobile/features/streak/streak_screen.dart';
 
 class _FakeRewards extends ChangeNotifier implements RewardRepository {
@@ -59,7 +63,73 @@ Future<AppDependencies> _buildDeps(RewardRepository rewards) async {
   );
 }
 
+class _FakeSocial extends ApiSocialRepository {
+  _FakeSocial({
+    this.items = const [],
+  }) : super(client: ApiClient(tokenProvider: () => null));
+
+  List<FriendStreakItem> items;
+  final List<String> nudged = [];
+  final List<String> accepted = [];
+
+  @override
+  Future<List<FriendStreakItem>> getFriendStreaks() async => items;
+
+  @override
+  Future<void> nudgeFriendStreak(String streakId) async {
+    nudged.add(streakId);
+  }
+
+  @override
+  Future<FriendStreakItem> acceptFriendStreak(String streakId) async {
+    accepted.add(streakId);
+    final idx = items.indexWhere((i) => i.id == streakId);
+    final updated = FriendStreakItem(
+      id: streakId,
+      partner: items[idx].partner,
+      status: 'ACTIVE',
+      streakCount: 1,
+      meDoneToday: true,
+    );
+    items = [
+      for (final item in items) item.id == streakId ? updated : item,
+    ];
+    return updated;
+  }
+}
+
 void main() {
+  test('streakMilestoneRange advances start properly after 365 days', () {
+    expect(streakMilestoneRange(0), (start: 1, target: 7));
+    expect(streakMilestoneRange(7), (start: 7, target: 14));
+    expect(streakMilestoneRange(365), (start: 365, target: 400));
+    expect(streakMilestoneRange(405), (start: 400, target: 500));
+    expect(streakMilestoneRange(520), (start: 500, target: 600));
+  });
+
+  test('streakGoalProgress keeps completed milestones full instead of empty',
+      () {
+    expect(isStreakMilestoneReached(7), isTrue);
+    expect(isStreakMilestoneReached(8), isFalse);
+    expect(streakGoalProgress(7, streakMilestoneRange(7)), 1.0);
+    expect(streakGoalProgress(4, streakMilestoneRange(4)), closeTo(4 / 7, 0.001));
+    expect(streakGoalProgress(9, streakMilestoneRange(9)), closeTo(2 / 7, 0.001));
+  });
+
+  test('suppressProjectedMilestone hides the milestone flag when repairable',
+      () {
+    const data = StreakCalendarData(
+      todayOrdinal: 10,
+      activeDays: {},
+      frozenDays: {},
+      repairedDays: {},
+      currentStreak: 0,
+      nextMilestone: 7,
+      suppressProjectedMilestone: true,
+    );
+    expect(data.projectedMilestoneOrdinal, isNull);
+  });
+
   test('The milestone starts counting today unless already practiced', () {
     int? projected(Set<int> studied) => StreakCalendarData(
             todayOrdinal: 10,
@@ -268,5 +338,135 @@ void main() {
     await tester.tap(find.byKey(const Key('streak_close_button')));
     await tester.pumpAndSettle();
     expect(find.byType(StreakScreen), findsNothing);
+  });
+
+  testWidgets(
+      'Personal tab shows full goal state at 7 days, practice CTA when idle, and interactive Elita sheet',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+
+    var started = false;
+    final today = dateToOrdinal(2026, 12, 19);
+    final rewards = _FakeRewards(
+      RewardState(
+        day: today,
+        streak: 7,
+        longestStreak: 7,
+        practiceDays: {for (var i = 1; i <= 7; i++) today - i},
+      ),
+    );
+    final deps = await _buildDeps(rewards);
+
+    await tester.pumpWidget(
+      AppScope(
+        dependencies: deps,
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: StreakScreen(
+            now: () => DateTime(2026, 12, 19),
+            onStartPractice: () => started = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('streak_start_practice_cta')), findsOneWidget);
+    expect(find.text('Bugünkü testi başlat'), findsOneWidget);
+    expect(
+      find.text('7 günlük hədəf tamamlandı! · Növbəti: 14 gün'),
+      findsOneWidget,
+    );
+
+    final elitaCard = find.byKey(const Key('streak_elita_card'));
+    await tester.scrollUntilVisible(
+      elitaCard,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(elitaCard);
+    await tester.pumpAndSettle();
+    expect(find.text('7 gün · HazırOl Elita & Ulduzlu ikon'), findsOneWidget);
+    await tester.tap(find.text('Bağla'));
+    await tester.pumpAndSettle();
+
+    final cta = find.byKey(const Key('streak_start_practice_cta'));
+    await tester.scrollUntilVisible(
+      cta,
+      -250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(cta);
+    await tester.pumpAndSettle();
+    expect(started, isTrue);
+  });
+
+  testWidgets('StreakFriendsTab renders live friend streaks, nudge and accept',
+      (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 844);
+    addTearDown(tester.view.reset);
+
+    final social = _FakeSocial(
+      items: [
+        const FriendStreakItem(
+          id: 's_active',
+          partner: SocialPerson(userId: 'u1', displayName: 'Aysel Əliyeva'),
+          status: 'ACTIVE',
+          streakCount: 12,
+          meDoneToday: true,
+          partnerDoneToday: false,
+          canNudge: true,
+        ),
+        const FriendStreakItem(
+          id: 's_in',
+          partner: SocialPerson(userId: 'u2', displayName: 'Kamran Həsənov'),
+          status: 'PENDING',
+          isIncomingRequest: true,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: StreakFriendsTab(
+            social: social,
+            isAuthenticated: true,
+            onInvite: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Aktiv ortaq seriyalar'), findsOneWidget);
+    expect(find.text('1 / 5 dost yuvası doludur'), findsOneWidget);
+    expect(find.text('Aysel Əliyeva'), findsOneWidget);
+    expect(find.text('12 günlük seriya'), findsOneWidget);
+    expect(find.text('Kamran Həsənov'), findsOneWidget);
+
+    await tester.tap(find.text('Xatırlat'));
+    await tester.pumpAndSettle();
+    expect(social.nudged, ['s_active']);
+    expect(find.text('Xatırladıldı'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Qəbul et'));
+    await tester.pumpAndSettle();
+    expect(social.accepted, ['s_in']);
+    expect(find.text('2 / 5 dost yuvası doludur'), findsOneWidget);
   });
 }

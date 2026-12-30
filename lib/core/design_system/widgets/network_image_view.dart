@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
@@ -52,8 +53,12 @@ class NetworkImageView extends StatefulWidget {
     }
 
     final scheme = resolved.scheme.toLowerCase();
-    if (scheme != 'https' && scheme != 'http') return null;
-    if (resolved.host.isEmpty) return null;
+    if (kReleaseMode) {
+      if (scheme != 'https') return null;
+    } else if (scheme != 'https' && scheme != 'http') {
+      return null;
+    }
+    if (resolved.host.isEmpty || resolved.userInfo.isNotEmpty) return null;
     return resolved;
   }
 

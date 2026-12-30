@@ -43,12 +43,14 @@ class ApiClient {
     this.tokenRefresher,
     this.onSessionExpired,
     this.onSessionReplaced,
+    this.onAccountBlocked,
     http.Client? httpClient,
   }) : _http = httpClient ?? http.Client();
 
   static final _uuidRegex = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
   );
+  static final _headerControlChars = RegExp(r'[\r\n\t\x00-\x1f\x7f]');
 
   final TokenProvider tokenProvider;
   final TrackIdProvider? trackIdProvider;
@@ -57,6 +59,7 @@ class ApiClient {
   TokenRefresher? tokenRefresher;
   VoidCallback? onSessionExpired;
   VoidCallback? onSessionReplaced;
+  void Function(ApiException error)? onAccountBlocked;
   final http.Client _http;
 
   Future<bool>? _refreshInFlight;
@@ -331,8 +334,18 @@ class ApiClient {
           response.statusCode == 401 &&
           !_isRefreshRequest(uri) &&
           _isSessionReplaced(response)) {
-        onSessionReplaced?.call();
+        if (_isCurrentToken(sentToken)) {
+          onSessionReplaced?.call();
+        }
         throw _mapError(response);
+      }
+
+      if (auth && response.statusCode == 403 && !_isRefreshRequest(uri)) {
+        final mapped = _mapError(response);
+        if (mapped.isAccountBlocked && _isCurrentToken(sentToken)) {
+          onAccountBlocked?.call(mapped);
+        }
+        throw mapped;
       }
 
       if (auth && response.statusCode == 401 && !_isRefreshRequest(uri)) {
@@ -367,7 +380,9 @@ class ApiClient {
             );
           }
         }
-        onSessionExpired?.call();
+        if (_isCurrentToken(sentToken)) {
+          onSessionExpired?.call();
+        }
       }
 
       throw _mapError(response);
@@ -407,9 +422,21 @@ class ApiClient {
     });
   }
 
+  bool _isCurrentToken(String? sentToken) {
+    final latest = tokenProvider();
+    if (sentToken == null || sentToken.isEmpty) {
+      return latest == null || latest.isEmpty;
+    }
+    return latest == sentToken;
+  }
+
   void _applyDeviceHeader(Map<String, String> headers) {
-    final deviceId = deviceIdProvider?.call();
-    if (deviceId != null && deviceId.isNotEmpty && deviceId.length <= 128) {
+    final raw = deviceIdProvider?.call();
+    if (raw == null) return;
+    final deviceId = raw.trim();
+    if (deviceId.isNotEmpty &&
+        deviceId.length <= 128 &&
+        !_headerControlChars.hasMatch(deviceId)) {
       headers.putIfAbsent('X-Device-Id', () => deviceId);
     }
   }
@@ -444,6 +471,11 @@ class ApiClient {
     final uri = Uri.parse('$base$normalizedPath').replace(
       queryParameters: query == null || query.isEmpty ? null : query,
     );
+    if (uri.host.isEmpty || uri.userInfo.isNotEmpty) {
+      throw const ApiException(
+        message: 'Təhlükəsiz olmayan ünvan rədd edildi.',
+      );
+    }
     if (kReleaseMode && uri.scheme.toLowerCase() != 'https') {
       throw const ApiException(
         message: 'Təhlükəsiz olmayan bağlantı rədd edildi.',
@@ -603,6 +635,8 @@ class ApiClient {
           lower == 'cookie' ||
           lower == 'set-cookie' ||
           lower == 'x-api-key' ||
+          lower == 'x-auth-token' ||
+          lower == 'x-access-token' ||
           lower == 'x-device-id') {
         copy[entry.key] = '***';
       } else {

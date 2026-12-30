@@ -49,10 +49,19 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
       tokenRefresher: _refreshTokens,
       onSessionExpired: _handleSessionExpired,
       onSessionReplaced: _handleSessionReplaced,
+      onAccountBlocked: _handleAccountBlocked,
       httpClient: httpClient,
     );
     _restoreSession();
   }
+
+  static const sessionReplacedMessage =
+      'Hesabınıza başqa cihazdan daxil olundu.';
+  static const defaultAccountBlockedMessage =
+      'Hesabınız müvəqqəti olaraq dayandırılıb. Dəstək ilə əlaqə saxlayın.';
+  static const defaultDeviceLimitMessage =
+      'Bu hesab başqa cihazda aktivdir. Eyni anda yalnız bir cihazdan istifadə edə bilərsiniz.';
+  static const _sessionCheckMinInterval = Duration(seconds: 10);
 
   static const _defaultLocalTrackId = 'track_mag';
   static const _proactiveRefreshLeeway = Duration(seconds: 45);
@@ -78,6 +87,7 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   final bool syncPostLoginWithServer;
   late final ApiClient _client;
   late final String _deviceId;
+  bool _deviceIdPersisted = false;
 
   String? _accessToken;
   String? _refreshToken;
@@ -86,9 +96,12 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   bool _pendingTokenPersist = false;
   UserProfile? _currentUser;
   String? _sessionMessage;
+  bool _requiresSessionAlert = false;
   _PendingRegistration? _pendingRegistration;
   _PendingLogin? _pendingLogin;
   Future<bool>? _refreshInFlight;
+  Future<void>? _sessionCheckInFlight;
+  DateTime? _lastSessionCheckAt;
   ({int epoch, Future<void> future})? _pushTokenSync;
   final Map<Future<void>, String> _pushRegistrations = {};
   Completer<void>? _bootstrapCompleter;
@@ -209,12 +222,22 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     return msg;
   }
 
+  /// One-shot flag indicating whether the last session termination was a
+  /// security enforcement event (e.g. second device login, device limit, or
+  /// account block) that warrants a blocking modal alert.
+  bool takeSessionAlertFlag() {
+    final flag = _requiresSessionAlert;
+    _requiresSessionAlert = false;
+    return flag;
+  }
+
   String _loadOrCreateDeviceId() {
     final existing = _store.read<String>(_deviceIdKey);
     if (existing != null &&
         existing.isNotEmpty &&
         existing.length <= 128 &&
         _uuidRegex.hasMatch(existing)) {
+      _deviceIdPersisted = true;
       return existing;
     }
     final rng = math.Random.secure();
@@ -227,8 +250,24 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
         '${bytes.sublist(6, 8).map(hex).join()}-'
         '${bytes.sublist(8, 10).map(hex).join()}-'
         '${bytes.sublist(10, 16).map(hex).join()}';
-    _store.write(_deviceIdKey, generated);
+    _deviceIdPersisted = false;
+    unawaited(_persistDeviceId(generated));
     return generated;
+  }
+
+  Future<void> _persistDeviceId([String? id]) async {
+    final value = id ?? _deviceId;
+    try {
+      await _store.write(_deviceIdKey, value);
+      _deviceIdPersisted = true;
+    } catch (e) {
+      logIgnoredError('api_auth_repository.persist_device_id', e);
+    }
+  }
+
+  Future<void> _ensureDeviceIdPersisted() async {
+    if (_deviceIdPersisted) return;
+    await _persistDeviceId();
   }
 
   void _restoreSession() {
@@ -425,11 +464,11 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   }
 
   ApiException _expiredSessionException() {
-    if (_sessionMessage == 'Hesabınıza başqa cihazdan daxil olundu.') {
+    if (_sessionMessage == sessionReplacedMessage) {
       return const ApiException(
         status: 401,
         code: 'SESSION_REPLACED',
-        message: 'Hesabınıza başqa cihazdan daxil olundu.',
+        message: sessionReplacedMessage,
       );
     }
     return const ApiException(
@@ -538,16 +577,68 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
   void _handleSessionExpired() {
     if (!isAuthenticated || _sessionMessage != null) return;
     _sessionMessage = 'Sessiya bitdi. Yenidən daxil olun.';
+    _requiresSessionAlert = false;
     unawaited(_clearLocalSession());
   }
 
   void _handleSessionReplaced() {
-    if (!isAuthenticated &&
-        _sessionMessage == 'Hesabınıza başqa cihazdan daxil olundu.') {
+    if (!isAuthenticated && _sessionMessage == sessionReplacedMessage) {
       return;
     }
-    _sessionMessage = 'Hesabınıza başqa cihazdan daxil olundu.';
+    if (_currentUser == null && _accessToken == null && _refreshToken == null) {
+      return;
+    }
+    _sessionMessage = sessionReplacedMessage;
+    _requiresSessionAlert = true;
     unawaited(_clearLocalSession());
+  }
+
+  void _handleAccountBlocked(ApiException error) {
+    final msg = error.message.trim().isNotEmpty &&
+            error.message != 'Bu əməliyyata icazəniz yoxdur.' &&
+            !error.message.startsWith('Xəta (')
+        ? error.message
+        : defaultAccountBlockedMessage;
+    if (!isAuthenticated && _sessionMessage == msg) return;
+    _sessionMessage = msg;
+    _requiresSessionAlert = true;
+    unawaited(_clearLocalSession());
+  }
+
+  String _deviceLimitMessage(ApiException error) {
+    final raw = error.message.trim();
+    if (raw.isNotEmpty && !raw.startsWith('Xəta (')) return raw;
+    return defaultDeviceLimitMessage;
+  }
+
+  void _handleDeviceLimitReached(
+    ApiException error, {
+    bool requiresAlert = true,
+  }) {
+    final msg = _deviceLimitMessage(error);
+    _sessionMessage = msg;
+    _requiresSessionAlert = requiresAlert;
+    unawaited(_revokeCurrentTokensBestEffort());
+    unawaited(_clearLocalSession());
+  }
+
+  Future<void> _revokeCurrentTokensBestEffort() async {
+    final access = _accessToken;
+    final refresh = _refreshToken;
+    if (refresh == null || refresh.isEmpty) return;
+    try {
+      await _client.post(
+        ApiConstants.logout,
+        headers: {
+          if (access != null && access.isNotEmpty)
+            'Authorization': 'Bearer $access',
+          'X-Device-Id': _deviceId,
+          'Refresh-Token': refresh,
+        },
+        auth: false,
+        timeout: const Duration(seconds: 5),
+      );
+    } catch (_) {}
   }
 
   @override
@@ -1777,8 +1868,12 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     _OnboardingPrefs? onboardingPrefs,
   }) async {
     final epoch = ++_sessionEpoch;
+    _sessionMessage = null;
+    _requiresSessionAlert = false;
+    _lastSessionCheckAt = null;
     _pendingRegistration = null;
     _pendingLogin = null;
+    await _ensureDeviceIdPersisted();
     await _store.remove(_pendingOtpKey);
     _accessToken = accessToken;
     _refreshToken = refreshToken;
@@ -1879,8 +1974,8 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     int? epoch,
   }) async {
     final activeEpoch = epoch ?? _sessionEpoch;
-    await _registerDevice();
-    if (activeEpoch != _sessionEpoch) return;
+    final registered = await _registerDevice(strict: true, epoch: activeEpoch);
+    if (!registered || activeEpoch != _sessionEpoch) return;
 
     final resolvedTrack = await _syncTracks(
       preferredTrackId: preferredTrackId,
@@ -2267,11 +2362,137 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     }
   }
 
-  Future<void> _registerDevice() async {
-    if (kIsWeb) return;
+  /// Lists parsed devices snapshot for the signed-in account.
+  Future<DevicesSnapshot?> fetchDevicesSnapshot() async {
+    final json = await fetchDevices();
+    if (json == null) return null;
+    return DevicesSnapshot.fromJson(json);
+  }
+
+  /// Verifies the active session with the backend to detect second-device
+  /// logins (`401 SESSION_REPLACED`), device limit violations (`409`), device
+  /// revocations, or blocked accounts (`403 ACCOUNT_BLOCKED`).
+  Future<void> verifyActiveSession({
+    bool registerDevice = false,
+    bool force = false,
+  }) {
+    if (!syncPostLoginWithServer || !isAuthenticated) return Future.value();
+    final existing = _sessionCheckInFlight;
+    if (existing != null) return existing;
+    final now = _now();
+    if (!force &&
+        _lastSessionCheckAt != null &&
+        now.difference(_lastSessionCheckAt!) < _sessionCheckMinInterval) {
+      return Future.value();
+    }
+    _lastSessionCheckAt = now;
+    final epoch = _sessionEpoch;
+    final future = _performActiveSessionCheck(
+      epoch: epoch,
+      registerDevice: registerDevice,
+    );
+    _sessionCheckInFlight = future;
+    return future.whenComplete(() {
+      if (identical(_sessionCheckInFlight, future)) {
+        _sessionCheckInFlight = null;
+      }
+    });
+  }
+
+  Future<void> _performActiveSessionCheck({
+    required int epoch,
+    required bool registerDevice,
+  }) async {
     try {
+      await _ensureDeviceIdPersisted();
+      if (epoch != _sessionEpoch || !isAuthenticated) return;
+      if (registerDevice && !kIsWeb) {
+        await _registerDevice(strict: false, epoch: epoch);
+        return;
+      }
+      final json = await _client.get(
+        ApiConstants.devices,
+        auth: true,
+        headers: {'X-Device-Id': _deviceId},
+      );
+      if (epoch != _sessionEpoch || json == null) return;
+      _validateDevicesResponse(json, epoch: epoch);
+    } on ApiException catch (e) {
+      if (epoch != _sessionEpoch) return;
+      if (e.isSessionReplaced) {
+        _handleSessionReplaced();
+      } else if (e.isAccountBlocked) {
+        _handleAccountBlocked(e);
+      } else if (e.status == 409) {
+        _handleDeviceLimitReached(e);
+      }
+    } catch (_) {
+      // Transient connectivity issues must not log out an active session.
+    }
+  }
+
+  bool _validateDevicesResponse(
+    Map<String, dynamic> json, {
+    required int epoch,
+  }) {
+    if (epoch != _sessionEpoch) return false;
+    final rawDevices = json['devices'];
+    if (rawDevices is! List || rawDevices.isEmpty) return true;
+    final snapshot = DevicesSnapshot.fromJson(json);
+    if (snapshot.devices.isEmpty) return true;
+
+    final hasAnyDeviceId =
+        snapshot.devices.any((d) => d.deviceId.isNotEmpty);
+    final matches = hasAnyDeviceId
+        ? snapshot.devices.where((d) => d.deviceId == _deviceId).toList()
+        : snapshot.devices.where((d) => d.current).toList();
+    // Current device is no longer listed in the server's active devices.
+    if (matches.isEmpty) {
+      _handleSessionReplaced();
+      return false;
+    }
+
+    // Server marked another device as current while ours is not.
+    final anyCurrentFlag = snapshot.devices.any((d) => d.hasCurrentFlag);
+    if (anyCurrentFlag) {
+      final mine = matches.first;
+      final anotherIsCurrent =
+          snapshot.devices.any((d) => d.deviceId != _deviceId && d.current);
+      if (!mine.current && anotherIsCurrent) {
+        _handleSessionReplaced();
+        return false;
+      }
+    }
+
+    // When backend enforces a 1-device limit and still returns multiple rows,
+    // keep only the most recently registered/seen device active.
+    if (snapshot.limit == 1 && snapshot.devices.length > 1) {
+      final mine = matches.first;
+      final myStamp = mine.lastSeenAt ?? mine.registeredAt;
+      if (myStamp != null) {
+        final hasNewerOther = snapshot.devices.any((d) {
+          if (d.deviceId == _deviceId) return false;
+          final otherStamp = d.lastSeenAt ?? d.registeredAt;
+          return otherStamp != null && otherStamp.isAfter(myStamp);
+        });
+        if (hasNewerOther) {
+          _handleSessionReplaced();
+          return false;
+        }
+      }
+    }
+
+    return true;
+  }
+
+  Future<bool> _registerDevice({bool strict = false, int? epoch}) async {
+    if (kIsWeb) return true;
+    final activeEpoch = epoch ?? _sessionEpoch;
+    try {
+      await _ensureDeviceIdPersisted();
+      if (activeEpoch != _sessionEpoch) return false;
       final platform = Platform.isIOS ? 'IOS' : 'ANDROID';
-      await _client.post(
+      final json = await _client.post(
         ApiConstants.devices,
         auth: true,
         body: {
@@ -2280,7 +2501,47 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
           'name': Platform.isIOS ? 'iOS Device' : 'Android Device',
         },
       );
-    } catch (_) {}
+      if (activeEpoch != _sessionEpoch) return false;
+      if (json != null && !_validateDevicesResponse(json, epoch: activeEpoch)) {
+        if (strict) {
+          throw const ApiException(
+            status: 401,
+            code: 'SESSION_REPLACED',
+            message: sessionReplacedMessage,
+          );
+        }
+        return false;
+      }
+      _lastSessionCheckAt = _now();
+      return true;
+    } on ApiException catch (e) {
+      if (activeEpoch != _sessionEpoch) return false;
+      if (e.isSessionReplaced) {
+        _handleSessionReplaced();
+        if (strict) rethrow;
+        return false;
+      }
+      if (e.isAccountBlocked) {
+        _handleAccountBlocked(e);
+        if (strict) rethrow;
+        return false;
+      }
+      if (e.status == 409) {
+        final msg = _deviceLimitMessage(e);
+        _handleDeviceLimitReached(e, requiresAlert: !strict);
+        if (strict) {
+          throw ApiException(
+            status: 409,
+            code: e.code ?? 'DEVICE_LIMIT_REACHED',
+            message: msg,
+          );
+        }
+        return false;
+      }
+      return true;
+    } catch (_) {
+      return true;
+    }
   }
 
   Future<void> _syncNotificationPreferences(bool enabled) async {
@@ -2488,6 +2749,7 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     _currentUser = null;
     _rank = null;
     _leagueTier = null;
+    _lastSessionCheckAt = null;
     _pendingRegistration = null;
     _pendingLogin = null;
     // A failed Keychain deletion must not skip the remaining credentials or

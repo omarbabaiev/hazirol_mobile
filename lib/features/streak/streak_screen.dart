@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
-import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/features/profile/profile_invite.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_refresh_scroll_view.dart';
@@ -17,6 +16,7 @@ import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 import 'package:hazirol_mobile/features/shop/shop_screen.dart';
 import 'package:hazirol_mobile/features/streak/streak_art.dart';
 import 'package:hazirol_mobile/features/streak/streak_calendar.dart';
+import 'package:hazirol_mobile/features/streak/streak_friends_tab.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
 
@@ -36,10 +36,18 @@ Future<void> showStreakScreen(BuildContext context) {
           ? Duration.zero
           : const Duration(milliseconds: 220),
       pageBuilder: (_, __, ___) => StreakScreen(
-        onOpenLeaderboard: shell == null ? null : () {
-          navigator.popUntil((route) => route.isFirst);
-          shell.selectTab(2);
-        },
+        onStartPractice: shell == null
+            ? null
+            : () {
+                navigator.popUntil((route) => route.isFirst);
+                shell.selectTab(0);
+              },
+        onOpenLeaderboard: shell == null
+            ? null
+            : () {
+                navigator.popUntil((route) => route.isFirst);
+                shell.selectTab(2);
+              },
       ),
       transitionsBuilder: (_, animation, __, child) {
         final curve = CurvedAnimation(
@@ -63,10 +71,12 @@ Future<void> showStreakScreen(BuildContext context) {
 class StreakScreen extends StatefulWidget {
   const StreakScreen({
     super.key,
+    this.onStartPractice,
     this.onOpenLeaderboard,
     this.now,
   });
 
+  final VoidCallback? onStartPractice;
   final VoidCallback? onOpenLeaderboard;
   final DateTime Function()? now;
 
@@ -134,6 +144,7 @@ class _StreakScreenState extends State<StreakScreen> {
       repairedDays: wallet.repairs,
       currentStreak: wallet.streak,
       nextMilestone: range.target,
+      suppressProjectedMilestone: wallet.canRepair && wallet.streak == 0,
     );
   }
 
@@ -216,6 +227,12 @@ class _StreakScreenState extends State<StreakScreen> {
                             onRefresh: deps.rewards.refreshDiamonds,
                             onRepairTap: () =>
                                 showStreakChest(context, repair: true),
+                            onStartPractice: widget.onStartPractice == null
+                                ? null
+                                : () {
+                                    Navigator.of(context).pop();
+                                    widget.onStartPractice!();
+                                  },
                             onShopTap: () => Navigator.of(context).push(
                               MaterialPageRoute<void>(
                                 settings: const RouteSettings(name: '/shop'),
@@ -224,8 +241,11 @@ class _StreakScreenState extends State<StreakScreen> {
                             ),
                             supportsShop: deps.rewards is ShopRewardRepository,
                           )
-                        : _FriendsTab(
+                        : StreakFriendsTab(
                             key: const ValueKey('streak_tab_friends'),
+                            social: deps.socialRepository,
+                            isAuthenticated:
+                                deps.authRepository.isAuthenticated,
                             onInvite: _shareInvite,
                             onOpenLeaderboard: widget.onOpenLeaderboard == null
                                 ? null
@@ -348,6 +368,7 @@ class _PersonalTab extends StatelessWidget {
     required this.range,
     required this.onRefresh,
     required this.onRepairTap,
+    required this.onStartPractice,
     required this.onShopTap,
     required this.supportsShop,
   });
@@ -359,8 +380,163 @@ class _PersonalTab extends StatelessWidget {
   final ({int start, int target}) range;
   final Future<void> Function() onRefresh;
   final VoidCallback onRepairTap;
+  final VoidCallback? onStartPractice;
   final VoidCallback onShopTap;
   final bool supportsShop;
+
+  void _showElitaSheet(BuildContext context, int best) {
+    AppHaptics.light();
+    final p = context.palette;
+    final text = Theme.of(context).textTheme;
+    final perks = <({int days, String title, String subtitle, IconData icon})>[
+      (
+        days: 2,
+        title: 'Göz qırpan İzi ikonu',
+        subtitle: '2 günlük seriya ilə ana ekrandakı tətbiq ikonu canlanır.',
+        icon: PhosphorIconsFill.sparkle,
+      ),
+      (
+        days: 7,
+        title: 'HazırOl Elita & Ulduzlu ikon',
+        subtitle: '7 günlük seriya ilə Elita üzvlüyü və ulduzlu ikon açılır.',
+        icon: PhosphorIconsFill.star,
+      ),
+      (
+        days: 30,
+        title: 'Eynəkli İzi & xüsusi alov',
+        subtitle: '30 gündə VIP ikon və yeni alov aurası aktivləşir.',
+        icon: PhosphorIconsFill.sunglasses,
+      ),
+      (
+        days: 100,
+        title: 'Nadir alov & Elita nişanları',
+        subtitle: '100 və 365 gündə eksklüziv alov rəngləri və tac açılır.',
+        icon: PhosphorIconsFill.crown,
+      ),
+    ];
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: p.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: p.borderStrong,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              Row(
+                children: [
+                  DuoPadlockBadge(unlocked: best >= 7, size: 48),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'HazırOl Elita',
+                          style: text.headlineSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: p.ink,
+                          ),
+                        ),
+                        Text(
+                          'Ən uzun seriyan: $best gün',
+                          style: text.bodyMedium?.copyWith(
+                            color: p.muted,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              for (final perk in perks) ...[
+                Builder(builder: (_) {
+                  final unlocked = best >= perk.days;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: unlocked
+                                ? AppColors.primary.withValues(alpha: 0.18)
+                                : p.surfaceElevated,
+                            shape: BoxShape.circle,
+                          ),
+                          child: PhosphorIcon(
+                            perk.icon,
+                            size: 20,
+                            color: unlocked ? AppColors.primary : p.muted,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${perk.days} gün · ${perk.title}',
+                                style: text.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: unlocked ? p.ink : p.muted,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                perk.subtitle,
+                                style: text.bodySmall?.copyWith(
+                                  color: p.muted,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(
+                          unlocked
+                              ? Icons.check_circle_rounded
+                              : Icons.lock_rounded,
+                          size: 20,
+                          color: unlocked ? AppColors.success : p.borderStrong,
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+              const SizedBox(height: 6),
+              TactileButton(
+                label: 'Bağla',
+                variant: TactileButtonVariant.neutral,
+                onPressed: () => Navigator.of(ctx).pop(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -373,16 +549,15 @@ class _PersonalTab extends StatelessWidget {
         calendarData.activeDays.contains(calendarData.todayOrdinal) ||
             dailySolved > 0 ||
             wallet.dailyClaimed;
-    final heroColor = isDark ? AppColors.streakAccent : AppColors.streakShadow;
+    final heroColor = isDark ? AppColors.streak : const Color(0xFFC96400);
     final eliteUnlocked = best >= 7;
 
-    final span = math.max(1, range.target - range.start);
-    final goalProgress = streak <= 0
-        ? 0.0
-        : streak < 7
-            ? (streak / 7).clamp(0.0, 1.0)
-            : ((streak - range.start) / span).clamp(0.0, 1.0);
+    final milestoneReached = isStreakMilestoneReached(streak);
+    final goalProgress = streakGoalProgress(streak, range);
     final remainingDays = math.max(0, range.target - streak);
+    final goalSubtitle = milestoneReached
+        ? '$streak günlük hədəf tamamlandı! · Növbəti: ${range.target} gün'
+        : '$streak / ${range.target} gün · $remainingDays gün qalıb';
 
     final bannerMessage = wallet.canRepair
         ? 'Bir gün buraxdın, amma ${wallet.repairedStreak} günlük seriyanı hələ bərpa edə bilərsən!'
@@ -393,6 +568,64 @@ class _PersonalTab extends StatelessWidget {
                     ? 'Əla temp! Bu gün məşqini tamamladın və rekordunu yenilədin.'
                     : 'Bu gün məşqini tamamladın və seriyanı qoruyub saxladın!')
                 : 'Seriyanı davam etdirmək üçün bu gün də bir test tamamla.';
+
+    final bannerIcon = wallet.canRepair
+        ? Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: AppColors.info.withValues(alpha: 0.16),
+              shape: BoxShape.circle,
+            ),
+            child: const PhosphorIcon(
+              PhosphorIconsBold.arrowCounterClockwise,
+              size: 21,
+              color: AppColors.info,
+            ),
+          )
+        : streak == 0
+            ? const DuoUsersIcon(size: 38)
+            : studiedToday && streak >= best && streak >= 3
+                ? Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.18),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const PhosphorIcon(
+                      PhosphorIconsFill.trophy,
+                      size: 21,
+                      color: AppColors.primary,
+                    ),
+                  )
+                : studiedToday
+                    ? Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.success.withValues(alpha: 0.16),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const PhosphorIcon(
+                          PhosphorIconsFill.checkCircle,
+                          size: 22,
+                          color: AppColors.success,
+                        ),
+                      )
+                    : Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: AppColors.streak.withValues(alpha: 0.16),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const PhosphorIcon(
+                          PhosphorIconsFill.clockCountdown,
+                          size: 22,
+                          color: AppColors.streak,
+                        ),
+                      );
 
     final sectionStyle = text.headlineSmall?.copyWith(
       fontSize: 21,
@@ -481,7 +714,7 @@ class _PersonalTab extends StatelessWidget {
                     ),
                     child: Row(
                       children: [
-                        const DuoUsersIcon(size: 38),
+                        bannerIcon,
                         const SizedBox(width: 16),
                         Expanded(
                           child: Text(
@@ -507,6 +740,25 @@ class _PersonalTab extends StatelessWidget {
                   ),
                 ),
               ),
+              if (wallet.canRepair) ...[
+                const SizedBox(height: 12),
+                TactileButton(
+                  key: const Key('streak_repair_cta'),
+                  label: '${wallet.repairedStreak} günlük seriyanı bərpa et',
+                  variant: TactileButtonVariant.primary,
+                  onPressed: onRepairTap,
+                ),
+              ] else if (!studiedToday && onStartPractice != null) ...[
+                const SizedBox(height: 12),
+                TactileButton(
+                  key: const Key('streak_start_practice_cta'),
+                  label: streak == 0
+                      ? 'İlk testini başlat'
+                      : 'Bugünkü testi başlat',
+                  variant: TactileButtonVariant.success,
+                  onPressed: onStartPractice,
+                ),
+              ],
               const SizedBox(height: 28),
 
               // Monthly calendar with stats, amber bands, freezes & milestone flag
@@ -556,12 +808,12 @@ class _PersonalTab extends StatelessWidget {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      '$streak / ${range.target} gün · $remainingDays gün qalıb',
+                      goalSubtitle,
                       textAlign: TextAlign.center,
                       style: text.bodyMedium?.copyWith(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: p.muted,
+                        color: milestoneReached ? AppColors.streak : p.muted,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
@@ -573,47 +825,58 @@ class _PersonalTab extends StatelessWidget {
               // HazırOl Elita card
               Text('HazırOl Elita', style: sectionStyle),
               const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: p.canvas,
+              Material(
+                color: p.canvas,
+                borderRadius: BorderRadius.circular(20),
+                child: InkWell(
+                  key: const Key('streak_elita_card'),
+                  onTap: () => _showElitaSheet(context, best),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: eliteUnlocked
-                        ? AppColors.primary.withValues(alpha: 0.65)
-                        : p.border,
-                    width: 1.5,
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    DuoPadlockBadge(unlocked: eliteUnlocked, size: 64),
-                    const SizedBox(width: 18),
-                    Expanded(
-                      child: Text(
-                        eliteUnlocked
-                            ? 'Təbriklər! HazırOl Elitadasan. Ən uzun seriyan: $best gün. Yeni hədəflərlə davam et.'
-                            : '7 günlük seriya toplayaraq HazırOl Elitaya qoşul və eksklüziv nişanlara sahib ol.',
-                        style: text.bodyLarge?.copyWith(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w500,
-                          height: 1.4,
-                          color: eliteUnlocked ? p.ink : p.muted,
-                        ),
+                  child: Container(
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: eliteUnlocked
+                            ? AppColors.primary.withValues(alpha: 0.65)
+                            : p.border,
+                        width: 1.5,
                       ),
                     ),
-                  ],
+                    child: Row(
+                      children: [
+                        DuoPadlockBadge(unlocked: eliteUnlocked, size: 64),
+                        const SizedBox(width: 18),
+                        Expanded(
+                          child: Text(
+                            eliteUnlocked
+                                ? 'Təbriklər! HazırOl Elitadasan. Ən uzun seriyan: $best gün. Yeni hədəflərlə davam et.'
+                                : '7 günlük seriya toplayaraq HazırOl Elitaya qoşul və eksklüziv nişanlara sahib ol.',
+                            style: text.bodyLarge?.copyWith(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w500,
+                              height: 1.4,
+                              color: eliteUnlocked ? p.ink : p.muted,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        PhosphorIcon(
+                          PhosphorIconsBold.caretRight,
+                          size: 18,
+                          color: eliteUnlocked ? AppColors.primary : p.muted,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
 
-              if (wallet.canRepair || supportsShop) ...[
+              if (supportsShop) ...[
                 const SizedBox(height: 18),
-                _StreakInventoryCard(
+                _StreakFreezeCard(
                   freezeCount: wallet.freezeCount,
-                  canRepair: wallet.canRepair,
-                  repairedStreak: wallet.repairedStreak,
-                  onRepairTap: onRepairTap,
-                  onShopTap: supportsShop ? onShopTap : null,
+                  onShopTap: onShopTap,
                 ),
               ],
             ],
@@ -624,154 +887,109 @@ class _PersonalTab extends StatelessWidget {
   }
 }
 
-class _StreakInventoryCard extends StatelessWidget {
-  const _StreakInventoryCard({
+class _StreakFreezeCard extends StatelessWidget {
+  const _StreakFreezeCard({
     required this.freezeCount,
-    required this.canRepair,
-    required this.repairedStreak,
-    required this.onRepairTap,
     required this.onShopTap,
   });
 
+  static const int _standardSlots = 2;
+
   final int freezeCount;
-  final bool canRepair;
-  final int repairedStreak;
-  final VoidCallback onRepairTap;
-  final VoidCallback? onShopTap;
+  final VoidCallback onShopTap;
 
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final text = Theme.of(context).textTheme;
+    final extra = math.max(0, freezeCount - _standardSlots);
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: p.surface,
+    return Material(
+      color: p.surface,
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        key: const Key('streak_freeze_card'),
+        onTap: onShopTap,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: p.border, width: 1.5),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (onShopTap != null)
-            InkWell(
-              onTap: onShopTap,
-              borderRadius: BorderRadius.circular(14),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    const StreakFreezeDropIcon(size: 30),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Seriya dondurması',
-                            style: text.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: p.ink,
-                            ),
-                          ),
-                          Text(
-                            freezeCount > 0
-                                ? '$freezeCount ədəd aktivdir'
-                                : 'Mağazadan əldə edib seriyanı qoru',
-                            style: text.bodyMedium?.copyWith(
-                              color: p.muted,
-                              fontSize: 13.5,
-                            ),
-                          ),
-                        ],
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: freezeCount > 0
+                  ? const Color(0xFF2FA8E8).withValues(alpha: 0.55)
+                  : p.border,
+              width: 1.5,
+            ),
+          ),
+          child: Row(
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (var i = 0; i < _standardSlots; i++) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    Opacity(
+                      opacity: i < freezeCount ? 1.0 : 0.25,
+                      child: const StreakFreezeDropIcon(size: 28),
+                    ),
+                  ],
+                  if (extra > 0) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF2FA8E8).withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        '+$extra',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF6DD4FF),
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
-                    PhosphorIcon(
-                      PhosphorIconsBold.caretRight,
-                      size: 18,
-                      color: p.muted,
+                  ],
+                ],
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Seriya dondurması',
+                      style: text.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: p.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      freezeCount > 0
+                          ? '$freezeCount ədəd aktivdir · buraxılan günü avtomatik qoruyur'
+                          : 'Mağazadan əldə edib seriyanı avtomatik qoru',
+                      style: text.bodyMedium?.copyWith(
+                        color: p.muted,
+                        fontSize: 13,
+                        height: 1.28,
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-          if (canRepair) ...[
-            if (onShopTap != null) const SizedBox(height: 12),
-            TactileButton(
-              label: '$repairedStreak günlük seriyanı bərpa et',
-              variant: TactileButtonVariant.primary,
-              onPressed: onRepairTap,
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _FriendsTab extends StatelessWidget {
-  const _FriendsTab({
-    super.key,
-    required this.onInvite,
-    this.onOpenLeaderboard,
-  });
-
-  final VoidCallback onInvite;
-  final VoidCallback? onOpenLeaderboard;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    final text = Theme.of(context).textTheme;
-
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            24,
-            36,
-            24,
-            32 + MediaQuery.paddingOf(context).bottom,
-          ),
-          child: Column(
-            children: [
-              const AppSvgIcon(AppIconAssets.iziStreakFox, size: 118),
-              const SizedBox(height: 22),
-              Text(
-                'Dostlarla seriya',
-                textAlign: TextAlign.center,
-                style: text.headlineSmall?.copyWith(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                  color: p.ink,
-                ),
+              const SizedBox(width: 6),
+              PhosphorIcon(
+                PhosphorIconsBold.caretRight,
+                size: 18,
+                color: p.muted,
               ),
-              const SizedBox(height: 10),
-              Text(
-                'Dostlarını dəvət et, birlikdə hər gün məşq edərək motivasiyanı yüksək saxla.',
-                textAlign: TextAlign.center,
-                style: text.bodyLarge?.copyWith(
-                  fontSize: 15.5,
-                  color: p.muted,
-                  height: 1.45,
-                ),
-              ),
-              const SizedBox(height: 28),
-              TactileButton(
-                label: 'Dostları dəvət et',
-                icon: Icons.ios_share_rounded,
-                onPressed: onInvite,
-              ),
-              if (onOpenLeaderboard != null) ...[
-                const SizedBox(height: 12),
-                TactileButton(
-                  label: 'Reytinqə bax',
-                  variant: TactileButtonVariant.neutral,
-                  onPressed: onOpenLeaderboard,
-                ),
-              ],
             ],
           ),
         ),
