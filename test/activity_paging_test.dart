@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/data/api/api_social_repository.dart';
 import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/features/feed/activity_view.dart';
@@ -41,13 +42,39 @@ class _ActivityApi extends Fake implements ApiSocialRepository {
 
   int calls = 0;
   int marked = 0;
+  int batchMarked = 0;
+  int getPostCalls = 0;
   int acknowledged = 0;
   String? profile;
   String? post;
   bool failNext = false;
   bool failRead = false;
+  int? getPostErrorStatus = 404;
+  int? batchErrorStatus;
+  List<String> lastBatchIds = const [];
   final pages = <SocialActivityFeed>[];
   Completer<SocialActivityFeed>? delayedPage;
+
+  @override
+  Future<SocialFeedHead> getFeedHead() async => const SocialFeedHead();
+
+  @override
+  Future<List<FriendStreakItem>> getFriendStreaks() async => const [];
+
+  @override
+  Future<SocialPost?> getPost(String postId) async {
+    getPostCalls++;
+    final status = getPostErrorStatus;
+    if (status != null) {
+      throw ApiException(message: 'Not found', status: status);
+    }
+    return SocialPost(
+      id: postId,
+      type: 'WEEKLY_XP',
+      author: _actor,
+      title: 'Direct $postId',
+    );
+  }
 
   @override
   Future<SocialActivityFeed> getActivity({int page = 0, int size = 30}) async {
@@ -58,6 +85,21 @@ class _ActivityApi extends Fake implements ApiSocialRepository {
     }
     if (page > 0 && delayedPage != null) return delayedPage!.future;
     return pages[page];
+  }
+
+  @override
+  Future<({List<String> readIds, int unreadCount})> markActivityReadBatch(
+    List<String> eventIds,
+  ) async {
+    batchMarked++;
+    lastBatchIds = List.of(eventIds);
+    if (batchErrorStatus != null) {
+      throw ApiException(message: 'Unsupported', status: batchErrorStatus);
+    }
+    if (failRead) throw Exception('offline');
+    final serverUnread = pages.first.unreadCount;
+    final remaining = (serverUnread - eventIds.length).clamp(0, 1 << 30);
+    return (readIds: eventIds, unreadCount: remaining);
   }
 
   @override
@@ -159,8 +201,8 @@ void main() {
     await _end(t);
     expect(find.text('Event 49'), findsOneWidget);
     expect(find.text('Event 50'), findsOneWidget);
-    expect(api.marked, 1);
-    expect(api.acknowledged, 1);
+    expect(api.batchMarked, greaterThanOrEqualTo(1));
+    expect(api.lastBatchIds, contains('50'));
   });
 
   testWidgets('Explicit read all on a partial page does not re-mark old items',
@@ -210,7 +252,8 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Event 50'), findsNothing);
     expect(find.text('Event 100'), findsOneWidget);
-    expect(api.marked, 1);
+    expect(api.batchMarked, greaterThanOrEqualTo(1));
+    expect(api.lastBatchIds, ['100']);
   });
 
   testWidgets('New arrivals keep unread count until fetched', (t) async {
@@ -218,8 +261,45 @@ void main() {
       ..pages.add(SocialActivityFeed(unreadCount: 2, items: [_event(1)]));
     await _open(t, api);
     expect(api.marked, 0);
-    expect(api.acknowledged, 0);
-    expect(find.text('Yenidən cəhd et'), findsOneWidget);
+    expect(api.batchMarked, 1);
+    expect(find.text('Hamısını oxunmuş say'), findsOneWidget);
+  });
+
+  testWidgets('Unsupported batch read falls back to global markActivityRead',
+      (t) async {
+    final api = _ActivityApi()
+      ..batchErrorStatus = 404
+      ..pages.add(SocialActivityFeed(unreadCount: 1, items: [_event(1)]));
+    await _open(t, api);
+    expect(api.batchMarked, 1);
+    expect(api.marked, 1);
+    expect(api.acknowledged, 1);
+  });
+
+  testWidgets('Kudos opens post directly via getPost without scanning feed',
+      (t) async {
+    final api = _ActivityApi()
+      ..getPostErrorStatus = null
+      ..pages.add(SocialActivityFeed(unreadCount: 1, items: [
+        SocialActivityItem(
+          id: 'a',
+          title: 'Təbrik etdi',
+          kind: 'KUDOS',
+          actor: _actor,
+          postId: 'direct-42',
+        ),
+      ]));
+    await t.pumpWidget(
+      MaterialApp(theme: AppTheme.dark(), home: ApiFeedView(social: api)),
+    );
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Bildirişlər'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Təbrik etdi'));
+    await t.pumpAndSettle();
+    expect(api.getPostCalls, 1);
+    expect(api.cursors, isNot(contains('older')));
+    expect(find.text('Direct direct-42'), findsOneWidget);
   });
 
   testWidgets('Read failure preserves dot and can be retried', (t) async {

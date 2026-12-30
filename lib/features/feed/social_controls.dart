@@ -71,7 +71,9 @@ Future<void> showSocialControls(
                           leading: const Icon(Icons.flag_outlined),
                           title: const Text('Şikayət et'),
                           onTap: () => Navigator.pop(sheet, 'report')),
-                    if (person == null)
+                    if (person == null) ...[
+                      const SizedBox(height: 12),
+                      _FeedAudienceTile(social: social),
                       ValueListenableBuilder<int>(
                           valueListenable: social.socialRevision,
                           builder: (context, _, __) => Column(children: [
@@ -113,6 +115,7 @@ Future<void> showSocialControls(
                                               }
                                             })),
                               ])),
+                    ],
                     ListTile(
                         title: const Text('Bağla'),
                         leading: const Icon(Icons.close),
@@ -221,5 +224,78 @@ Future<bool> toggleSocialVisibility(
   } catch (_) {
     if (context.mounted) showIziNotice(context, 'Dəyişiklik saxlanmadı.');
     return false;
+  }
+}
+
+class _FeedAudienceTile extends StatefulWidget {
+  const _FeedAudienceTile({required this.social});
+  final ApiSocialRepository social;
+
+  @override
+  State<_FeedAudienceTile> createState() => _FeedAudienceTileState();
+}
+
+class _FeedAudienceTileState extends State<_FeedAudienceTile> {
+  bool _onlyMe = false;
+  bool _loading = true;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final audience = await widget.social.getFeedAudience();
+      if (mounted) setState(() => _onlyMe = audience == 'ONLY_ME');
+    } catch (_) {
+      // Keep default when offline or endpoint unavailable.
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _toggle(bool onlyMe) async {
+    if (_saving) return;
+    final previous = _onlyMe;
+    setState(() {
+      _onlyMe = onlyMe;
+      _saving = true;
+    });
+    try {
+      final saved = await widget.social.setFeedAudience(
+        onlyMe ? 'ONLY_ME' : 'FOLLOWERS',
+      );
+      if (mounted) setState(() => _onlyMe = saved == 'ONLY_ME');
+    } on ApiException catch (e) {
+      if (mounted) {
+        setState(() => _onlyMe = previous);
+        showIziNotice(context, e.message);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _onlyMe = previous);
+        showIziNotice(context, 'Auditoriya ayarı saxlanmadı.');
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SwitchListTile(
+      contentPadding: EdgeInsets.zero,
+      title: const Text('Yeni paylaşımlar yalnız mənə görünsün'),
+      subtitle: Text(
+        _onlyMe
+            ? 'Yalnız mən (ONLY_ME) — yeni nailiyyətlər lentə düşməyəcək'
+            : 'İzləyicilər (FOLLOWERS) — nailiyyətləriniz lentdə görünəcək',
+      ),
+      value: _onlyMe,
+      onChanged: (_loading || _saving) ? null : _toggle,
+    );
   }
 }

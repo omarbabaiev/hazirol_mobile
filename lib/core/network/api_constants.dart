@@ -232,6 +232,7 @@ abstract final class ApiConstants {
       '$_v1/social/users/${Uri.encodeComponent(userId)}/mute';
   static String socialUserReport(String userId) =>
       '$_v1/social/users/${Uri.encodeComponent(userId)}/report';
+  static const socialPreferences = '$_v1/social/preferences';
 
   // Mobile
   static const mobileHome = '$_v1/mobile/home';

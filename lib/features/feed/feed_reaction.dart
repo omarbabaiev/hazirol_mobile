@@ -39,7 +39,7 @@ enum FeedReaction {
     lightInk: Color(0xFF2F7A00),
   ),
   cheer(
-    apiCode: 'CHEER',
+    apiCode: 'HUNDRED',
     emoji: '💯',
     label: 'Möhtəşəm!',
     topColor: Color(0xFFD5A6FF),
@@ -72,10 +72,24 @@ enum FeedReaction {
   static FeedReaction? tryParse(String? raw) {
     if (raw == null || raw.trim().isEmpty) return null;
     final upper = raw.trim().toUpperCase();
+    if (upper == 'CHEER' || upper == 'HUNDRED') return FeedReaction.cheer;
     for (final value in FeedReaction.values) {
       if (value.apiCode == upper) return value;
     }
     return null;
+  }
+
+  /// Normalizes reaction counts by canonical [apiCode] (merging legacy aliases
+  /// such as `CHEER` into `HUNDRED`).
+  static Map<String, int> normalizeCounts(Map<String, int> counts) {
+    final normalized = <String, int>{};
+    for (final entry in counts.entries) {
+      if (entry.value <= 0) continue;
+      final parsed = tryParse(entry.key);
+      final key = parsed?.apiCode ?? entry.key.trim().toUpperCase();
+      normalized[key] = (normalized[key] ?? 0) + entry.value;
+    }
+    return normalized;
   }
 
   /// Apply an optimistic local reaction update to a counts map.
@@ -84,35 +98,40 @@ enum FeedReaction {
     required String? previous,
     required String? next,
   }) {
-    final copy = Map<String, int>.from(current);
-    if (previous != null) {
-      final count = (copy[previous] ?? 1) - 1;
+    final copy = normalizeCounts(current);
+    final prevKey = tryParse(previous)?.apiCode ?? previous?.trim().toUpperCase();
+    final nextKey = tryParse(next)?.apiCode ?? next?.trim().toUpperCase();
+    if (prevKey != null && prevKey.isNotEmpty) {
+      final count = (copy[prevKey] ?? 1) - 1;
       if (count <= 0) {
-        copy.remove(previous);
+        copy.remove(prevKey);
       } else {
-        copy[previous] = count;
+        copy[prevKey] = count;
       }
     }
-    if (next != null) {
-      copy[next] = (copy[next] ?? 0) + 1;
+    if (nextKey != null && nextKey.isNotEmpty) {
+      copy[nextKey] = (copy[nextKey] ?? 0) + 1;
     }
     return copy;
   }
 
-  /// Top reaction codes sorted by count descending for compact summary badges.
+  /// Top unique reactions sorted by count descending for compact summary badges.
   static List<FeedReaction> topReactions(
     Map<String, int> counts, {
     String? fallback,
     int maxCount = 3,
   }) {
-    final entries = counts.entries
-        .where((e) => e.value > 0)
-        .map((e) => (reaction: tryParse(e.key), count: e.value))
-        .where((e) => e.reaction != null)
-        .toList()
-      ..sort((a, b) => b.count.compareTo(a.count));
+    final merged = <FeedReaction, int>{};
+    for (final entry in counts.entries) {
+      if (entry.value <= 0) continue;
+      final parsed = tryParse(entry.key);
+      if (parsed == null) continue;
+      merged[parsed] = (merged[parsed] ?? 0) + entry.value;
+    }
+    final entries = merged.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
     if (entries.isNotEmpty) {
-      return entries.take(maxCount).map((e) => e.reaction!).toList();
+      return entries.take(maxCount).map((e) => e.key).toList();
     }
     final parsed = tryParse(fallback);
     return parsed == null ? const [] : [parsed];

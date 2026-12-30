@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/app_logger.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
@@ -27,6 +28,7 @@ import 'package:hazirol_mobile/features/feed/social_stories.dart';
 import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
 import 'package:hazirol_mobile/features/profile/profile_friends.dart';
 import 'package:hazirol_mobile/features/profile/public_profile_screen.dart';
+import 'package:hazirol_mobile/features/topics/topics_screen.dart';
 
 String _formatRelativeTime(DateTime? dt) {
   if (dt == null) return '';
@@ -88,13 +90,16 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
   final _usedCursors = <String>{};
   final _kudosBusy = <String>{};
   final _kudosDesired = <String, String?>{}; // null = remove reaction
+  final _kudosSeq = <String, int>{};
   final _uncertain = <String>{};
   final _updatedLikes = <String>{};
   final _streakBusy = <String>{};
+  final _nudgedStreakIds = <String>{};
   final _scroll = ScrollController();
 
   List<SocialStoryGroup> _stories = const [];
   List<FriendStreakItem> _friendStreaks = const [];
+  bool _hasFriends = false;
   String? _nextCursor;
   int _unreadCount = 0,
       _generation = 0,
@@ -215,10 +220,15 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
 
   void _socialChanged() {
     if (!mounted) return;
-    _posts.removeWhere((p) => widget.social.hidesPosts(p.author.userId));
-    _stories = _stories
-        .where((g) => !widget.social.hidesPosts(g.author.userId))
-        .toList();
+    setState(() {
+      _posts.removeWhere((p) => widget.social.hidesPosts(p.author.userId));
+      _stories = _stories
+          .where((g) => !widget.social.hidesPosts(g.author.userId))
+          .toList();
+      _friendStreaks = _friendStreaks
+          .where((s) => !widget.social.hidesPosts(s.partner.userId))
+          .toList();
+    });
     _generation++;
     _storyRequest++;
     _headRequest++;
@@ -236,9 +246,28 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     try {
       final items = await widget.social.getFriendStreaks();
       if (!mounted || request != _streakRequest) return;
-      setState(() => _friendStreaks = items
+      final visible = items
           .where((s) => !widget.social.hidesPosts(s.partner.userId))
-          .toList());
+          .toList();
+      var hasFriends = visible.isNotEmpty;
+      if (!hasFriends) {
+        final viewerId =
+            AppScope.maybeOf(context)?.authRepository.currentUser?.id;
+        if (viewerId != null && viewerId.isNotEmpty) {
+          try {
+            final following =
+                await widget.social.getFollowing(viewerId, page: 0, size: 1);
+            hasFriends = following.isNotEmpty;
+          } catch (e) {
+            logIgnoredError('feed.has_friends', e);
+          }
+        }
+      }
+      if (!mounted || request != _streakRequest) return;
+      setState(() {
+        _friendStreaks = visible;
+        _hasFriends = hasFriends;
+      });
     } catch (e) {
       logIgnoredError('feed.friend_streaks', e);
     }
@@ -260,9 +289,14 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
         await widget.social.endFriendStreak(item.id);
       } else if (action == 'nudge') {
         await widget.social.nudgeFriendStreak(item.id);
+        AppHaptics.success();
         if (mounted) {
-          showIziNotice(context, '${item.partner.displayName}-a xatırlatma göndərildi!',
-              success: true);
+          setState(() => _nudgedStreakIds.add(item.id));
+          showIziNotice(
+            context,
+            '${item.partner.displayName}-a xatırlatma göndərildi!',
+            success: true,
+          );
         }
       }
       await _loadFriendStreaks();
@@ -389,18 +423,22 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     final index = _posts.indexWhere((p) => p.id == post.id);
     if (index < 0) return;
     final current = _posts[index];
-    final previousCode = current.kudosByMe ? (current.myReaction ?? 'LOVE') : null;
+    final previousReaction = current.kudosByMe
+        ? (FeedReaction.tryParse(current.myReaction) ?? FeedReaction.love)
+        : null;
+    if (targetReaction == previousReaction) return;
+    final previousCode = previousReaction?.apiCode;
     final desiredCode = targetReaction?.apiCode;
-    if (desiredCode == previousCode) return;
 
     final nextCounts = FeedReaction.applyOptimistic(
       current.reactionCounts,
       previous: previousCode,
       next: desiredCode,
     );
-    final nextTotal =
-        (current.kudosCount + (desiredCode == null ? 0 : 1) - (previousCode == null ? 0 : 1))
-            .clamp(0, 1 << 30);
+    final nextTotal = (current.kudosCount +
+            (desiredCode == null ? 0 : 1) -
+            (previousCode == null ? 0 : 1))
+        .clamp(0, 1 << 30);
 
     setState(() {
       _updatedLikes.add(post.id);
@@ -412,6 +450,8 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
       );
     });
 
+    final seq = (_kudosSeq[post.id] ?? 0) + 1;
+    _kudosSeq[post.id] = seq;
     _kudosDesired[post.id] = desiredCode;
     if (_kudosBusy.add(post.id)) {
       unawaited(_syncReaction(
@@ -435,17 +475,29 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     try {
       while (mounted) {
         final desired = _kudosDesired[postId];
-        if (desired == serverReaction) break;
+        final desiredSeq = _kudosSeq[postId] ?? 0;
+        if (FeedReaction.tryParse(desired) ==
+            FeedReaction.tryParse(serverReaction)) {
+          break;
+        }
         final updated = await widget.social.setKudos(
           postId,
           given: desired != null,
           reaction: desired,
         );
-        serverReaction = updated.kudosByMe ? (updated.myReaction ?? 'LOVE') : null;
-        serverCount = updated.kudosCount;
-        serverCounts = updated.reactionCounts;
         if (!mounted) return;
-        if (_kudosDesired[postId] == serverReaction) {
+        serverReaction = updated.kudosByMe
+            ? (FeedReaction.tryParse(updated.myReaction)?.apiCode ??
+                updated.myReaction ??
+                'LOVE')
+            : null;
+        serverCount = updated.kudosCount;
+        serverCounts = FeedReaction.normalizeCounts(updated.reactionCounts);
+        final latestDesired = _kudosDesired[postId];
+        final latestSeq = _kudosSeq[postId] ?? 0;
+        if (latestSeq == desiredSeq ||
+            FeedReaction.tryParse(latestDesired) ==
+                FeedReaction.tryParse(serverReaction)) {
           final i = _posts.indexWhere((p) => p.id == postId);
           if (i >= 0) {
             setState(() {
@@ -509,7 +561,8 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     if (mounted) unawaited(_checkFeedHead());
   }
 
-  /// Direct single-post lookup via `GET /social/posts/{postId}` instead of cursor scanning.
+  /// Direct single-post lookup via `GET /social/posts/{postId}` with paged
+  /// feed fallback only when the direct endpoint is missing (404 / 405).
   Future<void> _findPost(String id) async {
     if (!mounted) return;
     setState(() {
@@ -533,7 +586,9 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
       }
     } on ApiException catch (e) {
       if (!mounted || _target != id) return;
-      if (e.status != 404) {
+      if (e.status == 404 || e.status == 405) {
+        await _findPostByPaging(id);
+      } else {
         _error = e.message;
       }
     } catch (_) {
@@ -543,6 +598,29 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     } finally {
       if (mounted && _target == id) {
         setState(() => _loading = false);
+      }
+    }
+  }
+
+  Future<void> _findPostByPaging(String id) async {
+    final seenCursors = <String>{};
+    var cursor = _nextCursor;
+    for (var pageIndex = 0;
+        pageIndex < 5 && cursor != null && cursor.trim().isNotEmpty;
+        pageIndex++) {
+      if (!seenCursors.add(cursor)) break;
+      try {
+        final page = await widget.social.getFeed(cursor: cursor);
+        if (!mounted || _target != id) return;
+        _usedCursors.add(cursor);
+        _merge(page, append: true);
+        if (_posts.any((p) => p.id == id)) return;
+        cursor = _nextCursor;
+      } catch (e) {
+        if (mounted && _target == id) {
+          _error = e is ApiException ? e.message : 'Paylaşım yüklənmədi.';
+        }
+        return;
       }
     }
   }
@@ -646,11 +724,25 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
                         else ...[
                           if (_target == null)
                             SliverToBoxAdapter(child: _storyStrip(context)),
-                          if (_target == null && _friendStreaks.isNotEmpty)
+                          if (_target == null &&
+                              (_friendStreaks.isNotEmpty || _hasFriends))
                             SliverToBoxAdapter(
                               child: FriendStreaksStrip(
                                 streaks: _friendStreaks,
                                 busyIds: _streakBusy,
+                                nudgedIds: _nudgedStreakIds,
+                                showStartPrompt:
+                                    _hasFriends && _friendStreaks.isEmpty,
+                                onStartStreak: () => showFriendSearch(
+                                  context,
+                                  openFollowing: true,
+                                ),
+                                onOpenProfile: (person) =>
+                                    openPublicUserProfile(
+                                  context,
+                                  widget.social,
+                                  person,
+                                ),
                                 onAccept: (s) =>
                                     _handleStreakAction(s, 'accept'),
                                 onEnd: (s) => _handleStreakAction(s, 'end'),
@@ -921,6 +1013,42 @@ class _ApiPostCardState extends State<_ApiPostCard> {
     }
   }
 
+  Future<void> _openPractice(BuildContext context) async {
+    final post = widget.post;
+    final q = post.dailyQuestion;
+    final subjectId = post.subjectId?.trim().isNotEmpty == true
+        ? post.subjectId!.trim()
+        : q?.subjectId?.trim();
+    final topicId = post.topicId?.trim().isNotEmpty == true
+        ? post.topicId!.trim()
+        : q?.topicId?.trim();
+    final deps = AppScope.maybeOf(context);
+    if (subjectId != null && subjectId.isNotEmpty && deps != null) {
+      try {
+        final subjects = await deps.catalogRepository.getSubjects();
+        final match = subjects.where((s) => s.id == subjectId).firstOrNull;
+        if (!context.mounted) return;
+        if (match != null) {
+          await Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => TopicsScreen(
+                subject: match,
+                initialTopicId:
+                    topicId != null && topicId.isNotEmpty ? topicId : null,
+              ),
+            ),
+          );
+          return;
+        }
+      } catch (e) {
+        logIgnoredError('feed.open_practice', e);
+      }
+    }
+    if (context.mounted) {
+      AppShellScope.maybeOf(context)?.selectTab(0);
+    }
+  }
+
   Future<void> _share() async {
     final post = widget.post;
     final q = post.dailyQuestion;
@@ -1107,9 +1235,20 @@ class _ApiPostCardState extends State<_ApiPostCard> {
                 ),
               ),
             ),
+            if (_isQuestionPost && q != null && q.valid && q.answered)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+                child: TactileButton(
+                  label: 'Məşqə davam et',
+                  onPressed: () => _openPractice(context),
+                ),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: Row(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (!own)
                     IziReactionRegion(
@@ -1157,22 +1296,16 @@ class _ApiPostCardState extends State<_ApiPostCard> {
                       ),
                     ),
                   if (own && post.kudosCount > 0)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Text(
-                        '${post.kudosCount} təbrik',
-                        style: theme.bodySmall?.copyWith(
-                          color: p.muted,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    Text(
+                      '${post.kudosCount} təbrik',
+                      style: theme.bodySmall?.copyWith(
+                        color: p.muted,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  if (topReactions.length > 1 ||
-                      (own && topReactions.isNotEmpty)) ...[
-                    const SizedBox(width: 8),
-                    _ReactionSummaryPills(reactions: topReactions),
-                  ],
-                  const SizedBox(width: 8),
+                  if (topReactions.isNotEmpty &&
+                      (topReactions.length > 1 || own || myReaction == null))
+                    ReactionSummaryPills(reactions: topReactions),
                   OutlinedButton.icon(
                     style: OutlinedButton.styleFrom(
                       foregroundColor: p.ink,
@@ -1183,7 +1316,6 @@ class _ApiPostCardState extends State<_ApiPostCard> {
                     icon: const Icon(Icons.chat_bubble_outline_rounded, size: 19),
                     label: Text('${post.commentCount}'),
                   ),
-                  const SizedBox(width: 8),
                   IconButton.outlined(
                     tooltip: 'Paylaş',
                     onPressed: _share,
@@ -1191,19 +1323,6 @@ class _ApiPostCardState extends State<_ApiPostCard> {
                       side: BorderSide(color: p.border, width: 2),
                     ),
                     icon: const Icon(Icons.ios_share_rounded, size: 20),
-                  ),
-                  Expanded(
-                    child: IziReactionRegion(
-                      enabled: !widget.uncertain,
-                      currentReaction: myReaction,
-                      onDoubleTapLike: (pos) =>
-                          _triggerReaction(FeedReaction.love, pos, canReact),
-                      onSelectReaction: canReact
-                          ? (reaction, pos) =>
-                              _triggerReaction(reaction, pos, true)
-                          : null,
-                      child: const SizedBox(height: 44),
-                    ),
                   ),
                 ],
               ),
@@ -1232,42 +1351,6 @@ class _ApiPostCardState extends State<_ApiPostCard> {
             reaction: _burstReaction,
           ),
       ],
-    );
-  }
-}
-
-class _ReactionSummaryPills extends StatelessWidget {
-  const _ReactionSummaryPills({required this.reactions});
-  final List<FeedReaction> reactions;
-
-  @override
-  Widget build(BuildContext context) {
-    final p = context.palette;
-    return SizedBox(
-      height: 26,
-      width: 22.0 + (reactions.length - 1) * 16.0,
-      child: Stack(
-        children: [
-          for (var i = 0; i < reactions.length; i++)
-            Positioned(
-              left: i * 16.0,
-              child: Container(
-                width: 24,
-                height: 24,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: p.surfaceElevated,
-                  border: Border.all(color: p.canvas, width: 1.8),
-                ),
-                child: Text(
-                  reactions[i].emoji,
-                  style: const TextStyle(fontSize: 12),
-                ),
-              ),
-            ),
-        ],
-      ),
     );
   }
 }

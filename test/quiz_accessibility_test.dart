@@ -1,3 +1,4 @@
+import 'dart:ui' show Tristate;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -101,20 +102,22 @@ void main() {
       final y = tester.getTopLeft(find.text('E')).dy;
       await tap('E');
       expect(
-          tester.getSemantics(find.text('E')).hasFlag(SemanticsFlag.isSelected),
+          tester.getSemantics(find.text('E')).flagsCollection.isSelected ==
+              Tristate.isTrue,
           isTrue);
       await tap('D');
       expect(tester.getTopLeft(find.text('E')).dy, closeTo(y, 1));
       expect(
-          tester.getSemantics(find.text('E')).hasFlag(SemanticsFlag.isSelected),
+          tester.getSemantics(find.text('E')).flagsCollection.isSelected ==
+              Tristate.isTrue,
           isFalse);
       final choice = tester.getSemantics(find.text('D'));
-      expect(choice.hasFlag(SemanticsFlag.isSelected), isTrue);
-      expect(choice.hasFlag(SemanticsFlag.isInMutuallyExclusiveGroup), isTrue);
+      expect(choice.flagsCollection.isSelected == Tristate.isTrue, isTrue);
+      expect(choice.flagsCollection.isInMutuallyExclusiveGroup, isTrue);
       expect(find.bySemanticsLabel('NÖVBƏTİ'), findsOneWidget);
       await tap('NÖVBƏTİ');
       final graded = tester.getSemantics(find.text('D'));
-      expect(graded.hasFlag(SemanticsFlag.isSelected), isTrue);
+      expect(graded.flagsCollection.isSelected == Tristate.isTrue, isTrue);
       expect(graded.value, 'Səhv cavab');
       expect(find.bySemanticsLabel('DAVAM ET'), findsOneWidget);
       await tap('DAVAM ET');

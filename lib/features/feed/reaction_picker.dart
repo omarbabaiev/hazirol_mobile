@@ -352,3 +352,42 @@ class _ReactionItem extends StatelessWidget {
     );
   }
 }
+
+/// Compact stacked circular emoji badges matching Duolingo's reaction summary.
+class ReactionSummaryPills extends StatelessWidget {
+  const ReactionSummaryPills({super.key, required this.reactions});
+  final List<FeedReaction> reactions;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final items = reactions.take(3).toList();
+    if (items.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      height: 26,
+      width: 24.0 + (items.length - 1) * 16.0,
+      child: Stack(
+        children: [
+          for (var i = 0; i < items.length; i++)
+            Positioned(
+              left: i * 16.0,
+              child: Container(
+                width: 24,
+                height: 24,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: p.surfaceElevated,
+                  border: Border.all(color: p.canvas, width: 1.8),
+                ),
+                child: Text(
+                  items[i].emoji,
+                  style: const TextStyle(fontSize: 12),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

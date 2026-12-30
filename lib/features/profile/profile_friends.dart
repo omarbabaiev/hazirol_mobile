@@ -248,12 +248,20 @@ class _ProfileFriendsState extends State<ProfileFriends> {
   }
 }
 
-Future<void> showFriendSearch(BuildContext context) async {
+Future<void> showFriendSearch(
+  BuildContext context, {
+  bool openFollowing = false,
+}) async {
   final deps = AppScope.of(context);
   final user = deps.authRepository.currentUser;
   if (user == null) return;
   final people = _People(deps, user)..load();
-  final route = MaterialPageRoute<void>(builder: (_) => _FindFriends(people));
+  final route = MaterialPageRoute<void>(
+    builder: (_) => _FindFriends(
+      people,
+      initial: openFollowing ? _ListKind.following : _ListKind.all,
+    ),
+  );
   await Navigator.push(context, route);
   await route.completed;
   people.dispose();

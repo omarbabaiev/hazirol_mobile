@@ -109,6 +109,8 @@ class SocialDailyQuestion {
     required this.text,
     required this.options,
     this.imageUrl,
+    this.subjectId,
+    this.topicId,
     this.bonusXp = 10,
     this.answered = false,
     this.selectedLabel,
@@ -121,6 +123,8 @@ class SocialDailyQuestion {
   final String questionId;
   final String text;
   final String? imageUrl;
+  final String? subjectId;
+  final String? topicId;
   final List<SocialDailyOption> options;
   final int bonusXp;
   final bool answered;
@@ -151,6 +155,8 @@ class SocialDailyQuestion {
         questionId: jStr(json['questionId']) ?? '',
         text: jStr(json['text']) ?? '',
         imageUrl: jStr(json['imageUrl']),
+        subjectId: jStr(json['subjectId']),
+        topicId: jStr(json['topicId']),
         options: jList(json['options'], SocialDailyOption.fromJson),
         bonusXp: jInt(json['bonusXp'], 10),
         answered: jBool(json['answered']),
@@ -169,6 +175,8 @@ class SocialPost {
     required this.author,
     required this.title,
     this.subject,
+    this.subjectId,
+    this.topicId,
     this.value = 0,
     this.kudosCount = 0,
     this.kudosByMe = false,
@@ -184,6 +192,8 @@ class SocialPost {
   final SocialPerson author;
   final String title;
   final String? subject;
+  final String? subjectId;
+  final String? topicId;
   final int value;
   final int kudosCount;
   final bool kudosByMe;
@@ -207,6 +217,8 @@ class SocialPost {
         author: author,
         title: title,
         subject: subject,
+        subjectId: subjectId,
+        topicId: topicId,
         value: value,
         kudosCount: kudosCount ?? this.kudosCount,
         kudosByMe: kudosByMe ?? this.kudosByMe,
@@ -230,12 +242,21 @@ class SocialPost {
     };
   }
 
+  static Map<String, int> _parseReactionCountsFromJson(
+    Map<String, dynamic>? json,
+  ) {
+    if (json == null) return const {};
+    final primary = _parseReactionCounts(json['reactionCounts']);
+    if (primary.isNotEmpty) return primary;
+    return _parseReactionCounts(json['reactions']);
+  }
+
   factory SocialPost.fromJson(Map<String, dynamic> json) {
     final authorMap = jMap(json['author']);
     final dailyMap = jMap(json['dailyQuestion']);
     final liked = jBool(json['kudosByMe']);
     final reaction = jStr(json['myReaction']) ?? (liked ? 'LOVE' : null);
-    final counts = _parseReactionCounts(json['reactionCounts']);
+    final counts = _parseReactionCountsFromJson(json);
     return SocialPost(
       id: jStr(json['id']) ?? '',
       type: jStr(json['type']) ?? 'WEEKLY_XP',
@@ -244,6 +265,8 @@ class SocialPost {
           : SocialPerson.fromJson(authorMap),
       title: jStr(json['title']) ?? '',
       subject: jStr(json['subject']),
+      subjectId: jStr(json['subjectId']),
+      topicId: jStr(json['topicId']),
       value: jInt(json['value']),
       kudosCount: jInt(json['kudosCount']),
       kudosByMe: liked,
@@ -282,7 +305,7 @@ class SocialComment {
       author: authorMap == null
           ? const SocialPerson(userId: '', displayName: 'İstifadəçi')
           : SocialPerson.fromJson(authorMap),
-      text: jStr(json['text']) ?? '',
+      text: jStr(json['text']) ?? jStr(json['body']) ?? '',
       createdAt: jDate(json['createdAt']),
       canDelete: jBool(json['canDelete']),
     );
@@ -939,7 +962,7 @@ class ApiSocialRepository {
       kudosByMe: liked,
       kudosCount: jInt(json?['kudosCount']),
       myReaction: liked ? (jStr(json?['myReaction']) ?? code ?? 'LOVE') : null,
-      reactionCounts: SocialPost._parseReactionCounts(json?['reactionCounts']),
+      reactionCounts: SocialPost._parseReactionCountsFromJson(json),
     );
   }
 
@@ -1047,6 +1070,21 @@ class ApiSocialRepository {
         if (trimmed != null && trimmed.isNotEmpty) 'note': trimmed,
       },
     );
+  }
+
+  Future<String> getFeedAudience() async {
+    final json =
+        await _client.get(ApiConstants.socialPreferences, auth: true);
+    return (jStr(json?['feedAudience']) ?? 'FOLLOWERS').toUpperCase();
+  }
+
+  Future<String> setFeedAudience(String feedAudience) async {
+    final json = await _client.patch(
+      ApiConstants.socialPreferences,
+      auth: true,
+      body: {'feedAudience': feedAudience.trim().toUpperCase()},
+    );
+    return (jStr(json?['feedAudience']) ?? feedAudience).toUpperCase();
   }
 }
 

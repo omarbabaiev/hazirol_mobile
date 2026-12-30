@@ -269,50 +269,51 @@ class _PostCardState extends State<_PostCard> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-            child: Row(children: [
-              IziReactionRegion(
-                currentReaction: _reaction,
-                onSelectReaction: _triggerReaction,
-                child: OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                      foregroundColor: activeColor,
-                      side: BorderSide(color: borderColor, width: 2)),
-                  onPressed: () => setState(() => _reaction =
-                      _reaction == null ? FeedReaction.love : null),
-                  icon: AnimatedSwitcher(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 220),
-                    transitionBuilder: (child, animation) =>
-                        ScaleTransition(scale: animation, child: child),
-                    child: _reaction != null
-                        ? Text(_reaction!.emoji,
-                            key: ValueKey(_reaction),
-                            style: const TextStyle(fontSize: 18))
-                        : Icon(Icons.favorite_border_rounded,
-                            key: const ValueKey('none'),
-                            semanticLabel: 'Bəyən'),
+            child: Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  IziReactionRegion(
+                    currentReaction: _reaction,
+                    onSelectReaction: _triggerReaction,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                          foregroundColor: activeColor,
+                          side: BorderSide(color: borderColor, width: 2)),
+                      onPressed: () => setState(() => _reaction =
+                          _reaction == null ? FeedReaction.love : null),
+                      icon: AnimatedSwitcher(
+                        duration: MediaQuery.disableAnimationsOf(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 220),
+                        transitionBuilder: (child, animation) =>
+                            ScaleTransition(scale: animation, child: child),
+                        child: _reaction != null
+                            ? Text(_reaction!.emoji,
+                                key: ValueKey(_reaction),
+                                style: const TextStyle(fontSize: 18))
+                            : Icon(Icons.favorite_border_rounded,
+                                key: const ValueKey('none'),
+                                semanticLabel: 'Bəyən'),
+                      ),
+                      label: Text('${post.likes + (_reaction != null ? 1 : 0)}'),
+                    ),
                   ),
-                  label: Text('${post.likes + (_reaction != null ? 1 : 0)}'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              IconButton.outlined(
-                  tooltip: 'Paylaş',
-                  onPressed: _share,
-                  style: IconButton.styleFrom(
-                      side: BorderSide(color: p.border, width: 2)),
-                  icon: const Icon(Icons.ios_share_rounded, size: 20)),
-              Expanded(
-                child: IziReactionRegion(
-                  currentReaction: _reaction,
-                  onDoubleTapLike: (pos) =>
-                      _triggerReaction(FeedReaction.love, pos),
-                  onSelectReaction: _triggerReaction,
-                  child: const SizedBox(height: 44),
-                ),
-              ),
-            ]),
+                  ReactionSummaryPills(
+                    reactions: FeedReaction.topReactions({
+                      'LOVE': post.likes,
+                      if (_reaction != null) _reaction!.apiCode: 1,
+                      'CELEBRATE': 2,
+                    }),
+                  ),
+                  IconButton.outlined(
+                      tooltip: 'Paylaş',
+                      onPressed: _share,
+                      style: IconButton.styleFrom(
+                          side: BorderSide(color: p.border, width: 2)),
+                      icon: const Icon(Icons.ios_share_rounded, size: 20)),
+                ]),
           ),
         ]),
         if (_bursts > 0)

@@ -6,6 +6,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_refresh_scroll_view.dart';
+import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/data/api/api_social_repository.dart';
 import 'package:hazirol_mobile/features/achievements/achievement_definitions.dart';
 import 'package:hazirol_mobile/features/achievements/medals.dart';
@@ -116,8 +117,14 @@ class _ApiActivityScreenState extends State<ApiActivityScreen> {
         .toList();
     final hidden = unread.any((item) => blocked.contains(item.actor?.userId));
     _offerReadAll = feed.unreadCount > 0 && (_more || hidden);
-    if (visibleUnreadIds.isNotEmpty && ModalRoute.of(context)?.isCurrent == true) {
-      await _markBatchRead(visibleUnreadIds);
+    final allowGlobalFallback =
+        !_more && !hidden && visibleUnreadIds.length == unread.length;
+    if (visibleUnreadIds.isNotEmpty &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      await _markBatchRead(
+        visibleUnreadIds,
+        allowGlobalFallback: allowGlobalFallback,
+      );
       return;
     }
     if (feed.unreadCount == 0) {
@@ -125,7 +132,10 @@ class _ApiActivityScreenState extends State<ApiActivityScreen> {
     }
   }
 
-  Future<void> _markBatchRead(List<String> ids) async {
+  Future<void> _markBatchRead(
+    List<String> ids, {
+    required bool allowGlobalFallback,
+  }) async {
     if (ids.isEmpty || _marking) return;
     setState(() => _marking = true);
     try {
@@ -149,10 +159,29 @@ class _ApiActivityScreenState extends State<ApiActivityScreen> {
         if (result.unreadCount == 0) {
           _acknowledged = true;
           _offerReadAll = false;
+        } else {
+          _offerReadAll = true;
         }
       });
       if (result.unreadCount == 0) {
         widget.onRead();
+      }
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if ((e.status == 404 || e.status == 405) && allowGlobalFallback) {
+        try {
+          await widget.social.markActivityRead();
+          if (!mounted) return;
+          setState(() {
+            _acknowledged = true;
+            _offerReadAll = false;
+          });
+          widget.onRead();
+        } catch (_) {
+          if (mounted) setState(() => _offerReadAll = true);
+        }
+      } else {
+        setState(() => _offerReadAll = true);
       }
     } catch (_) {
       if (mounted) setState(() => _offerReadAll = true);

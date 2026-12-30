@@ -175,4 +175,23 @@ void main() {
       'POST /api/v1/social/users/u2/report',
     ]);
   });
+
+  test('Feed audience preferences GET and PATCH match backend contract',
+      () async {
+    final seen = <String>[];
+    final social = _api((request) async {
+      seen.add('${request.method} ${request.url.path}');
+      if (request.method == 'PATCH') {
+        expect(jsonDecode(request.body), {'feedAudience': 'ONLY_ME'});
+        return {'feedAudience': 'ONLY_ME'};
+      }
+      return {'feedAudience': 'FOLLOWERS'};
+    });
+    expect(await social.getFeedAudience(), 'FOLLOWERS');
+    expect(await social.setFeedAudience('ONLY_ME'), 'ONLY_ME');
+    expect(seen, [
+      'GET /api/v1/social/preferences',
+      'PATCH /api/v1/social/preferences',
+    ]);
+  });
 }

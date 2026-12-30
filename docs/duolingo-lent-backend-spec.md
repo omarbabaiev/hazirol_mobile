@@ -49,6 +49,8 @@ Duolingo-da olduğu kimi istifadəçilər azad mətn, şəkil və ya video yükl
 ### 2.2. 5 Reaksiya (Təbrik / Kudos)
 Duolingo-dakı 5 reaksiya dəstəklənir:
 - `CELEBRATE` (🎉), `HIGH_FIVE` (👏), `SUPPORT` (💪), `HUNDRED` (💯), `LOVE` (❤️)
+  - Geri uyğunluq: köhnə mobil/server müqavilələrində `CHEER` aliası `HUNDRED` kimi qəbul edilməlidir; əsas göndərilən kod `HUNDRED`-dir.
+  - Cavablarda `reactions` və ya `reactionCounts` açarı istifadə oluna bilər (mobil tətbiq hər ikisini oxuyur).
 - Hər `(post_id, user_id)` cütü üçün **maksimum 1 aktiv reaksiya** olur (başqa reaksiya seçildikdə əvvəlkini əvəz edir).
 - **Mövcud UI uyğunluğu:** `kudosCount` bütün 5 reaksiyanın ümumi cəmini, `kudosByMe` istifadəçinin hər hansı aktiv reaksiyası olub-olmadığını qaytarır. Mövcud `POST /posts/{postId}/kudos` çağırıldıqda default olaraq `LOVE` reaksiyasını açır/bağlayır.
 - Reaksiya vermək XP qazandırmır; bir istifadəçinin eyni posta reaksiyası müəllifə **maksimum 1 bildiriş** yaradır (dəyişdirib-silmə bildiriş spamı yaratmır).
@@ -257,7 +259,7 @@ Bütün sorğular avtorizasiyalıdır (`Authorization: Bearer <accessToken>`, `X
 - `GET /api/v1/social/posts/{postId}/comments?cursor={opaque}&size=20`
   - Bloklanmış istifadəçilərin şərhləri filtrələnir.
 - `POST /api/v1/social/posts/{postId}/comments`
-  - Sorğu: `{ "body": "Əla nəticə, davam et!" }`
+  - Sorğu: `{ "body": "Əla nəticə, davam et!" }` (geri uyğunluq üçün `text` açarı da qəbul olunması tövsiyə olunur; hazırkı mobil klient `text` göndərir, cavabda həm `text`, həm `body` oxuyur).
   - Yalnız qarşılıqlı dostlar (`isFollowing && followsMe`) və post müəllifi yaza bilər (əks halda `403 MUTUAL_FRIENDS_ONLY`).
   - Maks 140 simvol, URL qadağandır, post başına maks 3 şərh (`429`).
 - `DELETE /api/v1/social/posts/{postId}/comments/{commentId}`
