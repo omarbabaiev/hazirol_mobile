@@ -4,7 +4,6 @@ import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
 import 'package:qr/qr.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
-import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
 import 'package:share_plus/share_plus.dart';
 
 String publicHandle(UserProfile user) {
@@ -14,20 +13,17 @@ String publicHandle(UserProfile user) {
 
 Future<void> showInvite(BuildContext context, UserProfile user) async {
   final auth = AppScope.of(context).authRepository;
-  if (auth is! ApiAuthRepository) return;
-  String link;
-  int? diamonds;
+  final String link;
+  final int? diamonds;
   try {
-    final result = await auth.client.get('/billing/referral', auth: true);
-    link = result?['link'] as String? ?? '';
-    if (link.isEmpty) throw StateError('Dəvət linki alınmadı');
-    try {
-      final wallet = await auth.client.get('/wallet', auth: true);
-      diamonds = (wallet?['balance'] as num?)?.toInt();
-    } catch (_) {}
+    final invite = await auth.getProfileInvite();
+    link = invite.link;
+    diamonds = invite.diamonds;
   } catch (_) {
-    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Dəvət linki alınmadı. Yenidən yoxlayın.')));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Dəvət linki alınmadı. Yenidən yoxlayın.')));
+    }
     return;
   }
   if (!context.mounted) return;

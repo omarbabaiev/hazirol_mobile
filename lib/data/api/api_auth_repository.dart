@@ -99,6 +99,49 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
     return msg;
   }
 
+  @override
+  Future<({String link, int? diamonds})> getProfileInvite() async {
+    Map<String, dynamic>? referral;
+    try {
+      referral = await _client.get('/billing/referral', auth: true);
+    } on ApiException catch (error) {
+      // The versioned API may return just the code instead of a full link.
+      if (error.status != 404) rethrow;
+      referral = await _client.get(ApiConstants.billingReferral, auth: true);
+    }
+
+    final link = _inviteLink(referral);
+    int? diamonds;
+    try {
+      final wallet = await _client.get('/wallet', auth: true);
+      final balance = wallet?['balance'];
+      if (balance is num) diamonds = balance.toInt();
+    } on ApiException {
+      // The optional balance must not prevent a valid invitation.
+    }
+    return (link: link, diamonds: diamonds);
+  }
+
+  static String _inviteLink(Map<String, dynamic>? referral) {
+    final raw = referral?['link'];
+    final uri = raw is String ? Uri.tryParse(raw.trim()) : null;
+    final pattern = RegExp(r'^[A-Za-z0-9]{1,32}$');
+    if (uri != null &&
+        uri.scheme == 'https' &&
+        uri.host == 'hazirol.az' &&
+        uri.userInfo.isEmpty &&
+        uri.pathSegments.length == 2 &&
+        uri.pathSegments.first == 'i' &&
+        pattern.hasMatch(uri.pathSegments.last)) {
+      return uri.toString();
+    }
+    final code = referral?['code'];
+    if (code is String && pattern.hasMatch(code.trim())) {
+      return 'https://hazirol.az/i/${code.trim()}';
+    }
+    throw const ApiException(message: 'Dəvət linki alınmadı');
+  }
+
   String _loadOrCreateDeviceId() {
     final existing = _store.read<String>(_deviceIdKey);
     if (existing != null &&

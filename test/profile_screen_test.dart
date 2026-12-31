@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
@@ -42,6 +43,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Kopyala'), findsOneWidget);
     await tester.tap(find.byType(CloseButton).last);
+    await tester.pumpAndSettle();
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    await tester.tap(find.byTooltip('Dəvət QR kodu'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Kopyala'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kopyala'));
+    await tester.pumpAndSettle();
+    expect(copied, 'https://hazirol.az');
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.text('Dəvət linki kopyalandı'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dost tap'));
     await tester.pumpAndSettle();

@@ -16,6 +16,9 @@ abstract class AuthRepository {
   /// One-shot session notification (e.g. `SESSION_REPLACED`), consumed on read.
   String? takeSessionMessage() => null;
 
+  /// The QR code, clipboard and sharing sheet use the same invite URL.
+  Future<({String link, int? diamonds})> getProfileInvite();
+
   Future<String?> registerWithEmail({
     required String name,
     required String surname,

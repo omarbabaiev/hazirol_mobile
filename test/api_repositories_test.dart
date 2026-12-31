@@ -114,6 +114,7 @@ void main() {
       'leaderboardWeekly': ApiConstants.leaderboardWeekly,
       'leaderboardMonthly': ApiConstants.leaderboardMonthly,
       'leaderboardAllTime': ApiConstants.leaderboardAllTime,
+      'billingReferral': ApiConstants.billingReferral,
       'billingCoins': ApiConstants.billingCoins,
       'billingCoinsTransactions': ApiConstants.billingCoinsTransactions,
       'mobileHome': ApiConstants.mobileHome,
@@ -175,6 +176,46 @@ void main() {
           status,
           headers: const {'content-type': 'application/json; charset=utf-8'},
         );
+
+    test('profile uses the personal invite link and wallet balance', () async {
+      final auth = ApiAuthRepository(
+        store: MemoryKeyValueStore(),
+        httpClient: MockClient((request) async {
+          if (request.url.path == '/billing/referral') {
+            return jsonRes({'link': 'https://hazirol.az/i/Test123'});
+          }
+          expect(request.url.path, '/wallet');
+          return jsonRes({'balance': 42});
+        }),
+      );
+      final invite = await auth.getProfileInvite();
+      expect(invite.link, 'https://hazirol.az/i/Test123');
+      expect(invite.diamonds, 42);
+    });
+
+    test('profile accepts a versioned referral code without a wallet', () async {
+      final auth = ApiAuthRepository(
+        store: MemoryKeyValueStore(),
+        httpClient: MockClient((request) async {
+          if (request.url.path == ApiConstants.billingReferral) {
+            return jsonRes({'code': 'AbC123'});
+          }
+          return jsonRes({'status': 404}, 404);
+        }),
+      );
+      final invite = await auth.getProfileInvite();
+      expect(invite.link, 'https://hazirol.az/i/AbC123');
+      expect(invite.diamonds, isNull);
+    });
+
+    test('invalid referrals never produce a shareable link', () async {
+      final auth = ApiAuthRepository(
+        store: MemoryKeyValueStore(),
+        httpClient: MockClient((_) async =>
+            jsonRes({'link': 'https://example.org/i/123', 'code': '../bad'})),
+      );
+      await expectLater(auth.getProfileInvite(), throwsA(isA<ApiException>()));
+    });
 
     MockClient buildBackend({
       bool simulateExpiredFirstAuth = false,

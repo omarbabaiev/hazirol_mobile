@@ -37,6 +37,11 @@ class MockAuthRepository extends ChangeNotifier implements AuthRepository {
   @override
   String? takeSessionMessage() => null;
 
+  // Local accounts have no server-issued referral code or wallet.
+  @override
+  Future<({String link, int? diamonds})> getProfileInvite() async =>
+      (link: 'https://hazirol.az', diamonds: null);
+
   void _loadInitial() {
     final accountsRaw = _store.read<Map<dynamic, dynamic>>(_accountsKey);
     if (accountsRaw != null) {

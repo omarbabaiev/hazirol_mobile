@@ -92,6 +92,7 @@ abstract final class ApiConstants {
   static const leaderboardAllTime = '$_v1/gamification/leaderboard/all-time';
 
   // Billing / Coins
+  static const billingReferral = '$_v1/billing/referral';
   static const billingCoins = '$_v1/billing/coins';
   static const billingCoinsTransactions = '$_v1/billing/coins/transactions';
 
