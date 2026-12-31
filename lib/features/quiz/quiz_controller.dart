@@ -83,6 +83,13 @@ class QuizController extends ChangeNotifier {
       currentQuestion != null &&
       _selectedOptionId == currentQuestion!.correctOptionId;
 
+  // Server sessions reveal correctness only on the graded result screen.
+  bool get hasPerfectFinish =>
+      !isServerGraded &&
+      isLastQuestion &&
+      isChecked &&
+      currentRun == _questions.length;
+
   double get progress {
     if (_questions.isEmpty) return 0;
     final completedSteps = _currentIndex +

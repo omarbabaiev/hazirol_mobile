@@ -111,7 +111,9 @@ void main() {
       for (var i = 0; i < controller.questions.length; i++) {
         final q = controller.currentQuestion!;
         controller.selectOption(q.correctOptionId);
+        expect(controller.hasPerfectFinish, isFalse);
         controller.checkAnswer();
+        expect(controller.hasPerfectFinish, controller.isLastQuestion);
 
         expect(controller.isChecked, isTrue);
         expect(controller.isCurrentCorrect, isTrue);
@@ -156,6 +158,7 @@ void main() {
             q.options.firstWhere((o) => o.id != q.correctOptionId).id;
         retry.selectOption(wrongId);
         retry.checkAnswer();
+        expect(retry.hasPerfectFinish, isFalse);
         await retry.nextQuestion();
       }
 

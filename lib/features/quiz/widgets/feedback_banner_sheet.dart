@@ -4,6 +4,7 @@ import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reward_motion.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:hazirol_mobile/features/quiz/widgets/quiz_motion.dart';
 
 /// Slide-up feedback panel revealed immediately after checking an answer.
 class FeedbackBannerSheet extends StatelessWidget {
@@ -17,8 +18,10 @@ class FeedbackBannerSheet extends StatelessWidget {
     required this.onContinue,
     this.run = 0,
     this.continueLabel,
+    this.finishKey,
   });
 
+  final Key? finishKey;
   final int run;
   final bool isCorrect;
   final String correctOptionId;
@@ -130,13 +133,17 @@ class FeedbackBannerSheet extends StatelessWidget {
                       ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                TactileButton(
-                  label: continueLabel ??
-                      (isLastQuestion ? 'Nəticəyə bax' : 'Davam et'),
-                  variant: isCorrect
-                      ? TactileButtonVariant.success
-                      : TactileButtonVariant.error,
-                  onPressed: isSubmitting ? null : onContinue,
+                FinishButton(
+                  key: finishKey,
+                  active: finishKey != null && !isSubmitting,
+                  child: TactileButton(
+                    label: continueLabel ??
+                        (isLastQuestion ? 'Nəticəyə bax' : 'Davam et'),
+                    variant: isCorrect
+                        ? TactileButtonVariant.success
+                        : TactileButtonVariant.error,
+                    onPressed: isSubmitting ? null : onContinue,
+                  ),
                 ),
               ],
             ))),

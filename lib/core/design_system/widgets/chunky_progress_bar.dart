@@ -32,7 +32,9 @@ class ChunkyProgressBar extends StatelessWidget {
         color: bgColor,
         child: TweenAnimationBuilder<double>(
           tween: Tween<double>(end: target),
-          duration: const Duration(milliseconds: 350),
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 350),
           curve: Curves.easeOutCubic,
           builder: (context, animatedValue, _) {
             if (animatedValue <= 0) {

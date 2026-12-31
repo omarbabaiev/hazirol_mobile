@@ -7,7 +7,6 @@ import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/data/api/api_reward_repository.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/load_state_illustration.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/network_image_view.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/question_slide_transition.dart';
@@ -21,6 +20,7 @@ import 'package:hazirol_mobile/data/models/subject.dart';
 import 'package:hazirol_mobile/features/quiz/quiz_controller.dart';
 import 'package:hazirol_mobile/features/quiz/quiz_result_screen.dart';
 import 'package:hazirol_mobile/features/quiz/widgets/feedback_banner_sheet.dart';
+import 'package:hazirol_mobile/features/quiz/widgets/quiz_motion.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
 class QuizScreen extends StatefulWidget {
@@ -44,6 +44,8 @@ class QuizScreen extends StatefulWidget {
 }
 
 class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
+  final _progressKey = GlobalKey();
+  final _finishKey = GlobalKey();
   QuizController? _controller;
   int _goalBeforeStart = 0;
   int? _previousStars;
@@ -371,7 +373,8 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
               );
             }
 
-            return Column(
+            final perfect = controller.hasPerfectFinish;
+            final content = Column(
               children: [
                 SafeArea(
                   bottom: false,
@@ -395,9 +398,10 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                         ),
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(
-                          child: ChunkyProgressBar(
-                            value: controller.progress,
-                            color: AppColors.iziOrange,
+                          child: QuizProgress(
+                            key: _progressKey,
+                            progress: controller.progress,
+                            perfect: perfect,
                           ),
                         ),
                         if (controller.remainingSeconds != null) ...[
@@ -518,21 +522,27 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                           for (var i = 0; i < question.options.length; i++) ...[
                             if (i > 0)
                               const SizedBox(height: AppSpacing.sm + 2),
-                            TactileOptionCard(
-                              labelId: question.options[i].id,
-                              text: question.options[i].text,
-                              imageUrl: question.options[i].imageUrl,
-                              accentColor: AppColors.iziOrange,
-                              state: _optionStateFor(
-                                question,
-                                question.options[i].id,
+                            Stack(children: [
+                              TactileOptionCard(
+                                labelId: question.options[i].id,
+                                text: question.options[i].text,
+                                imageUrl: question.options[i].imageUrl,
+                                accentColor: AppColors.iziOrange,
+                                state: _optionStateFor(
+                                  question,
+                                  question.options[i].id,
+                                ),
+                                onTap: controller.isChecked ||
+                                        controller.isSubmitting
+                                    ? null
+                                    : () => controller
+                                        .selectOption(question.options[i].id),
                               ),
-                              onTap: controller.isChecked ||
-                                      controller.isSubmitting
-                                  ? null
-                                  : () => controller
-                                      .selectOption(question.options[i].id),
-                            ),
+                              if (controller.isCurrentCorrect &&
+                                  controller.selectedOptionId ==
+                                      question.options[i].id)
+                                const Positioned.fill(child: AnswerShine()),
+                            ]),
                           ],
                         ],
                       ),
@@ -540,7 +550,9 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                   ),
                 ),
                 AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
                   switchInCurve: Curves.easeOutCubic,
                   transitionBuilder: (child, animation) {
                     return FadeTransition(
@@ -557,6 +569,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                   child: controller.isChecked
                       ? FeedbackBannerSheet(
                           key: const ValueKey('feedback_banner'),
+                          finishKey: perfect ? _finishKey : null,
                           run: controller.currentRun,
                           isCorrect: controller.isCurrentCorrect,
                           correctOptionId: question.correctOptionId,
@@ -609,6 +622,10 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                 ),
               ],
             );
+            return Stack(fit: StackFit.expand, children: [
+              content,
+              if (perfect) PerfectStrike(bar: _progressKey, button: _finishKey),
+            ]);
           },
         ),
       ),
