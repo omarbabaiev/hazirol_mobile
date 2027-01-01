@@ -11,6 +11,7 @@ import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 import 'package:hazirol_mobile/features/energy/energy_ad.dart';
 import 'package:hazirol_mobile/features/energy/energy_art.dart';
 import 'package:hazirol_mobile/features/energy/energy_controller.dart';
+import 'package:hazirol_mobile/features/energy/widget_guide.dart';
 import 'package:hazirol_mobile/features/energy/pro_plans.dart';
 
 Future<void> showLowEnergySheet(BuildContext context) async {
@@ -195,6 +196,24 @@ class _QuizEnergyOptionsState extends State<QuizEnergyOptions> {
                               canWatch),
                           const SizedBox(height: 20),
                         ],
+                        if (state.widgetOffer && !state.isFull)
+                          Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: TextButton.icon(
+                                  onPressed: busy || state.widgetActive
+                                      ? null
+                                      : () => showWidgetGuide(context, energy),
+                                  icon: Icon(
+                                      state.widgetActive
+                                          ? Icons.check_circle_rounded
+                                          : Icons.widgets_rounded,
+                                      color: EnergyColors.pink),
+                                  label: Text(
+                                      '${state.widgetActive ? "Vidcet aktivdir" : "Vidcet əlavə et"} · saatda +${state.widgetHourlyBonus} enerji',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                          color: EnergyColors.pink,
+                                          fontWeight: FontWeight.w700)))),
                         if (error != null)
                           Padding(
                               padding: const EdgeInsets.only(bottom: 12),

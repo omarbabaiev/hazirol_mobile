@@ -4983,6 +4983,46 @@
         }
       }
     },
+    "/api/v1/energy/widget" : {
+      "post" : {
+        "tags" : [ "Energy" ],
+        "summary" : "Ana ekran vidcetinin vəziyyətini yenilə",
+        "description" : "Saatlıq bonus son təsdiqdən 24 saat qüvvədədir.",
+        "operationId" : "widget",
+        "parameters" : [ {
+          "name" : "X-Track-Id",
+          "in" : "header",
+          "description" : "İstiqamət (track) id-si. Boş olarsa istifadəçinin aktiv istiqaməti götürülür.",
+          "required" : false,
+          "schema" : {
+            "type" : "string",
+            "format" : "uuid"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WidgetStatus"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "description" : "OK",
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EnergyView"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/energy/refill" : {
       "post" : {
         "tags" : [ "Energy" ],
@@ -14637,6 +14677,12 @@
             "format" : "int32",
             "maximum" : 100,
             "minimum" : 2
+          },
+          "widgetHourlyBonus" : {
+            "type" : "integer",
+            "format" : "int32",
+            "maximum" : 500,
+            "minimum" : 0
           }
         },
         "required" : [ "bonusStep", "comboLength", "initial", "max", "rechargeMinutes" ]
@@ -14672,6 +14718,10 @@
             "format" : "int32"
           },
           "comboLength" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "widgetHourlyBonus" : {
             "type" : "integer",
             "format" : "int32"
           }
@@ -15961,6 +16011,15 @@
           }
         }
       },
+      "WidgetStatus" : {
+        "type" : "object",
+        "properties" : {
+          "installed" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "installed" ]
+      },
       "EnergyView" : {
         "type" : "object",
         "properties" : {
@@ -16013,6 +16072,26 @@
           },
           "adsAvailable" : {
             "type" : "boolean"
+          },
+          "rechargeSeconds" : {
+            "type" : "integer",
+            "format" : "int64"
+          },
+          "nextRegularRechargeAt" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "widgetHourlyBonus" : {
+            "type" : "integer",
+            "format" : "int32"
+          },
+          "widgetUntil" : {
+            "type" : "string",
+            "format" : "date-time"
+          },
+          "nextWidgetAt" : {
+            "type" : "string",
+            "format" : "date-time"
           }
         }
       },

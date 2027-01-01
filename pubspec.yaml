@@ -1,7 +1,7 @@
 name: hazirol_mobile
 description: "Hazırol imtahana hazırlıq tətbiqi"
 publish_to: 'none'
-version: 0.7.0+34
+version: 0.7.0+35
 
 environment:
   sdk: ^3.6.1
@@ -63,6 +63,7 @@ flutter:
           weight: 700
   assets:
     - assets/fonts/OFL.txt
+    - assets/widget_guide.mp4
     - assets/animations/
     - assets/icons/
     - assets/icons/achievements/

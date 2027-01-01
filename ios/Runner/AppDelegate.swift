@@ -7,6 +7,8 @@ import AVFoundation
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, MFMessageComposeViewControllerDelegate {
+  private let widgetGuide = WidgetGuidePlayer()
+
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
@@ -53,7 +55,30 @@ import AVFoundation
           }
         }
       FlutterMethodChannel(name: "com.hazirol.mobile/widgets", binaryMessenger: controller.binaryMessenger)
-        .setMethodCallHandler { call, result in
+        .setMethodCallHandler { [weak controller] call, result in
+          switch call.method {
+          case "installed":
+            WidgetCenter.shared.getCurrentConfigurations { response in
+              DispatchQueue.main.async {
+                switch response {
+                case .success(let widgets):
+                  result(widgets.contains { $0.kind == "StudyWidget" })
+                case .failure:
+                  result(nil)
+                }
+              }
+            }
+            return
+          case "showGuide":
+            guard let controller else { result(false); return }
+            self.widgetGuide.start(in: controller.view, completion: result)
+            return
+          case "stopGuide":
+            self.widgetGuide.stop()
+            result(nil)
+            return
+          default: break
+          }
           guard call.method == "refresh", let data = call.arguments as? [String: Int] else {
             result(FlutterMethodNotImplemented)
             return

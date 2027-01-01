@@ -1,5 +1,7 @@
 package com.hazirol.mobile
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Intent
 import android.animation.ValueAnimator
 import android.graphics.Matrix
@@ -88,10 +90,28 @@ class MainActivity : FlutterActivity() {
         cardShare = CardShare(this, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.hazirol.mobile/widgets")
             .setMethodCallHandler { call, result ->
-                if (call.method == "refresh") {
-                    StudyWidget.refresh(applicationContext, call.arguments as Map<*, *>)
-                    result.success(null)
-                } else result.notImplemented()
+                val widgets = AppWidgetManager.getInstance(applicationContext)
+                val small = ComponentName(applicationContext, StreakWidget::class.java)
+                try {
+                    when (call.method) {
+                        "installed" -> result.success(
+                            widgets.getAppWidgetIds(small).isNotEmpty() ||
+                                widgets.getAppWidgetIds(ComponentName(applicationContext, GoalWidget::class.java)).isNotEmpty()
+                        )
+                        "showGuide" -> result.success(
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                widgets.isRequestPinAppWidgetSupported &&
+                                widgets.requestPinAppWidget(small, null, null)
+                        )
+                        "refresh" -> {
+                            StudyWidget.refresh(applicationContext, call.arguments as Map<*, *>)
+                            result.success(null)
+                        }
+                        else -> result.notImplemented()
+                    }
+                } catch (error: RuntimeException) {
+                    result.error("widget", error.message, null)
+                }
             }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "izi/app_icon")
             .setMethodCallHandler { call, result ->

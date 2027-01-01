@@ -77,6 +77,8 @@ Future<void> main() async {
   );
   final socialRepository = ApiSocialRepository(client: authRepository.client);
   final extrasRepository = ApiExtrasRepository(client: authRepository.client);
+  AppLifecycleListener(
+      onResume: () => energyController.refreshRemote(force: true));
   bindHomeWidgets(
     authRepository,
     progressRepository,

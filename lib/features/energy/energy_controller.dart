@@ -14,6 +14,11 @@ class EnergyState {
     required this.freeClaimDay,
     required this.todayOrdinal,
     this.unlimited = false,
+    this.interval = EnergyController.rechargeInterval,
+    this.widgetHourlyBonus = 0,
+    this.widgetActive = false,
+    this.nextWidgetAt,
+    this.fullAt,
     this.refillCostDiamonds,
     this.adBonusStep = 5,
     this.adsRemainingToday = 0,
@@ -25,6 +30,12 @@ class EnergyState {
   final int? freeClaimDay;
   final int todayOrdinal;
   final bool unlimited;
+  final Duration interval;
+  final int widgetHourlyBonus;
+  final bool widgetActive;
+  final DateTime? nextWidgetAt;
+  final DateTime? fullAt;
+  bool get widgetOffer => !unlimited && widgetHourlyBonus > 0;
   final int? refillCostDiamonds;
   final int adBonusStep;
   final int adsRemainingToday;
@@ -47,7 +58,7 @@ class EnergyState {
     final elapsed = now.difference(lastRechargeAt);
     final safeElapsed = elapsed.isNegative ? Duration.zero : elapsed;
     final totalNeeded = interval * missing;
-    final remaining = totalNeeded - safeElapsed;
+    final remaining = fullAt?.difference(now) ?? totalNeeded - safeElapsed;
     return remaining.isNegative ? Duration.zero : remaining;
   }
 }
@@ -192,15 +203,18 @@ class EnergyController extends ChangeNotifier {
         if (_store.read<Map>(key) == null) {
           await _store.write(key, _encode(value));
         }
-      }).catchError((Object e) => logIgnoredError('energy_controller.persist_snapshot', e));
+      }).catchError((Object e) =>
+          logIgnoredError('energy_controller.persist_snapshot', e));
     }
     return value;
   }
 
   Duration timeUntilNext(EnergyState snapshot) {
     if (snapshot.isFull) return Duration.zero;
-    final remaining =
-        snapshot.lastRechargeAt.add(rechargeInterval).difference(_now());
+    final regular = snapshot.lastRechargeAt.add(snapshot.interval);
+    final widget = snapshot.nextWidgetAt;
+    final next = widget != null && widget.isBefore(regular) ? widget : regular;
+    final remaining = next.difference(_now());
     return remaining.isNegative ? Duration.zero : remaining;
   }
 

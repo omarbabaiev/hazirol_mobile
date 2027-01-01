@@ -115,6 +115,7 @@ abstract final class ApiConstants {
   // Energy
   static const energy = '$_v1/energy';
   static const energyClaimDailyFree = '$_v1/energy/claim-daily-free';
+  static const energyWidget = '$_v1/energy/widget';
   static const energyConsume = '$_v1/energy/consume';
   static const energyRefill = '$_v1/energy/refill';
   static const energyClaimAdReward = '$_v1/energy/claim-ad-reward';

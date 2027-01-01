@@ -227,6 +227,7 @@ void main() {
       'energy': ApiConstants.energy,
       'energyClaimDailyFree': ApiConstants.energyClaimDailyFree,
       'energyConsume': ApiConstants.energyConsume,
+      'energyWidget': ApiConstants.energyWidget,
       'energyRefill': ApiConstants.energyRefill,
       'energyClaimAdReward': ApiConstants.energyClaimAdReward,
       'wallet': ApiConstants.wallet,

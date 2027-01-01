@@ -14,6 +14,7 @@ import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 import 'package:hazirol_mobile/features/energy/energy_art.dart';
 import 'package:hazirol_mobile/features/energy/energy_charge.dart';
 import 'package:hazirol_mobile/features/energy/energy_controller.dart';
+import 'package:hazirol_mobile/features/energy/widget_guide.dart';
 import 'package:hazirol_mobile/features/energy/quiz_energy_options.dart';
 import 'package:hazirol_mobile/features/shop/diamond_sheet.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
@@ -205,8 +206,7 @@ class _EnergyScreenState extends State<EnergyScreen> {
       builder: (context, _) {
         final state = deps.energy.state;
         final balance = rewards.state.balance;
-        final remaining =
-            state.timeUntilFull(_now, EnergyController.rechargeInterval);
+        final remaining = state.timeUntilFull(_now, state.interval);
         final refillCost = state.refillCostDiamonds ??
             (rewards is EnergyRewardRepository
                 ? rewards.energyRefillCost
@@ -220,7 +220,8 @@ class _EnergyScreenState extends State<EnergyScreen> {
           appBar: AppBar(
             centerTitle: true,
             titleSpacing: 0,
-            title: const FittedBox(fit: BoxFit.scaleDown, child: Text('Enerji')),
+            title:
+                const FittedBox(fit: BoxFit.scaleDown, child: Text('Enerji')),
             leading: const IziCloseButton(key: Key('energy_close_button')),
             actions: [
               Semantics(
@@ -262,6 +263,7 @@ class _EnergyScreenState extends State<EnergyScreen> {
               final gapCard = compact ? 8.0 : 14.0;
               final bottomPad = state.isFull ? 10.0 : (compact ? 12.0 : 18.0);
               final needsScroll = textScale > 1.2 ||
+                  (state.widgetOffer && outer.maxHeight < 560) ||
                   outer.maxHeight < (state.isFull ? 355.0 : 395.0);
 
               final cardsAndText = <Widget>[
@@ -332,6 +334,23 @@ class _EnergyScreenState extends State<EnergyScreen> {
                   highlight: state.hasFreeClaim,
                   claimed: state.freeClaimedToday,
                 ),
+                if (state.widgetOffer) ...[
+                  SizedBox(height: gapCard),
+                  _EnergyOptionCard(
+                    key: const Key('energy_widget_card'),
+                    leading:
+                        Image.asset('assets/images/izi_energy.png', width: 46),
+                    title: state.widgetActive
+                        ? 'Vidcet aktivdir'
+                        : 'Vidcet əlavə et',
+                    subtitle: 'Hər saat +${state.widgetHourlyBonus} enerji',
+                    badge: state.widgetActive ? 'AKTİV' : 'PULSUZ',
+                    claimed: state.widgetActive,
+                    onTap: _busy || state.widgetActive
+                        ? null
+                        : () => showWidgetGuide(context, deps.energy),
+                  ),
+                ],
                 if (rewards is EnergyRewardRepository) ...[
                   SizedBox(height: gapCard),
                   _EnergyOptionCard(

@@ -24,6 +24,7 @@
 		5248F6D2DFE941D617353407 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = C74555CEB90905D2D2868718 /* Foundation.framework */; };
 		5CB6DE08568D8FB17C5BC685 /* streak_cool.png in Resources */ = {isa = PBXBuildFile; fileRef = 1992306C3E18C540D76F9DF5 /* streak_cool.png */; };
 		67FE73900EBA9EC7FE26C930 /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 2AE015FFA18B2D661D68107D /* Pods_RunnerTests.framework */; };
+		A215F011E92141D2ABE27B40 /* WidgetGuidePlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A215F011E92141D2ABE27B41 /* WidgetGuidePlayer.swift */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7600D3293DE844D0C281848A /* streak_rush.png in Resources */ = {isa = PBXBuildFile; fileRef = E7FD6EA38E0C94C90E76695C /* streak_rush.png */; };
 		78229DEE0D176C82C4584D90 /* streak_flame.png in Resources */ = {isa = PBXBuildFile; fileRef = 022D2C72533C997C215A2DAE /* streak_flame.png */; };
@@ -97,6 +98,7 @@
 		4B739BD0839A728313583B01 /* streak_sun.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; name = streak_sun.png; path = "../../android/app/src/main/res/drawable-nodpi/streak_sun.png"; sourceTree = "<group>"; };
 		5693C17E662F6A22F25A0CC9 /* Pods-Runner.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
+		A215F011E92141D2ABE27B41 /* WidgetGuidePlayer.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WidgetGuidePlayer.swift; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
 		7E508FA1FBAF0EBFD3E6948E /* streak_cup.png */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = image.png; name = streak_cup.png; path = "../../android/app/src/main/res/drawable-nodpi/streak_cup.png"; sourceTree = "<group>"; };
@@ -221,6 +223,7 @@
 				9F2E4A108B1C4C8A9D2F1E01 /* izi_notif.caf */,
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
+				A215F011E92141D2ABE27B41 /* WidgetGuidePlayer.swift */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
@@ -545,6 +548,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A215F011E92141D2ABE27B40 /* WidgetGuidePlayer.swift in Sources */,
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 			);

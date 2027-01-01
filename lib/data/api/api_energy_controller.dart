@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/services.dart';
 import 'package:hazirol_mobile/core/app_logger.dart';
 
 import 'package:hazirol_mobile/core/baku_clock.dart';
@@ -50,6 +51,8 @@ class ApiEnergyController extends EnergyController {
   Future<void>? _syncInFlight;
   DateTime? _lastSyncAt;
   bool _disposed = false;
+  int _revision = 0;
+  static const _widgets = MethodChannel('com.hazirol.mobile/widgets');
 
   bool get hasLoadedRemote => _snapshot != null;
 
@@ -62,6 +65,7 @@ class ApiEnergyController extends EnergyController {
   void _handleAuthChange() {
     final nextUser = _auth.currentUser?.id;
     if (nextUser == _lastUserId) return;
+    _revision++;
     _lastUserId = nextUser;
     _snapshot = null;
     _lastSyncAt = null;
@@ -84,6 +88,11 @@ class ApiEnergyController extends EnergyController {
     _snapshot = _RemoteEnergySnapshot(
       current: current,
       max: max,
+      interval: _interval(raw),
+      widgetHourlyBonus: jInt(raw['widgetHourlyBonus']),
+      widgetUntil: jDate(raw['widgetUntil']),
+      nextWidgetAt: jDate(raw['nextWidgetAt']),
+      fullAt: jDate(raw['fullAt']),
       unlimited: jBool(raw['unlimited']),
       lastRechargeAt: lastRecharge,
       freeClaimAvailable: jBool(raw['freeClaimAvailable']),
@@ -100,6 +109,11 @@ class ApiEnergyController extends EnergyController {
     unawaited(
       _energyStore.write(_cacheKey(userId), {
         'current': snap.current,
+        'rechargeSeconds': snap.interval.inSeconds,
+        'widgetHourlyBonus': snap.widgetHourlyBonus,
+        'widgetUntil': snap.widgetUntil?.toIso8601String(),
+        'nextWidgetAt': snap.nextWidgetAt?.toIso8601String(),
+        'fullAt': snap.fullAt?.toIso8601String(),
         'max': snap.max,
         'unlimited': snap.unlimited,
         'lastRechargeAt': snap.lastRechargeAt.toIso8601String(),
@@ -110,7 +124,8 @@ class ApiEnergyController extends EnergyController {
         'adBonusStep': snap.adBonusStep,
         'adsRemainingToday': snap.adsRemainingToday,
         'cachedDayOrdinal': snap.cachedDayOrdinal ?? _todayOrdinal,
-      }).catchError((Object e) => logIgnoredError('api_energy_controller.persist_snapshot', e)),
+      }).catchError((Object e) =>
+          logIgnoredError('api_energy_controller.persist_snapshot', e)),
     );
   }
 
@@ -138,18 +153,32 @@ class ApiEnergyController extends EnergyController {
     }
 
     var current = snap.current;
+    final until = snap.widgetUntil;
+    var nextWidget = snap.nextWidgetAt;
+    final active =
+        until != null && now.isBefore(until) && snap.widgetHourlyBonus > 0;
+    if (!snap.unlimited &&
+        nextWidget != null &&
+        until != null &&
+        current < snap.max) {
+      final cutoff = now.isBefore(until) ? now : until;
+      if (!cutoff.isBefore(nextWidget)) {
+        final ticks = 1 + cutoff.difference(nextWidget).inHours;
+        current = (current + ticks * snap.widgetHourlyBonus).clamp(0, snap.max);
+        nextWidget = nextWidget.add(Duration(hours: ticks));
+        if (nextWidget.isAfter(until)) nextWidget = null;
+      }
+    }
     var lastRechargeAt = snap.lastRechargeAt;
     if (!snap.unlimited && current < snap.max) {
       final elapsed = now.difference(snap.lastRechargeAt);
-      final gained = elapsed.isNegative
-          ? 0
-          : elapsed.inSeconds ~/ EnergyController.rechargeInterval.inSeconds;
+      final gained =
+          elapsed.isNegative ? 0 : elapsed.inSeconds ~/ snap.interval.inSeconds;
       if (gained > 0) {
         current = (current + gained).clamp(0, snap.max);
         lastRechargeAt = current >= snap.max
             ? now
-            : snap.lastRechargeAt
-                .add(EnergyController.rechargeInterval * gained);
+            : snap.lastRechargeAt.add(snap.interval * gained);
       }
     }
 
@@ -166,6 +195,11 @@ class ApiEnergyController extends EnergyController {
           : null,
       todayOrdinal: today,
       unlimited: snap.unlimited,
+      interval: snap.interval,
+      widgetHourlyBonus: snap.widgetHourlyBonus,
+      widgetActive: active,
+      nextWidgetAt: active && current < snap.max ? nextWidget : null,
+      fullAt: snap.fullAt,
       refillCostDiamonds: snap.refillCostDiamonds,
       adBonusStep: snap.adBonusStep,
       adsRemainingToday: snap.adsRemainingToday,
@@ -187,6 +221,7 @@ class ApiEnergyController extends EnergyController {
     if (!_auth.isAuthenticated) return Future.value();
     if (!force && _syncInFlight != null) return _syncInFlight!;
     final userId = _auth.currentUser?.id;
+    if (force) _revision++;
     final future = _fetchEnergy(userId);
     _syncInFlight = future;
     return future.whenComplete(() {
@@ -195,16 +230,48 @@ class ApiEnergyController extends EnergyController {
   }
 
   Future<void> _fetchEnergy(String? expectedUserId) async {
+    final revision = _revision;
+    bool valid() =>
+        !_disposed &&
+        revision == _revision &&
+        expectedUserId == _auth.currentUser?.id;
     try {
+      bool? installed;
+      try {
+        installed = await _widgets
+            .invokeMethod<bool>('installed')
+            .timeout(const Duration(seconds: 2));
+      } catch (_) {
+        // Unknown OS status must never clear a previously reported widget.
+      }
+      if (!valid()) return;
       final json = await _client.get(ApiConstants.energy, auth: true);
-      if (_disposed ||
-          json == null ||
-          expectedUserId != _auth.currentUser?.id) {
-        return;
+      if (!valid() || json == null) return;
+      final until = jDate(json['widgetUntil']);
+      final renew = until == null || until.difference(_clock()).inHours < 23;
+      final report =
+          installed == true ? renew : installed == false && until != null;
+      if (report &&
+          jInt(json['widgetHourlyBonus']) > 0 &&
+          !jBool(json['unlimited'])) {
+        try {
+          final updated = await _client.post(ApiConstants.energyWidget,
+              body: {'installed': installed}, auth: true);
+          if (!valid()) return;
+          if (updated != null) {
+            _applyJson(updated);
+            return;
+          }
+        } catch (_) {
+          if (!valid()) return;
+        }
       }
       _applyJson(json);
     } catch (_) {}
   }
+
+  static Duration _interval(Map<dynamic, dynamic> data) =>
+      Duration(seconds: jInt(data['rechargeSeconds'], 3600).clamp(1, 86400));
 
   /// Applies an energy snapshot returned inline by another endpoint (e.g.
   /// `PUT /exam/attempts/{id}/questions/{qid}/answer`) to avoid a duplicate
@@ -221,17 +288,17 @@ class ApiEnergyController extends EnergyController {
     final unlimited = jBool(json['unlimited']);
     final lastRecharge = jDate(json['lastRechargeAt']) ?? now;
     final secondsUntilFull = jIntOrNull(json['secondsUntilFull']);
-    final nextRecharge = jDate(json['nextRechargeAt']);
+    final interval = _interval(json);
+    final nextRecharge =
+        jDate(json['nextRegularRechargeAt'] ?? json['nextRechargeAt']);
     var effectiveLastRecharge = lastRecharge;
     if (!unlimited && current < max) {
       // Anchor both the countdown and projected balance to the same deadline.
       if (nextRecharge != null) {
-        effectiveLastRecharge =
-            nextRecharge.subtract(EnergyController.rechargeInterval);
+        effectiveLastRecharge = nextRecharge.subtract(interval);
       } else if (secondsUntilFull != null && secondsUntilFull >= 0) {
         effectiveLastRecharge = now.subtract(
-          EnergyController.rechargeInterval * (max - current) -
-              Duration(seconds: secondsUntilFull),
+          interval * (max - current) - Duration(seconds: secondsUntilFull),
         );
       }
     }
@@ -241,6 +308,13 @@ class ApiEnergyController extends EnergyController {
       max: max,
       unlimited: unlimited,
       lastRechargeAt: effectiveLastRecharge,
+      interval: interval,
+      widgetHourlyBonus: jInt(json['widgetHourlyBonus']),
+      widgetUntil: jDate(json['widgetUntil']),
+      nextWidgetAt: jDate(json['nextWidgetAt']),
+      fullAt: secondsUntilFull == null
+          ? null
+          : now.add(Duration(seconds: secondsUntilFull)),
       freeClaimAvailable: jBool(json['freeClaimAvailable']),
       freeClaimedToday: jBool(json['freeClaimedToday']),
       refillCostDiamonds: jIntOrNull(json['refillCostDiamonds']),
@@ -248,6 +322,7 @@ class ApiEnergyController extends EnergyController {
       adsRemainingToday: jInt(json['adsRemainingToday']),
       cachedDayOrdinal: _todayOrdinal,
     );
+    _revision++;
     _snapshot = next;
     _persistCache(_auth.currentUser?.id, next);
     _lastSyncAt = now;
@@ -352,6 +427,11 @@ class ApiEnergyController extends EnergyController {
 class _RemoteEnergySnapshot {
   const _RemoteEnergySnapshot({
     required this.current,
+    required this.interval,
+    required this.widgetHourlyBonus,
+    required this.widgetUntil,
+    required this.nextWidgetAt,
+    required this.fullAt,
     required this.max,
     required this.unlimited,
     required this.lastRechargeAt,
@@ -364,6 +444,11 @@ class _RemoteEnergySnapshot {
   });
 
   final int current;
+  final Duration interval;
+  final int widgetHourlyBonus;
+  final DateTime? widgetUntil;
+  final DateTime? nextWidgetAt;
+  final DateTime? fullAt;
   final int max;
   final bool unlimited;
   final DateTime lastRechargeAt;
