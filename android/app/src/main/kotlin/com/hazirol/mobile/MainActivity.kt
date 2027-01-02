@@ -258,7 +258,8 @@ class MainActivity : FlutterActivity() {
                     val payload = args?.get("payload") as? String
                     val isReminder = args?.get("isReminder") as? Boolean ?: false
                     val useBigPictureFallback = args?.get("useBigPictureFallback") as? Boolean ?: false
-                    val channelId = if (isReminder) {
+                    val channelOverride = args?.get("channelId") as? String
+                    val channelId = channelOverride?.takeIf { it.isNotBlank() } ?: if (isReminder) {
                         IziNotificationRenderer.STUDY_CHANNEL_ID
                     } else {
                         IziNotificationRenderer.PUSH_CHANNEL_ID
@@ -271,7 +272,12 @@ class MainActivity : FlutterActivity() {
                         body = body,
                         payload = payload,
                         isReminder = isReminder,
-                        useBigPictureFallback = useBigPictureFallback
+                        useBigPictureFallback = useBigPictureFallback,
+                        subTextOverride = args?.get("subText") as? String,
+                        ctaLabelOverride = args?.get("ctaLabel") as? String,
+                        actionIdOverride = args?.get("actionId") as? String,
+                        secondaryActionId = args?.get("secondaryActionId") as? String,
+                        secondaryActionLabel = args?.get("secondaryActionLabel") as? String
                     )
                     result.success(null)
                 }

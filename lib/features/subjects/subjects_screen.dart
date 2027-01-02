@@ -36,6 +36,8 @@ import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 import 'package:hazirol_mobile/features/energy/energy_art.dart';
 import 'package:hazirol_mobile/features/energy/energy_screen.dart';
 import 'package:hazirol_mobile/features/quiz/quiz_screen.dart';
+import 'package:hazirol_mobile/features/sheets/backend_sheet_prompt.dart';
+import 'package:hazirol_mobile/features/streak/friend_streak_invite.dart';
 import 'package:hazirol_mobile/features/streak/streak_screen.dart';
 import 'package:hazirol_mobile/features/subjects/subjects_controller.dart';
 import 'package:hazirol_mobile/features/subjects/unit_overview.dart';
@@ -514,6 +516,9 @@ class _SubjectsScreenState extends State<SubjectsScreen>
                     child: Stack(
                       key: _viewportKey,
                       children: [
+                        if (subjects.isNotEmpty) const BackendSheetPrompt(),
+                        if (subjects.isNotEmpty && deps.socialRepository != null)
+                          const FriendStreakInvitePrompt(),
                         GestureDetector(
                           behavior: HitTestBehavior.translucent,
                           onTap: () {

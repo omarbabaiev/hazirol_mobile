@@ -303,7 +303,8 @@ bool isNationalOutfit(int id) =>
 bool isHeadAccessory(int id) => id >= 1 && id <= 12;
 bool hidesEyes(int glasses) => const {3, 11, 12, 15, 19}.contains(glasses);
 bool wearsScarf(int id) => id == firstNationalOutfit || id == talish;
-int requiredXp(int outfit) => switch (outfit) { 4 => 250, 5 => 1000, _ => 0 };
+// XP gating is currently disabled so all costumes are free.
+int requiredXp(int outfit) => 0;
 
 @immutable
 class AvatarStyle {
@@ -366,31 +367,63 @@ class AvatarStyle {
         .withChoice(Feature.detail, look == 1 ? 2 : 0);
   }
 
+  static const _girlHair = [
+    3, 4, 6, 7, 8, 9, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27
+  ];
+  static const _boyHair = [
+    0, 1, 2, 5, 8, 10, 11, 12, 13, 14, 15, 21, 22, 25
+  ];
+  static const _girlTops = [
+    0, 1, 2, 3, 5, 7, 9, 10, 11, 12, 16, 17, 18, 19, 20, 21, 22, 23
+  ];
+  static const _boyTops = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 21, 22
+  ];
+  static const _girlEyes = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13, 15, 16
+  ];
+  static const _boyEyes = [
+    0, 1, 2, 3, 4, 5, 8, 10, 11, 12, 13, 14, 15, 16, 17
+  ];
+  static const _girlMouths = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 15, 16, 17
+  ];
+  static const _boyMouths = [
+    0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 13, 14, 16, 17
+  ];
+  static const _girlGlasses = [
+    0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 16, 17, 18, 19
+  ];
+  static const _boyGlasses = [
+    0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 13, 14, 15, 17, 18
+  ];
+  static const _girlAccessories = [
+    0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18
+  ];
+  static const _boyAccessories = [0, 1, 3];
+  static const _girlDetails = [0, 1, 2, 5];
+  static const _boyDetails = [0, 1, 5];
+
   AvatarStyle shuffle(Random random) {
-    final look = this[Feature.look];
-    final cuts = look == 1 ? const [3, 4, 6, 7, 8, 9, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27]
-        : const [0, 1, 2, 5, 8, 10, 11, 12, 13, 14, 15, 21, 22, 25];
-    final details = look == 1 ? const [0, 1, 2, 5] : const [0, 1, 5];
+    final isGirl = this[Feature.look] == 1;
+    int pick(List<int> options) => options[random.nextInt(options.length)];
     var style = withChoice(Feature.outfit, 0);
-    for (final f in [
-      Feature.shirt,
-      Feature.top,
-      Feature.hairColor,
-      Feature.mouth,
-      Feature.eyes,
-      Feature.glasses,
-      Feature.accessory,
-      Feature.backdrop
-    ]) {
+    for (final f in [Feature.shirt, Feature.hairColor, Feature.backdrop]) {
       style = style.withChoice(f, random.nextInt(f.count));
     }
     for (final f in [Feature.beard, Feature.mustache]) {
-      style = style.withChoice(f, look == 0 && random.nextBool()
-          ? random.nextInt(f.count) : 0);
+      style = style.withChoice(
+          f, !isGirl && random.nextBool() ? random.nextInt(f.count) : 0);
     }
     return style
-        .withChoice(Feature.hair, cuts[random.nextInt(cuts.length)])
-        .withChoice(Feature.detail, details[random.nextInt(details.length)]);
+        .withChoice(Feature.top, pick(isGirl ? _girlTops : _boyTops))
+        .withChoice(Feature.eyes, pick(isGirl ? _girlEyes : _boyEyes))
+        .withChoice(Feature.mouth, pick(isGirl ? _girlMouths : _boyMouths))
+        .withChoice(Feature.glasses, pick(isGirl ? _girlGlasses : _boyGlasses))
+        .withChoice(
+            Feature.accessory, pick(isGirl ? _girlAccessories : _boyAccessories))
+        .withChoice(Feature.hair, pick(isGirl ? _girlHair : _boyHair))
+        .withChoice(Feature.detail, pick(isGirl ? _girlDetails : _boyDetails));
   }
 
   @override

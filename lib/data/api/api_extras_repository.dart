@@ -68,6 +68,150 @@ class WidgetSnapshot {
       );
 }
 
+enum BackendSheetTemplate {
+  streakFreeze,
+  streakFlame,
+  diamond,
+  energy,
+  gift,
+  mascot,
+  image,
+}
+
+enum BackendSheetAccent { info, primary, warning, success, error, premium }
+
+enum BackendSheetActionType {
+  purchaseShopItem,
+  openScreen,
+  openDiamondSheet,
+  externalUrl,
+  dismiss,
+}
+
+class BackendSheetAction {
+  const BackendSheetAction({
+    required this.label,
+    required this.type,
+    this.target,
+    this.priceDiamonds,
+  });
+
+  final String label;
+  final BackendSheetActionType type;
+  final String? target;
+  final int? priceDiamonds;
+
+  static BackendSheetAction? fromJson(Map<String, dynamic>? json) {
+    if (json == null) return null;
+    final label = jStr(json['label'])?.trim() ?? '';
+    if (label.isEmpty) return null;
+    final rawType = (jStr(json['type']) ?? '').toUpperCase();
+    final type = switch (rawType) {
+      'PURCHASE_SHOP_ITEM' => BackendSheetActionType.purchaseShopItem,
+      'OPEN_SCREEN' => BackendSheetActionType.openScreen,
+      'OPEN_DIAMOND_SHEET' => BackendSheetActionType.openDiamondSheet,
+      'EXTERNAL_URL' => BackendSheetActionType.externalUrl,
+      'DISMISS' => BackendSheetActionType.dismiss,
+      _ => null,
+    };
+    if (type == null) return null;
+    final price = jIntOrNull(json['priceDiamonds']);
+    return BackendSheetAction(
+      label: label,
+      type: type,
+      target: jStr(json['target'])?.trim(),
+      priceDiamonds: price != null && price >= 0 ? price : null,
+    );
+  }
+}
+
+class BackendSheet {
+  const BackendSheet({
+    required this.key,
+    required this.source,
+    required this.template,
+    required this.accent,
+    required this.title,
+    required this.primaryAction,
+    this.highlightText,
+    this.body,
+    this.imageUrl,
+    this.showBalance = false,
+    this.balance = 0,
+    this.secondaryLabel,
+    this.streakDays,
+    this.freezeUsedCount,
+    this.freezeRemainingCount,
+    this.priority = 0,
+  });
+
+  final String key;
+  final String source;
+  final BackendSheetTemplate template;
+  final BackendSheetAccent accent;
+  final String title;
+  final String? highlightText;
+  final String? body;
+  final String? imageUrl;
+  final bool showBalance;
+  final int balance;
+  final BackendSheetAction primaryAction;
+  final String? secondaryLabel;
+  final int? streakDays;
+  final int? freezeUsedCount;
+  final int? freezeRemainingCount;
+  final int priority;
+
+  static BackendSheet? fromJson(Map<String, dynamic>? json) {
+    if (json == null) return null;
+    final key = jStr(json['key'])?.trim() ?? '';
+    final title = jStr(json['title'])?.trim() ?? '';
+    final action = BackendSheetAction.fromJson(jMap(json['primaryAction']));
+    if (key.isEmpty || title.isEmpty || action == null) return null;
+
+    final rawTemplate = (jStr(json['template']) ?? '').toUpperCase();
+    final template = switch (rawTemplate) {
+      'STREAK_FREEZE' => BackendSheetTemplate.streakFreeze,
+      'STREAK_FLAME' => BackendSheetTemplate.streakFlame,
+      'DIAMOND' => BackendSheetTemplate.diamond,
+      'ENERGY' => BackendSheetTemplate.energy,
+      'GIFT' => BackendSheetTemplate.gift,
+      'MASCOT' => BackendSheetTemplate.mascot,
+      'IMAGE' => BackendSheetTemplate.image,
+      _ => BackendSheetTemplate.mascot,
+    };
+
+    final rawAccent = (jStr(json['accent']) ?? '').toUpperCase();
+    final accent = switch (rawAccent) {
+      'PRIMARY' => BackendSheetAccent.primary,
+      'WARNING' => BackendSheetAccent.warning,
+      'SUCCESS' => BackendSheetAccent.success,
+      'ERROR' => BackendSheetAccent.error,
+      'PREMIUM' => BackendSheetAccent.premium,
+      _ => BackendSheetAccent.info,
+    };
+
+    return BackendSheet(
+      key: key,
+      source: jStr(json['source']) ?? 'CAMPAIGN',
+      template: template,
+      accent: accent,
+      title: title,
+      highlightText: jStr(json['highlightText'])?.trim(),
+      body: jStr(json['body'])?.trim(),
+      imageUrl: jStr(json['imageUrl'])?.trim(),
+      showBalance: jBool(json['showBalance']),
+      balance: jInt(json['balance']),
+      primaryAction: action,
+      secondaryLabel: jStr(json['secondaryLabel'])?.trim(),
+      streakDays: jIntOrNull(json['streakDays']),
+      freezeUsedCount: jIntOrNull(json['freezeUsedCount']),
+      freezeRemainingCount: jIntOrNull(json['freezeRemainingCount']),
+      priority: jInt(json['priority']),
+    );
+  }
+}
+
 /// Thin accessor for secondary live API endpoints (medals, achievements,
 /// widget snapshot, referrals, support messages, FAQs, storefront).
 class ApiExtrasRepository {
@@ -221,6 +365,28 @@ class ApiExtrasRepository {
       query: {'placement': placement},
     );
     return [for (final item in list) if (jMap(item) != null) jMap(item)!];
+  }
+
+  Future<List<BackendSheet>> fetchSheets() async {
+    final list = await _client.getList(ApiConstants.mobileSheets, auth: true);
+    return [
+      for (final item in list)
+        if (BackendSheet.fromJson(jMap(item)) case final sheet?) sheet,
+    ];
+  }
+
+  Future<void> recordSheetEvent({
+    required String sheetKey,
+    required String event,
+  }) async {
+    await _client.post(
+      ApiConstants.mobileSheetEvents,
+      auth: true,
+      body: {
+        'sheetKey': sheetKey,
+        'event': event,
+      },
+    );
   }
 
   Future<Map<String, dynamic>?> sendPublicContactMessage({

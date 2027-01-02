@@ -11,6 +11,7 @@ import '../../core/design_system/app_palette.dart';
 import '../../core/design_system/app_icons.dart';
 import '../../core/design_system/widgets/tactile_button.dart';
 import 'profile_typography.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 const _names = [
   'Düzgün cavab',
@@ -21,7 +22,7 @@ const _names = [
   'Nəticəsi yaxşılaşan test'
 ];
 const _days = ['B.e', 'Ç.a', 'Ç', 'C.a', 'C', 'Ş', 'B'];
-const _bold = TextStyle(fontWeight: FontWeight.w700, fontSize: 18);
+const _bold = TextStyle(fontWeight: FontWeight.w700, fontSize: AppFontSize.lg);
 
 class _Week {
   _Week(this.records, this.best, this.date);
@@ -146,7 +147,7 @@ class WeeklySummaryCard extends StatelessWidget {
                                   Text(_names[m.index],
                                       textAlign: TextAlign.center,
                                       style: TextStyle(
-                                          fontSize: 13, color: p.muted))
+                                          fontSize: AppFontSize.sm, color: p.muted))
                                 ]))
                             ])
                       ],
@@ -317,7 +318,7 @@ class _WeeklyReportState extends State<WeeklyReport> {
                                                   'Rekord · ${math.max(w.value(m), w.best.best(m).value)}',
                                                   style: TextStyle(
                                                       color: p.muted,
-                                                      fontSize: 13))
+                                                      fontSize: AppFontSize.sm))
                                             ])))
                               ]
                             ]))),

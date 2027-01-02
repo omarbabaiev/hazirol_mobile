@@ -1,4 +1,5 @@
 import 'weekly_record.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/success_gleam.dart';
 import 'package:hazirol_mobile/features/quiz/widgets/izi_reaction.dart';
 import 'package:hazirol_mobile/features/rewards/xp_boost_badge.dart';
 import 'package:hazirol_mobile/data/api/api_quiz_repository.dart';
@@ -631,10 +632,9 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
     final question = controller.currentQuestion;
     final attemptId = controller.attemptId;
     try {
-      final usedInstantCheck =
-          controller.isUntimedServerLesson &&
-              !wasRetry &&
-              (question?.hasImmediateAnswer ?? false);
+      final usedInstantCheck = controller.isUntimedServerLesson &&
+          !wasRetry &&
+          (question?.hasImmediateAnswer ?? false);
       final check = await controller.submitAndCheck();
       if (!mounted || check == null || wasRetry || !_usesEnergy) return;
       final energy = deps.energy;
@@ -896,6 +896,12 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
     final multiplier = local is LocalProgressRepository
         ? local.multiplierFor(result.attemptId)
         : 1;
+    final showReveal = !practice &&
+        result.totalCount > 0 &&
+        deps.studyPreferences.enabled(StudyOption.results);
+    final reachedGoal = goal != null &&
+        before < goal &&
+        deps.progressRepository.getDailySolvedCount() >= goal;
     final details = WeeklyCelebration(
         changes: deps.weeklyChanges,
         child: QuizResultScreen(
@@ -915,35 +921,36 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
           previousMistakeCount: widget.previousMistakes.length,
           correctedCount: corrected,
           improvedStars: improvedStars,
-          reachedGoal: goal != null &&
-              before < goal &&
-              deps.progressRepository.getDailySolvedCount() >= goal,
+          reachedGoal: reachedGoal,
+          playResultSounds: !showReveal,
           unlockedAchievements: unlockedAchievements,
           newMedals: newMedals,
           subject: widget.subject,
         ));
     if (!mounted) return;
-    await Navigator.of(context).pushReplacement(MaterialPageRoute<void>(
-      builder: (_) => practice ||
-              result.totalCount == 0 ||
-              !deps.studyPreferences.enabled(StudyOption.results)
-          ? details
-          : ResultReveal(
-              result: result,
-              subject: widget.subject,
-              xp: xpGain,
-              xpMultiplier: multiplier,
-              gain: deps.studyPreferences.enabled(StudyOption.courseProgress)
-                  ? gain
-                  : null,
-              streak: deps.studyPreferences.enabled(StudyOption.streak) &&
-                      before == 0 &&
-                      (local is LocalProgressRepository ||
-                          deps.rewards.state.streak > 0)
-                  ? deps.rewards.state
-                  : null,
-              details: details),
-    ));
+    // The ribbon animates in from the edge itself. A second route slide
+    // would move the whole scene and expose the checked question behind it.
+    await Navigator.of(context).pushReplacement(showReveal
+        ? PageRouteBuilder<void>(
+            transitionDuration: Duration.zero,
+            pageBuilder: (_, __, ___) => ResultReveal(
+                reachedGoal: reachedGoal,
+                result: result,
+                subject: widget.subject,
+                xp: xpGain,
+                xpMultiplier: multiplier,
+                gain: deps.studyPreferences.enabled(StudyOption.courseProgress)
+                    ? gain
+                    : null,
+                streak: deps.studyPreferences.enabled(StudyOption.streak) &&
+                        before == 0 &&
+                        (local is LocalProgressRepository ||
+                            deps.rewards.state.streak > 0)
+                    ? deps.rewards.state
+                    : null,
+                details: details),
+          )
+        : MaterialPageRoute<void>(builder: (_) => details));
   }
 
   Future<int> _serverXpGain(AppDependencies deps) async {
@@ -1104,6 +1111,10 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
             final separateRetryLabel = controller.isInRetryPhase && largeText;
             final retryLabel =
                 controller.retryingBlank ? 'Təkrar' : 'Səhv təkrarı';
+            final combos = AppScope.of(context)
+                .studyPreferences
+                .enabled(StudyOption.combos);
+            final perfectFinish = combos && controller.isPerfectFinish;
             final actionButton = controller.isChecked
                 ? TactileButton(
                     label: _saveFailed || controller.finishFailed
@@ -1178,7 +1189,13 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                 : null;
             final content = QuizDockLayout(
               isChecked: controller.isChecked,
-              actionButton: actionButton,
+              actionButton: perfectFinish
+                  ? SuccessSweep(
+                      radius: AppRadius.md,
+                      delay: const Duration(milliseconds: 530),
+                      child: actionButton,
+                    )
+                  : actionButton,
               feedback: controller.isChecked
                   ? FeedbackBannerSheet(
                       key: const ValueKey('feedback_banner'),
@@ -1263,16 +1280,25 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                                         .textTheme
                                         .labelLarge
                                         ?.copyWith(
-                                          fontSize: 13,
+                                          fontSize: AppFontSize.sm,
                                           fontWeight: FontWeight.w700,
                                           height: 1,
                                         ),
                                     fillBuilder: _exitSheet?.wrapFill,
+                                    sweep: controller.isCurrentCorrect,
+                                    fillGradient: perfectFinish
+                                        ? const LinearGradient(colors: [
+                                            AppColors.primary,
+                                            AppColors.iziOrange
+                                          ])
+                                        : null,
                                     color: AppColors.iziOrange,
                                     burstTrigger: controller.progressBurstCount,
-                                    streakLabel: controller.currentRun >= 2
-                                        ? '${controller.currentRun} ardıcıl'
-                                        : null,
+                                    streakLabel: perfectFinish
+                                        ? 'QÜSURSUZ!'
+                                        : controller.currentRun >= 2
+                                            ? '${controller.currentRun} ardıcıl'
+                                            : null,
                                   ),
                           ),
                           if (controller.remainingSeconds != null) ...[
@@ -1303,7 +1329,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                                                   ? palette.error
                                                   : const Color(0xFFC62828))
                                               : palette.ink,
-                                      fontSize: 12,
+                                      fontSize: AppFontSize.xs,
                                     ),
                               ),
                             ),
@@ -1338,7 +1364,7 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
                                   ?.copyWith(
                                     color: palette.questionInk,
                                     fontWeight: FontWeight.w500,
-                                    fontSize: 13,
+                                    fontSize: AppFontSize.sm,
                                   ),
                             ),
                           ],
@@ -1450,11 +1476,10 @@ class _QuizScreenState extends State<QuizScreen> with WidgetsBindingObserver {
               children: [
                 AbsorbPointer(absorbing: _isExiting, child: content),
                 if (controller.isCurrentCorrect &&
-                    AppScope.of(context)
-                        .studyPreferences
-                        .enabled(StudyOption.combos) &&
+                    combos &&
                     _checkpoint(controller) == null)
-                  AnswerStreakOverlay(run: controller.currentRun),
+                  AnswerStreakOverlay(
+                      run: controller.currentRun, perfectFinish: perfectFinish),
               ],
             );
           },

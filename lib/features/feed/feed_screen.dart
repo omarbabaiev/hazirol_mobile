@@ -4,7 +4,9 @@ import 'package:hazirol_mobile/features/feed/izi_like_burst.dart';
 import 'package:hazirol_mobile/features/feed/question_image_card.dart';
 import 'package:hazirol_mobile/features/feed/reaction_picker.dart';
 import 'package:hazirol_mobile/features/profile/profile_friends.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
+import 'package:hazirol_mobile/data/api/api_social_repository.dart';
+import 'package:hazirol_mobile/data/mock/mock_leaderboard_repository.dart';
+import 'package:hazirol_mobile/features/feed/feed_friends.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
@@ -13,8 +15,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/izi_tab_title.dart';
 import 'package:hazirol_mobile/features/feed/api_feed_view.dart';
 import 'package:hazirol_mobile/features/feed/feed_people.dart';
 import 'package:hazirol_mobile/features/feed/feed_question.dart';
-
-part 'feed_stories.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 class FeedScreen extends StatefulWidget {
   const FeedScreen({super.key});
@@ -68,10 +69,18 @@ class _FeedScreenState extends State<FeedScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final social = AppScope.maybeOf(context)?.socialRepository;
+    final deps = AppScope.maybeOf(context);
+    final social = deps?.socialRepository;
     if (social != null) {
       return ApiFeedView(social: social);
     }
+    final viewer = deps?.authRepository.currentUser;
+    final signals = {
+      for (final p in FeedPerson.values) p.id: following[p]!,
+      if (viewer != null)
+        for (final e in MockLeaderboardRepository.sampleCompetitors)
+          e.id: deps!.followStatus(viewer.id, e.id),
+    };
     final p = context.palette;
     return Scaffold(
       backgroundColor: p.canvas,
@@ -121,9 +130,43 @@ class _FeedScreenState extends State<FeedScreen> {
                         padding: EdgeInsets.symmetric(horizontal: 16),
                         child: Text(
                             'Nümunə lent · İzləmələr bu cihazda saxlanır.')),
-                    _Stories(onFindFriends: () => showFriendSearch(context)),
+                    ListenableBuilder(
+                      listenable: Listenable.merge(signals.values),
+                      builder: (context, _) => FeedFriends(
+                        people: [
+                          for (final e
+                              in MockLeaderboardRepository.sampleCompetitors)
+                            if (signals[e.id]?.value == true)
+                              SocialPerson(
+                                userId: e.id,
+                                displayName: e.name,
+                                avatar: FeedPerson.values
+                                    .where((p) => p.id == e.id)
+                                    .firstOrNull
+                                    ?.avatar,
+                                isFollowing: true,
+                              ),
+                        ],
+                        onProfile: (person) {
+                          final match = FeedPerson.values
+                              .where((p) => p.id == person.userId)
+                              .firstOrNull;
+                          if (match != null) {
+                            openProfile(context, match, following[match]!);
+                          } else {
+                            showFriendSearch(context, openFollowing: true);
+                          }
+                        },
+                      ),
+                    ),
                     for (final post in _Post.values) ...[
-                      Divider(color: p.border, height: 16, thickness: 1.5),
+                      Divider(
+                        color: p.border,
+                        height: 28,
+                        thickness: 1.5,
+                        indent: 16,
+                        endIndent: 16,
+                      ),
                       RepaintBoundary(
                         child: _PostCard(
                             post: post, following: following[post.author]!),
@@ -248,7 +291,6 @@ class _PostCardState extends State<_PostCard> {
                                     style: theme.bodySmall
                                         ?.copyWith(color: p.muted))),
                           ])),
-                      const Icon(Icons.chevron_right_rounded),
                     ]),
                   ),
                   const SizedBox(height: 12),
@@ -292,12 +334,13 @@ class _PostCardState extends State<_PostCard> {
                         child: _reaction != null
                             ? Text(_reaction!.emoji,
                                 key: ValueKey(_reaction),
-                                style: const TextStyle(fontSize: 18))
+                                style: const TextStyle(fontSize: AppFontSize.lg))
                             : Icon(Icons.favorite_border_rounded,
                                 key: const ValueKey('none'),
                                 semanticLabel: 'Bəyən'),
                       ),
-                      label: Text('${post.likes + (_reaction != null ? 1 : 0)}'),
+                      label:
+                          Text('${post.likes + (_reaction != null ? 1 : 0)}'),
                     ),
                   ),
                   ReactionSummaryPills(

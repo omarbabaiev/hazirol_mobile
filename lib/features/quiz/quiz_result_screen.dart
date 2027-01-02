@@ -1,5 +1,5 @@
 import 'package:hazirol_mobile/features/quiz/widgets/izi_reaction.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
+import 'package:hazirol_mobile/features/quiz/widgets/share_result.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reward_reveal.dart';
 import 'package:hazirol_mobile/features/quiz/widgets/topic_results.dart';
 import 'package:hazirol_mobile/data/api/api_quiz_repository.dart';
@@ -44,6 +44,7 @@ class QuizResultScreen extends StatefulWidget {
     this.practice = false,
     this.isSpacedReview = false,
     this.reachedGoal = false,
+    this.playResultSounds = true,
     this.improvedStars = false,
     this.correctedCount = 0,
     this.firstTest = false,
@@ -62,6 +63,7 @@ class QuizResultScreen extends StatefulWidget {
   final bool isSpacedReview;
   final QuizAttemptResult result;
   final bool reachedGoal;
+  final bool playResultSounds;
   final bool improvedStars;
   final int correctedCount;
   final int previousMistakeCount;
@@ -114,6 +116,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
   Future<void> _playResultSounds() async {
     if (!mounted ||
         widget.practice ||
+        !widget.playResultSounds ||
         _soundsPlayed ||
         ModalRoute.of(context)?.isCurrent != true) {
       return;
@@ -446,7 +449,7 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                                   .textTheme
                                   .headlineMedium
                                   ?.copyWith(
-                                    fontSize: 36,
+                                    fontSize: AppFontSize.xxl,
                                     color: accent.inkFor(palette.brightness),
                                   ),
                             ),
@@ -687,27 +690,8 @@ class _QuizResultScreenState extends State<QuizResultScreen> {
                   TextButton.icon(
                       icon: const Icon(Icons.ios_share_rounded),
                       label: const Text('Nəticəni paylaş'),
-                      onPressed: () {
-                        final detail =
-                            '${result.correctCount}/${result.totalCount} düzgün · ${result.scorePercent}%';
-                        final name = AppScope.maybeOf(context)
-                                ?.authRepository
-                                .currentUser
-                                ?.name ??
-                            '';
-                        const image =
-                            AssetImage('assets/images/izi_map_star.png');
-                        showIziShare(context,
-                            heading: 'Nəticəni paylaş',
-                            title: name.isEmpty
-                                ? widget.subject.name
-                                : '$name · ${widget.subject.name}',
-                            detail: '${result.quizTitle}\n$detail',
-                            images: const [image],
-                            art: const Image(image: image, height: 112),
-                            message:
-                                'HazırOl · ${widget.subject.name} · $detail');
-                      }),
+                      onPressed: () =>
+                          shareResult(context, result, widget.subject.name)),
                   if (widget.unlockedAchievements.isNotEmpty) ...[
                     const SizedBox(height: AppSpacing.lg),
                     _UnlockedAchievementsCard(
@@ -948,7 +932,7 @@ class _StatBox extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: palette.muted,
-                      fontSize: 12,
+                      fontSize: AppFontSize.xs,
                       fontWeight: FontWeight.w500,
                     ),
               ),
@@ -1039,7 +1023,7 @@ class _UnlockedAchievementsCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: text.labelLarge?.copyWith(
-                      fontSize: 11,
+                      fontSize: AppFontSize.xs,
                       letterSpacing: 0.4,
                       color: labelInk,
                     ),

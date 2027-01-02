@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:skeletonizer/skeletonizer.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// Shared theme-aware animated [Skeletonizer] wrapper for all loading states.
 class IziSkeleton extends StatelessWidget {
@@ -30,7 +31,7 @@ class IziSkeleton extends StatelessWidget {
         : Color.alphaBlend(Colors.white.withValues(alpha: 0.72), baseColor);
     final disableAnim = MediaQuery.disableAnimationsOf(context);
     final effect = disableAnim
-        ? SoldColorEffect(color: baseColor)
+        ? SolidColorEffect(color: baseColor)
         : ShimmerEffect(
             baseColor: baseColor,
             highlightColor: highlightColor,
@@ -124,9 +125,9 @@ class IziListSkeleton extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Bone.text(words: 2, fontSize: 15),
+                    Bone.text(words: 2, fontSize: AppFontSize.md),
                     const SizedBox(height: 6),
-                    Bone.text(words: 3, fontSize: 12),
+                    Bone.text(words: 3, fontSize: AppFontSize.xs),
                   ],
                 ),
               ),
@@ -157,10 +158,10 @@ class IziTextBlockSkeleton extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Bone.text(words: 3, fontSize: 18),
+            Bone.text(words: 3, fontSize: AppFontSize.lg),
             const SizedBox(height: 14),
             for (var i = 0; i < 4; i++) ...[
-              Bone.multiText(lines: 3, fontSize: 14),
+              Bone.multiText(lines: 3, fontSize: AppFontSize.sm),
               const SizedBox(height: 18),
             ],
           ],
@@ -225,9 +226,9 @@ class IziSubjectsSkeleton extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Bone.text(words: 2, fontSize: 12),
+                        Bone.text(words: 2, fontSize: AppFontSize.xs),
                         const SizedBox(height: 8),
-                        Bone.text(words: 3, fontSize: 18),
+                        Bone.text(words: 3, fontSize: AppFontSize.lg),
                       ],
                     ),
                   ),
@@ -279,7 +280,7 @@ class IziTopicsSkeleton extends StatelessWidget {
                     children: [
                       Bone.circle(size: 66),
                       const SizedBox(height: 8),
-                      Bone.text(words: 2, fontSize: 12),
+                      Bone.text(words: 2, fontSize: AppFontSize.xs),
                     ],
                   ),
                 ),
@@ -332,9 +333,9 @@ class IziQuizSkeleton extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Bone.text(words: 2, fontSize: 13),
+                      Bone.text(words: 2, fontSize: AppFontSize.sm),
                       const SizedBox(height: 12),
-                      Bone.multiText(lines: 3, fontSize: 20),
+                      Bone.multiText(lines: 3, fontSize: AppFontSize.lg),
                       const SizedBox(height: 20),
                       for (var i = 0; i < 4; i++) ...[
                         Container(
@@ -356,7 +357,7 @@ class IziQuizSkeleton extends StatelessWidget {
                               ),
                               const SizedBox(width: 12),
                               Expanded(
-                                  child: Bone.text(words: 4, fontSize: 15)),
+                                  child: Bone.text(words: 4, fontSize: AppFontSize.md)),
                             ],
                           ),
                         ),
@@ -411,9 +412,9 @@ class IziLeaderboardSkeleton extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 16),
-              Bone.text(words: 2, fontSize: 22),
+              Bone.text(words: 2, fontSize: AppFontSize.xl),
               const SizedBox(height: 8),
-              Bone.text(words: 4, fontSize: 14),
+              Bone.text(words: 4, fontSize: AppFontSize.sm),
               const SizedBox(height: 20),
             ],
             for (var i = 0; i < rows; i++) ...[
@@ -438,7 +439,7 @@ class IziLeaderboardSkeleton extends StatelessWidget {
                     const SizedBox(width: 12),
                     Bone.circle(size: 42),
                     const SizedBox(width: 12),
-                    Expanded(child: Bone.text(words: 2, fontSize: 15)),
+                    Expanded(child: Bone.text(words: 2, fontSize: AppFontSize.md)),
                     const SizedBox(width: 12),
                     Bone(
                       width: 56,
@@ -459,9 +460,9 @@ class IziLeaderboardSkeleton extends StatelessWidget {
 /// Animated skeleton matching the social feed (`ApiFeedView`).
 class IziFeedSkeleton extends StatelessWidget {
   const IziFeedSkeleton(
-      {super.key, this.includeStories = true, this.posts = 3});
+      {super.key, this.includeFriends = true, this.posts = 3});
 
-  final bool includeStories;
+  final bool includeFriends;
   final int posts;
 
   @override
@@ -474,23 +475,14 @@ class IziFeedSkeleton extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (includeStories)
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                physics: const NeverScrollableScrollPhysics(),
-                child: Row(
-                  children: [
-                    for (var i = 0; i < 5; i++)
-                      const SizedBox(
-                        width: 80,
-                        child: Column(children: [
-                          Bone.circle(size: 67),
-                          SizedBox(height: 6),
-                          Bone(width: 48, height: 11, uniRadius: 6),
-                        ]),
-                      ),
-                  ],
-                ),
+            if (includeFriends)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  for (var i = 0; i < 5; i++)
+                    const Flexible(
+                        child: FittedBox(child: Bone.circle(size: 50))),
+                ],
               ),
             for (var i = 0; i < posts; i++) ...[
               Divider(color: palette.border, height: 28, thickness: 1.5),
@@ -510,7 +502,7 @@ class IziFeedSkeleton extends StatelessWidget {
               ]),
               const SizedBox(height: 12),
               const Row(children: [
-                Expanded(child: Bone.multiText(lines: 2, fontSize: 15)),
+                Expanded(child: Bone.multiText(lines: 2, fontSize: AppFontSize.md)),
                 SizedBox(width: 12),
                 Bone.square(size: 68, uniRadius: 16),
               ]),

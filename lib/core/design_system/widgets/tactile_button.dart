@@ -4,6 +4,7 @@ import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_press.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
 enum TactileButtonVariant { primary, success, error, warning, neutral, ghost }
@@ -33,7 +34,7 @@ class TactileButton extends StatefulWidget {
     this.letterSpacing,
   });
 
-  static const double defaultFontSize = 16;
+  static const double defaultFontSize = AppFontSize.md;
   static const FontWeight defaultFontWeight = FontWeight.w700;
   static const double defaultLetterSpacing = 0.6;
 
@@ -63,14 +64,39 @@ class TactileButton extends StatefulWidget {
 
 class _TactileButtonState extends State<TactileButton> {
   static const double _lipHeight = 4;
+  late final TactilePressController _press;
   bool _isPressed = false;
   bool _isFocused = false;
 
   bool get _isEnabled => widget.onPressed != null;
 
+  @override
+  void initState() {
+    super.initState();
+    _press = TactilePressController(onChanged: _setPressed);
+  }
+
+  @override
+  void didUpdateWidget(covariant TactileButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_isEnabled && _isPressed) {
+      _press.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
   void _setPressed(bool next) {
     if (_isPressed == next) return;
-    setState(() => _isPressed = next);
+    if (mounted) {
+      setState(() => _isPressed = next);
+    } else {
+      _isPressed = next;
+    }
     widget.onPressChanged?.call(next);
     if (next) widget.onPressDown?.call();
   }
@@ -93,7 +119,10 @@ class _TactileButtonState extends State<TactileButton> {
     final bottomLip = depressed ? 0.0 : _lipHeight;
 
     final child = AnimatedContainer(
-      duration: reduce ? Duration.zero : const Duration(milliseconds: 65),
+      duration: TactilePressController.animationDuration(
+        pressed: _isPressed,
+        reduceMotion: reduce,
+      ),
       curve: Curves.easeOut,
       constraints: BoxConstraints(minHeight: widget.height),
       margin: EdgeInsets.only(top: topOffset, bottom: bottomLip),
@@ -170,19 +199,24 @@ class _TactileButtonState extends State<TactileButton> {
             },
           ),
         },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: _isEnabled ? (_) => _setPressed(true) : null,
-          onTapUp: _isEnabled ? (_) => _setPressed(false) : null,
-          onTapCancel: _isEnabled ? () => _setPressed(false) : null,
-          onTap: _isEnabled ? _handleTap : null,
-          child: AnimatedScale(
-              scale: _isPressed && !reduce ? .975 : 1,
-              duration:
-                  reduce ? Duration.zero : const Duration(milliseconds: 95),
-              child: widget.isExpanded
-                  ? SizedBox(width: double.infinity, child: child)
-                  : child),
+        child: TactilePressListener(
+          controller: _press,
+          enabled: _isEnabled,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapCancel: _isEnabled ? _press.cancel : null,
+            onTap: _isEnabled ? _handleTap : null,
+            child: AnimatedScale(
+                scale: _isPressed && !reduce ? .975 : 1,
+                duration: TactilePressController.animationDuration(
+                  pressed: _isPressed,
+                  reduceMotion: reduce,
+                  up: const Duration(milliseconds: 95),
+                ),
+                child: widget.isExpanded
+                    ? SizedBox(width: double.infinity, child: child)
+                    : child),
+          ),
         ),
       ),
     );

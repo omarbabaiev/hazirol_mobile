@@ -11,6 +11,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reward_motion.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/streak_chest.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_press.dart';
 import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 
 /// Smooth sine-wave horizontal alignment in [-0.46, 0.46] for Duolingo-style
@@ -435,7 +436,37 @@ class DuoPathTrophyNode extends StatefulWidget {
 }
 
 class _DuoPathTrophyNodeState extends State<DuoPathTrophyNode> {
+  late final TactilePressController _press;
   bool _pressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _press = TactilePressController(onChanged: _setPressed);
+  }
+
+  @override
+  void didUpdateWidget(covariant DuoPathTrophyNode oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null && _pressed) {
+      _press.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
+  void _setPressed(bool next) {
+    if (_pressed == next) return;
+    if (mounted) {
+      setState(() => _pressed = next);
+    } else {
+      _pressed = next;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -472,28 +503,24 @@ class _DuoPathTrophyNodeState extends State<DuoPathTrophyNode> {
               },
             ),
           },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: widget.onTap == null
-                ? null
-                : (_) => setState(() => _pressed = true),
-            onTapUp: widget.onTap == null
-                ? null
-                : (_) => setState(() => _pressed = false),
-            onTapCancel: widget.onTap == null
-                ? null
-                : () => setState(() => _pressed = false),
-            onTap: widget.onTap == null
-                ? null
-                : () {
-                    AppHaptics.light();
-                    widget.onTap!();
-                  },
-            child: AnimatedContainer(
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 85),
-              curve: Curves.easeOut,
+          child: TactilePressListener(
+            controller: _press,
+            enabled: widget.onTap != null,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapCancel: widget.onTap == null ? null : _press.cancel,
+              onTap: widget.onTap == null
+                  ? null
+                  : () {
+                      AppHaptics.light();
+                      widget.onTap!();
+                    },
+              child: AnimatedContainer(
+                duration: TactilePressController.animationDuration(
+                  pressed: _pressed,
+                  reduceMotion: MediaQuery.disableAnimationsOf(context),
+                ),
+                curve: Curves.easeOut,
               margin: EdgeInsets.only(
                   top: _pressed ? 3 : 0, bottom: _pressed ? 0 : 3),
               width: 132,
@@ -522,12 +549,13 @@ class _DuoPathTrophyNodeState extends State<DuoPathTrophyNode> {
                                 ?.copyWith(
                                   color: numberColor,
                                   fontWeight: FontWeight.w700,
-                                  fontSize: 20,
+                                  fontSize: AppFontSize.lg,
                                 ),
                           ),
                   ),
                 ],
               ),
+            ),
             ),
           ),
         ),

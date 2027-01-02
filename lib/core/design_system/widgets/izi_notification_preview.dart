@@ -71,7 +71,7 @@ class IziNotificationPreviewCard extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: text.labelLarge?.copyWith(
                     color: isDark ? AppColors.iziOrange : const Color(0xFF9C4900),
-                    fontSize: 12,
+                    fontSize: AppFontSize.xs,
                   ),
                 ),
               ),

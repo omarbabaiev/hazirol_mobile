@@ -23,7 +23,7 @@ class _HighlightArt extends StatelessWidget {
               child: Text(text,
                   style: const TextStyle(
                       color: Colors.white,
-                      fontSize: 18,
+                      fontSize: AppFontSize.lg,
                       fontWeight: FontWeight.w500)))));
   Widget stack(List<Widget> children) => Stack(
       alignment: Alignment.center, clipBehavior: Clip.none, children: children);
@@ -197,7 +197,7 @@ class _HighlightArt extends StatelessWidget {
                           top: Radius.circular(15))),
                   child: Text('$n',
                       style: TextStyle(
-                          fontSize: 28,
+                          fontSize: AppFontSize.xxl,
                           fontWeight: FontWeight.w500,
                           color: n == place
                               ? const Color(0xff704313)
@@ -243,7 +243,7 @@ class _HighlightArt extends StatelessWidget {
               style: TextStyle(
                   color: accent,
                   fontWeight: FontWeight.w700,
-                  fontSize: 76,
+                  fontSize: AppFontSize.display,
                   height: 1)),
           pop(0, .31)),
       move(
@@ -253,7 +253,7 @@ class _HighlightArt extends StatelessWidget {
               style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w700,
-                  fontSize: 18))),
+                  fontSize: AppFontSize.lg))),
     ]);
   }
 
@@ -287,7 +287,7 @@ class _HighlightArt extends StatelessWidget {
               border: Border.all(color: me ? ink : Colors.white12)),
           child: DefaultTextStyle(
               style: Theme.of(context).textTheme.titleMedium!.copyWith(
-                  fontSize: 16, color: ink, fontWeight: FontWeight.w700),
+                  fontSize: AppFontSize.md, color: ink, fontWeight: FontWeight.w700),
               child: Row(children: [
                 SizedBox(
                     width: 36,

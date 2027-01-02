@@ -400,6 +400,37 @@ class LocalProgressRepository extends ChangeNotifier
         }, xp);
       });
 
+  /// Records a generic mini-game step with per-step idempotency and optional
+  /// `XP_BOOST` (`xpBoostEligible = false` for `PRACTICE_HUB`).
+  Future<int> recordGameStep({
+    required String attemptId,
+    required int stepNo,
+    required int baseXp,
+    bool xpBoostEligible = true,
+  }) =>
+      _serialized(() async {
+        if (_auth?.currentUser == null) throw StateError('Signed out');
+        final key = '$attemptId:$stepNo';
+        final awardedKeys =
+            Set<String>.from(_snapshot['gameSteps'] ?? const <String>[]);
+        if (awardedKeys.contains(key)) {
+          await reconcileXp();
+          return 0;
+        }
+        final mult = xpBoostEligible ? _multiplier : 1;
+        final gain = baseXp * mult;
+        awardedKeys.add(key);
+        // Cap stored keys to prevent unbounded growth in local mock storage.
+        final trimmed = awardedKeys.length > 200
+            ? awardedKeys.skip(awardedKeys.length - 200).toList()
+            : awardedKeys.toList();
+        await _commit({
+          ..._snapshot,
+          'gameSteps': trimmed,
+        }, gain);
+        return gain;
+      });
+
   Future<bool> claimFeedXp({String questionId = feedQuestionId}) =>
       _serialized(() async {
         if (_auth?.currentUser == null) return false;

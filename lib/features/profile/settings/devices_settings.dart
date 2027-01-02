@@ -192,7 +192,7 @@ class _ActiveDevicesScreenState extends State<ActiveDevicesScreen> {
                               child: Text(
                                 _deviceTitle(device),
                                 style: settingsLabel(context)
-                                    .copyWith(fontSize: 16),
+                                    .copyWith(fontSize: AppFontSize.md),
                               ),
                             ),
                             if (device.current) ...[

@@ -10,6 +10,7 @@ import 'package:hazirol_mobile/data/api/api_energy_controller.dart';
 import 'package:hazirol_mobile/features/energy/energy_art.dart';
 import 'package:hazirol_mobile/features/energy/energy_controller.dart';
 import 'package:hazirol_mobile/features/energy/widget_phone.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 Future<void> showWidgetGuide(BuildContext context, EnergyController energy) =>
     Navigator.of(context).push(MaterialPageRoute<void>(
@@ -236,7 +237,7 @@ class _WidgetGuideState extends State<WidgetGuide>
                                                         : null),
                                                 textAlign: TextAlign.center,
                                                 style: const TextStyle(
-                                                    fontSize: 24,
+                                                    fontSize: AppFontSize.xl,
                                                     height: 1.2,
                                                     fontWeight: FontWeight.w700,
                                                     color: Colors.white)),
@@ -253,7 +254,7 @@ class _WidgetGuideState extends State<WidgetGuide>
                                                               Color(0xffc4d6de),
                                                           fontWeight:
                                                               FontWeight.w600,
-                                                          fontSize: 16))),
+                                                          fontSize: AppFontSize.md))),
                                           ])))),
                                       Expanded(
                                         flex: offer ? 9 : 13,

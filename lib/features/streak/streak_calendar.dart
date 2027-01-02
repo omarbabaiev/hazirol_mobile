@@ -6,6 +6,7 @@ import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:hazirol_mobile/features/streak/streak_art.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// Converts a calendar date to UTC day ordinal matching `LocalRewardRepository`.
 int dateToOrdinal(int year, int month, int day) =>
@@ -160,7 +161,7 @@ class _StreakCalendarSectionState extends State<StreakCalendarSection> {
                 monthTitle,
                 key: const Key('streak_calendar_month'),
                 style: text.headlineSmall?.copyWith(
-                  fontSize: 22,
+                  fontSize: AppFontSize.xl,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.3,
                   color: p.ink,
@@ -252,7 +253,7 @@ class _StreakCalendarSectionState extends State<StreakCalendarSection> {
                           child: Text(
                             label,
                             style: text.labelLarge?.copyWith(
-                              fontSize: 13.5,
+                              fontSize: AppFontSize.sm,
                               fontWeight: FontWeight.w600,
                               color: p.muted,
                             ),
@@ -362,7 +363,7 @@ class _CalendarStatCard extends StatelessWidget {
                 Text(
                   '$count',
                   style: text.titleLarge?.copyWith(
-                    fontSize: 20,
+                    fontSize: AppFontSize.lg,
                     fontWeight: FontWeight.w700,
                     height: 1.15,
                     color: p.ink,
@@ -375,7 +376,7 @@ class _CalendarStatCard extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: text.bodyMedium?.copyWith(
-                    fontSize: 12.5,
+                    fontSize: AppFontSize.xs,
                     fontWeight: FontWeight.w500,
                     height: 1.2,
                     color: p.muted,
@@ -517,7 +518,7 @@ class _WeekRow extends StatelessWidget {
         child: Text(
           '$day',
           style: TextStyle(
-            fontSize: 15,
+            fontSize: AppFontSize.md,
             fontWeight: FontWeight.w700,
             color: darkInk,
             height: 1.0,
@@ -539,7 +540,7 @@ class _WeekRow extends StatelessWidget {
         child: Text(
           '$day',
           style: TextStyle(
-            fontSize: 15,
+            fontSize: AppFontSize.md,
             fontWeight: FontWeight.w700,
             color: darkInk,
             height: 1.0,
@@ -561,7 +562,7 @@ class _WeekRow extends StatelessWidget {
         child: Text(
           '$day',
           style: TextStyle(
-            fontSize: 15,
+            fontSize: AppFontSize.md,
             fontWeight: FontWeight.w700,
             color: darkInk,
             height: 1.0,
@@ -576,7 +577,7 @@ class _WeekRow extends StatelessWidget {
         child: Text(
           '$day',
           style: TextStyle(
-            fontSize: 15,
+            fontSize: AppFontSize.md,
             fontWeight: FontWeight.w700,
             color: activeAmberText,
             height: 1.0,
@@ -595,7 +596,7 @@ class _WeekRow extends StatelessWidget {
           Text(
             '$day',
             style: TextStyle(
-              fontSize: 15,
+              fontSize: AppFontSize.md,
               fontWeight: FontWeight.w700,
               color: isDark ? AppColors.streak : const Color(0xFFB45309),
               height: 1.0,
@@ -621,7 +622,7 @@ class _WeekRow extends StatelessWidget {
         child: Text(
           '$day',
           style: TextStyle(
-            fontSize: 15,
+            fontSize: AppFontSize.md,
             fontWeight: isToday ? FontWeight.w700 : FontWeight.w600,
             color: isToday ? p.ink : p.muted.withValues(alpha: 0.72),
             height: 1.0,

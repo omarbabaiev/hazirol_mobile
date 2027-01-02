@@ -13,6 +13,7 @@ import 'package:hazirol_mobile/features/energy/energy_art.dart';
 import 'package:hazirol_mobile/features/energy/energy_controller.dart';
 import 'package:hazirol_mobile/features/energy/widget_guide.dart';
 import 'package:hazirol_mobile/features/energy/pro_plans.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 Future<void> showLowEnergySheet(BuildContext context) async {
   await showModalBottomSheet<void>(
@@ -276,7 +277,7 @@ class _EnergyHeader extends StatelessWidget {
                         ? 'Enerjin bitdi'
                         : 'Enerjin azalır',
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontSize: 24, fontWeight: FontWeight.w700, height: 1.15)),
+                    fontSize: AppFontSize.xl, fontWeight: FontWeight.w700, height: 1.15)),
             const SizedBox(height: 12),
             Wrap(
                 spacing: 16,
@@ -303,7 +304,7 @@ class _EnergyHeader extends StatelessWidget {
                                 style: TextStyle(
                                     color: EnergyColors.pinkInk(p.brightness),
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 16)))),
+                                    fontSize: AppFontSize.md)))),
                   ]),
                   Row(mainAxisSize: MainAxisSize.min, children: [
                     const AppSvgIcon(AppIconAssets.diamond, size: 19),
@@ -314,7 +315,7 @@ class _EnergyHeader extends StatelessWidget {
                             style: TextStyle(
                                 color: EnergyColors.actionBlue(p.brightness),
                                 fontWeight: FontWeight.w700,
-                                fontSize: 16))),
+                                fontSize: AppFontSize.md))),
                   ]),
                 ]),
             if (!state.isFull) ...[
@@ -399,12 +400,12 @@ class _NextEnergyCountdownState extends State<_NextEnergyCountdown> {
         children: [
           Text('Növbəti +1 enerji',
               style: TextStyle(
-                  color: p.ink, fontSize: 14, fontWeight: FontWeight.w600)),
+                  color: p.ink, fontSize: AppFontSize.sm, fontWeight: FontWeight.w600)),
           Text(time,
               key: const Key('next_energy_countdown'),
               style: TextStyle(
                   color: p.primary,
-                  fontSize: 16,
+                  fontSize: AppFontSize.md,
                   fontWeight: FontWeight.w700,
                   fontFeatures: const [FontFeature.tabularFigures()])),
         ],
@@ -490,7 +491,7 @@ class _OfferCard extends StatelessWidget {
                           Text(title,
                               style: TextStyle(
                                   color: enabled ? p.ink : p.muted,
-                                  fontSize: 17,
+                                  fontSize: AppFontSize.md,
                                   height: 1.2,
                                   fontWeight: FontWeight.w700)),
                           if (choice == _Choice.pro)
@@ -506,14 +507,14 @@ class _OfferCard extends StatelessWidget {
                                 child: const Text('PRO',
                                     style: TextStyle(
                                         color: AppColors.darkBackground,
-                                        fontSize: 11,
+                                        fontSize: AppFontSize.xs,
                                         fontWeight: FontWeight.w900,
                                         letterSpacing: .5))),
                         ]),
                     const SizedBox(height: 3),
                     Text(detail,
                         style: TextStyle(
-                            fontSize: 14,
+                            fontSize: AppFontSize.sm,
                             height: 1.2,
                             fontWeight: FontWeight.w500,
                             color: selected ? p.primary : p.muted)),

@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:hazirol_mobile/core/design_system/widgets/success_gleam.dart';
 
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
@@ -11,6 +12,8 @@ class ChunkyProgressBar extends StatefulWidget {
     required this.value,
     this.color,
     this.trackColor,
+    this.fillGradient,
+    this.sweep = false,
     this.height = 14,
     this.label,
     this.labelStyle,
@@ -23,6 +26,8 @@ class ChunkyProgressBar extends StatefulWidget {
   final double value;
   final Color? color;
   final Color? trackColor;
+  final Gradient? fillGradient;
+  final bool sweep;
   final double height;
   final String? label;
   final TextStyle? labelStyle;
@@ -153,7 +158,7 @@ class _ChunkyProgressBarState extends State<ChunkyProgressBar>
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                           color: fillColor,
                           fontWeight: FontWeight.w700,
-                          fontSize: 10.5,
+                          fontSize: AppFontSize.xs,
                           letterSpacing: 0.4,
                           height: 1.0,
                         ),
@@ -203,6 +208,7 @@ class _ChunkyProgressBarState extends State<ChunkyProgressBar>
     final fill = Container(
       decoration: BoxDecoration(
         color: fillColor,
+        gradient: widget.fillGradient,
         borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
       alignment: Alignment.topCenter,
@@ -231,7 +237,14 @@ class _ChunkyProgressBarState extends State<ChunkyProgressBar>
             child: FractionallySizedBox(
               widthFactor: fillFactor,
               heightFactor: 1,
-              child: widget.fillBuilder?.call(fill) ?? fill,
+              child: widget.fillBuilder?.call(fill) ??
+                  (widget.sweep && widget.animate
+                      ? SuccessSweep(
+                          radius: AppRadius.pill,
+                          delay: const Duration(milliseconds: 300),
+                          child: fill,
+                        )
+                      : fill),
             ),
           ),
         if (widget.label != null)

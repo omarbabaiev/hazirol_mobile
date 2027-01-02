@@ -28,18 +28,9 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tester.tap(find.text('Əli').first);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 450));
-      expect(find.text('Cavabını lentdə yoxla'), findsOneWidget);
-      await tester.drag(find.byType(PageView), const Offset(-280, 0));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(find.text('Aysel'), findsOneWidget);
-      expect(tester.getCenter(find.byKey(const Key('story_close_button'))).dx,
-          lessThan(48));
-      await tester.tap(find.byTooltip('Bağla'));
-      await tester.pumpAndSettle();
+      expect(find.byTooltip('Dost tap'), findsNWidgets(5));
+      expect(find.byKey(const Key('story_close_button')), findsNothing);
+      expect(find.byType(PageView), findsNothing);
 
       // Double-tap anywhere on the post likes it.
       await tester.tap(find.text('Bir sual paylaşdı'));
@@ -59,7 +50,7 @@ void main() {
       await tap(find.text('İzlə').first);
       await tap(find.text('Murad'));
       expect(find.text('Son 7 gün'), findsOneWidget);
-      expect(find.text('İzləyirsən'), findsOneWidget);
+      expect(find.text('İzlənir'), findsOneWidget);
       await tester.tap(find.byTooltip('Profili bağla'));
       await tester.pumpAndSettle();
       await tester.pageBack();

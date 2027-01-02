@@ -23,7 +23,7 @@ import 'package:hazirol_mobile/data/api/api_social_repository.dart';
 import 'package:hazirol_mobile/features/feed/api_feed_view.dart'
     show openPublicUserProfile;
 import 'package:hazirol_mobile/features/leaderboard/league_header.dart';
-import 'package:hazirol_mobile/features/leaderboard/pair_challenge.dart';
+import 'package:hazirol_mobile/features/games/widgets/featured_game_fab.dart';
 import 'package:hazirol_mobile/features/leaderboard/podium.dart';
 import 'package:hazirol_mobile/features/leaderboard/weekly_changes.dart';
 import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
@@ -601,7 +601,8 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                                         ?.copyWith(color: palette.muted)),
                               ]),
                             )
-                          else
+                          else ...[
+                            const SizedBox(height: 6),
                             ..._buildRankedRows(
                               entries: entries,
                               myRank: myRank,
@@ -611,6 +612,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                               showPromotionZone: showPromotionZone,
                               showDemotionZone: showDemotionZone,
                             ),
+                          ],
                           const SizedBox(height: 100),
                         ]),
                       ],
@@ -618,16 +620,16 @@ class _LeaderboardScreenState extends State<LeaderboardScreen>
                   ),
                 ],
               ),
-              if (board?.pairChallengeEnabled == true)
-                Positioned(
-                  right: 6,
-                  bottom: 10,
-                  child: PairChallengeButton(
-                    board: board!,
-                    onBoardRefresh: () => _loadBoardIfEligible(force: true),
-                    animateEntrance: board.pairChallengeAnimationEnabled,
-                  ),
+              Positioned(
+                right: 6,
+                bottom: 10,
+                child: FeaturedGameFab(
+                  board: board,
+                  onBoardRefresh: () => _loadBoardIfEligible(force: true),
+                  animateEntrance:
+                      board?.pairChallengeAnimationEnabled ?? true,
                 ),
+              ),
             ]);
           },
         ),
@@ -773,7 +775,7 @@ class _PromotionZoneDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = _promotionAccentColor(context.palette);
     return Semantics(
-      label: 'Yüksəlmə zonası · İlk $count',
+      label: 'Yüksəlmə zonası',
       child: ExcludeSemantics(
         child: Padding(
           padding: const EdgeInsets.symmetric(
@@ -792,7 +794,7 @@ class _PromotionZoneDivider extends StatelessWidget {
                 const SizedBox(width: AppSpacing.md),
                 Flexible(
                   child: Text(
-                    'YÜKSƏLMƏ ZONASI · İLK $count',
+                    'YÜKSƏLMƏ ZONASI',
                     textAlign: TextAlign.center,
                     style: Theme.of(context)
                         .textTheme
@@ -1063,11 +1065,17 @@ class _WeeklyLeagueResultDialogState extends State<_WeeklyLeagueResultDialog> {
                   children: [
                     const AppSvgIcon(AppIconAssets.diamond, size: 18),
                     const SizedBox(width: 6),
-                    Text(
-                      '+${res.rewardDiamonds} almaz mükafatı',
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '+${res.rewardDiamonds} almaz mükafatı',
+                          style:
+                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -1106,20 +1114,28 @@ class _LeaderboardRowCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final me = entry.isCurrentUser;
-    final accent = palette.brightness == Brightness.dark
+    final defaultAccent = palette.brightness == Brightness.dark
         ? AppColors.primary
         : const Color(0xFF994500);
+    final accent = zonesActive
+        ? switch (zone) {
+            LeagueZone.promotion => _promotionAccentColor(palette),
+            LeagueZone.demotion => palette.error,
+            LeagueZone.safe => defaultAccent,
+          }
+        : defaultAccent;
+    final ordinaryRankColor = palette.brightness == Brightness.dark
+        ? AppColors.iziOrange
+        : const Color(0xFFA44D00);
     final rankColor = me
         ? accent
         : zonesActive
             ? switch (zone) {
                 LeagueZone.promotion => _promotionAccentColor(palette),
                 LeagueZone.demotion => palette.error,
-                LeagueZone.safe => palette.muted,
+                LeagueZone.safe => ordinaryRankColor,
               }
-            : (palette.brightness == Brightness.dark
-                ? const Color(0xFF72D5CD)
-                : AppColors.secondaryDark);
+            : ordinaryRankColor;
     const colors = [
       AppColors.iziOrange,
       AppColors.primary,
@@ -1127,12 +1143,18 @@ class _LeaderboardRowCard extends StatelessWidget {
       AppColors.primaryLight,
       Color(0xFF72D5CD)
     ];
-    final xpBelowName = MediaQuery.sizeOf(context).width < 370 ||
-        MediaQuery.textScalerOf(context).scale(14) > 18;
+    final xpBelowName = MediaQuery.sizeOf(context).width < 300 ||
+        MediaQuery.textScalerOf(context).scale(14) > 20;
     final textTheme = Theme.of(context).textTheme;
-    final xpText = Text('${entry.xp} XP',
-        style: (xpBelowName ? textTheme.compactValue : textTheme.listTitle)
-            .copyWith(color: me ? accent : palette.muted));
+    final xpText = Text(
+      '${entry.xp} XP',
+      style: (xpBelowName ? textTheme.compactValue : textTheme.listTitle)
+          .copyWith(
+        color: me ? accent : palette.muted,
+        fontWeight: FontWeight.w600,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
     final social = AppScope.maybeOf(context)?.socialRepository;
     final canOpenProfile = !me &&
         social != null &&
@@ -1140,7 +1162,11 @@ class _LeaderboardRowCard extends StatelessWidget {
         !entry.isBot &&
         entry.publicProfileEnabled;
     return Material(
-      color: me ? palette.warningTint : Colors.transparent,
+      color: me
+          ? (palette.brightness == Brightness.dark
+              ? const Color(0xFF202F36)
+              : palette.surfaceElevated)
+          : Colors.transparent,
       child: InkWell(
         onTap: canOpenProfile
             ? () => openPublicUserProfile(
@@ -1166,12 +1192,14 @@ class _LeaderboardRowCard extends StatelessWidget {
               userId: entry.id,
               initials: entry.initials,
               fallbackColor: colors[entry.id.hashCode % colors.length],
-              size: 44,
+              size: 50,
+              backdropScale: 0.78,
+              matchBackdropToSize: true,
               avatar: entry.avatar,
               photoFileId: entry.photoFileId,
               isCurrentUser: me,
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
             Expanded(
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1179,8 +1207,10 @@ class _LeaderboardRowCard extends StatelessWidget {
                   Text(entry.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: textTheme.listTitle
-                          .copyWith(color: me ? accent : palette.ink)),
+                      style: textTheme.listTitle.copyWith(
+                        color: me ? accent : palette.ink,
+                        fontWeight: FontWeight.w700,
+                      )),
                   if (xpBelowName) xpText,
                 ])),
             const SizedBox(width: 8),
@@ -1219,17 +1249,19 @@ class _RankMark extends StatelessWidget {
     ][rank - 1];
     return Stack(alignment: Alignment.topCenter, children: [
       Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Icon(Icons.bookmark_rounded, color: rim, size: 24)),
+          padding: const EdgeInsets.only(top: 10.5),
+          child: Icon(Icons.bookmark_rounded, color: rim, size: 21)),
       CircleAvatar(
-          radius: 13,
+          radius: 11.5,
           backgroundColor: rim,
           child: CircleAvatar(
-              radius: 10.5,
+              radius: 9,
               backgroundColor: center,
               child: Text('$rank',
                   style: TextStyle(
-                      color: ink, fontWeight: FontWeight.w500, fontSize: 14)))),
+                      color: ink,
+                      fontWeight: FontWeight.w500,
+                      fontSize: AppFontSize.xs)))),
     ]);
   }
 }

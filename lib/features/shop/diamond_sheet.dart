@@ -21,6 +21,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/diamond_count.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reward_motion.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_press.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/data/api/api_reward_repository.dart';
@@ -757,7 +758,7 @@ class _WalletState extends State<_Wallet> {
                       const SizedBox(height: 4),
                       Text('Kodu daxil et, hədiyyəni aç',
                           style: text.listTitle.copyWith(
-                              fontSize: 15, color: context.palette.muted)),
+                              fontSize: AppFontSize.md, color: context.palette.muted)),
                     ])),
                 const SizedBox(width: 8),
                 Icon(PhosphorIconsBold.caretRight,
@@ -945,7 +946,7 @@ class _PackRow extends StatelessWidget {
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
                                             style: text.listTitle.copyWith(
-                                                fontSize: 15, color: p.muted)),
+                                                fontSize: AppFontSize.md, color: p.muted)),
                                       ),
                                     ),
                                 ]))),
@@ -1047,7 +1048,7 @@ class _Task extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(detail,
                       style:
-                          text.listTitle.copyWith(fontSize: 15, color: p.muted)),
+                          text.listTitle.copyWith(fontSize: AppFontSize.md, color: p.muted)),
                   if (progress != null) ...[
                     const SizedBox(height: 8),
                     Semantics(
@@ -1082,8 +1083,39 @@ class _Press extends StatefulWidget {
 }
 
 class _PressState extends State<_Press> {
+  late final TactilePressController _press;
   bool down = false;
   bool focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _press = TactilePressController(onChanged: _setDown);
+  }
+
+  @override
+  void didUpdateWidget(covariant _Press oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null && down) {
+      _press.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
+  void _setDown(bool next) {
+    if (down == next) return;
+    if (mounted) {
+      setState(() => down = next);
+    } else {
+      down = next;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final active = widget.onTap != null;
@@ -1111,33 +1143,35 @@ class _PressState extends State<_Press> {
                 },
               ),
             },
-            child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapDown: active ? (_) => setState(() => down = true) : null,
-                onTapCancel: () => setState(() => down = false),
-                onTapUp: (_) => setState(() => down = false),
-                onTap: active ? activate : null,
-                child: AnimatedContainer(
-                    duration: reduce
-                        ? Duration.zero
-                        : const Duration(milliseconds: 85),
-                    decoration: focused
-                        ? BoxDecoration(
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: context.palette.primary,
-                              width: 2,
-                            ),
-                          )
-                        : null,
-                    child: AnimatedScale(
+            child: TactilePressListener(
+                controller: _press,
+                enabled: active,
+                child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapCancel: active ? _press.cancel : null,
+                    onTap: active ? activate : null,
+                    child: AnimatedContainer(
                         duration: reduce
                             ? Duration.zero
                             : const Duration(milliseconds: 85),
-                        scale: pressed ? .97 : 1,
-                        child: Transform.translate(
-                            offset: Offset(0, pressed ? 2 : 0),
-                            child: widget.child))))));
+                        decoration: focused
+                            ? BoxDecoration(
+                                borderRadius: BorderRadius.circular(18),
+                                border: Border.all(
+                                  color: context.palette.primary,
+                                  width: 2,
+                                ),
+                              )
+                            : null,
+                        child: AnimatedScale(
+                            duration: TactilePressController.animationDuration(
+                              pressed: pressed,
+                              reduceMotion: reduce,
+                            ),
+                            scale: pressed ? .97 : 1,
+                            child: Transform.translate(
+                                offset: Offset(0, pressed ? 2 : 0),
+                                child: widget.child)))))));
   }
 }
 

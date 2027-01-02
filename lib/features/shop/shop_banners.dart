@@ -255,7 +255,7 @@ class ShopSection extends StatelessWidget {
                 child: Text(
               title,
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontSize: 14,
+                    fontSize: AppFontSize.sm,
                     letterSpacing: .8,
                     fontWeight: FontWeight.w500,
                     color: context.palette.muted,

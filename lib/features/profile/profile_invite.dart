@@ -1,6 +1,7 @@
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_icon_button.dart';
+import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
 import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
@@ -10,15 +11,63 @@ import 'package:hazirol_mobile/core/design_system/widgets/izi_panel_skeletons.da
 import 'package:flutter/services.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/data/api/api_extras_repository.dart';
+import 'package:hazirol_mobile/data/api/api_social_repository.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
 import 'package:qr/qr.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 String inviteLink(UserProfile user) =>
     Uri.https('hazirol.az', '/', {'ref': user.id}).toString();
 
-String publicHandle(UserProfile user) {
-  final handle = user.username.trim().replaceFirst(RegExp('^@'), '');
+String publicShareLink(String id, String username, PublicUserProfile? profile) {
+  final path = profile?.sharePath?.trim();
+  if (path != null && path.isNotEmpty) {
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      return path;
+    }
+    return Uri.https('hazirol.az', path.startsWith('/') ? path : '/$path')
+        .toString();
+  }
+  final handle =
+      _publicHandle(profile?.username ?? username).replaceFirst('@', '');
+  if (handle.isNotEmpty) {
+    return Uri.https('hazirol.az', '/u/$handle').toString();
+  }
+  return Uri.https('hazirol.az', '/', {'user': id}).toString();
+}
+
+/// Parses a HazırOl profile deep link (`https://hazirol.az/u/<username>` or
+/// `https://hazirol.az/?user=<uuid>`) into either a username or userId target.
+({String? username, String? userId})? parseProfileDeepLink(String? raw) {
+  if (raw == null || raw.isEmpty) return null;
+  final uri = Uri.tryParse(raw);
+  if (uri == null) return null;
+  if (uri.hasAuthority &&
+      (uri.scheme != 'https' || uri.host != 'hazirol.az')) {
+    return null;
+  }
+  final parts = uri.pathSegments.where((s) => s.isNotEmpty).toList();
+  if (parts.length == 2 && parts.first == 'u') {
+    final handle = parts.last.trim().replaceFirst(RegExp('^@'), '');
+    if (RegExp(r'^[A-Za-z0-9_.]{3,30}$').hasMatch(handle)) {
+      return (username: handle, userId: null);
+    }
+    return null;
+  }
+  final userId = uri.queryParameters['user']?.trim();
+  if (parts.isEmpty &&
+      userId != null &&
+      RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(userId)) {
+    return (username: null, userId: userId);
+  }
+  return null;
+}
+
+String publicHandle(UserProfile user) => _publicHandle(user.username);
+
+String _publicHandle(String username) {
+  final handle = username.trim().replaceFirst(RegExp('^@'), '');
   return handle.isEmpty || handle.contains('@') ? '' : '@$handle';
 }
 
@@ -129,59 +178,177 @@ class _InvitePanelState extends State<_InvitePanel> {
     final direction = MediaQuery.textScalerOf(context).scale(15) > 24
         ? Axis.vertical
         : Axis.horizontal;
+    if (_loading) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _CodePanelHeader(
+              title: widget.user.fullName,
+              handle: handle,
+            ),
+            const SizedBox(height: 12),
+            IziInviteSkeleton(direction: direction),
+          ],
+        ),
+      );
+    }
+    if (_error != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _CodePanelHeader(
+              title: widget.user.fullName,
+              handle: handle,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _error!,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: palette.ink),
+            ),
+            const SizedBox(height: 16),
+            TactileButton(
+              label: 'Yenidən yoxla',
+              icon: Icons.refresh_rounded,
+              onPressed: _load,
+            ),
+          ],
+        ),
+      );
+    }
+    return IziProfileCodePanel(
+      userId: widget.user.id,
+      displayName: widget.user.fullName,
+      handle: handle,
+      link: link,
+      avatar: widget.user.avatar,
+      photoFileId: widget.user.profilePhotoFileId,
+      isCurrentUser: true,
+      subtitle: ref == null ? null : referralDetails(ref),
+      shareHeading: 'Dəvəti paylaş',
+      shareTitle: 'HazırOl-da birlikdə hazırlaşaq!',
+      shareMessage:
+          'HazırOl-da birlikdə hazırlaşaq! $link${handle.isEmpty ? "" : "\nMənim istifadəçi adım: $handle"}',
+      copiedMessage: 'Dəvət linki kopyalandı',
+    );
+  }
+}
+
+class _CodePanelHeader extends StatelessWidget {
+  const _CodePanelHeader({required this.title, required this.handle});
+  final String title;
+  final String handle;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    return IziCloseHeader(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: Theme.of(context)
+                .textTheme
+                .titleLarge
+                ?.copyWith(height: 1.15, fontWeight: FontWeight.w700),
+          ),
+          if (handle.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              handle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: palette.muted,
+                fontSize: AppFontSize.md,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Canonical İzi-style QR / link sharing panel shared by invites and profile links.
+class IziProfileCodePanel extends StatelessWidget {
+  const IziProfileCodePanel({
+    super.key,
+    required this.userId,
+    required this.displayName,
+    required this.handle,
+    required this.link,
+    required this.shareHeading,
+    required this.shareTitle,
+    required this.shareMessage,
+    required this.copiedMessage,
+    this.avatar,
+    this.photoFileId,
+    this.isCurrentUser = false,
+    this.profile = false,
+    this.subtitle,
+  });
+
+  final String userId;
+  final String displayName;
+  final String handle;
+  final String link;
+  final String shareHeading;
+  final String shareTitle;
+  final String shareMessage;
+  final String copiedMessage;
+  final AvatarStyle? avatar;
+  final String? photoFileId;
+  final bool isCurrentUser;
+  final bool profile;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final direction = MediaQuery.textScalerOf(context).scale(15) > 24
+        ? Axis.vertical
+        : Axis.horizontal;
+    final initials =
+        displayName.trim().isEmpty ? '?' : displayName.trim().characters.first;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        IziCloseHeader(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(widget.user.fullName,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: Theme.of(context)
-                    .textTheme
-                    .titleLarge
-                    ?.copyWith(height: 1.15, fontWeight: FontWeight.w700)),
-            if (handle.isNotEmpty) ...[
-              const SizedBox(height: 3),
-              Text(handle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      color: palette.muted,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600)),
-            ],
-          ]),
-        ),
-        const SizedBox(height: 12),
-        if (_loading) ...[
-          IziInviteSkeleton(direction: direction),
-        ] else if (_error != null) ...[
-          Text(
-            _error!,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: palette.ink),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _CodePanelHeader(title: displayName, handle: handle),
+          const SizedBox(height: 12),
+          _ProfileCode(
+            link: link,
+            userId: userId,
+            initials: initials,
+            isCurrentUser: isCurrentUser,
+            avatar: avatar,
+            photoFileId: photoFileId,
+            profile: profile,
           ),
-          const SizedBox(height: 16),
-          TactileButton(
-            label: 'Yenidən yoxla',
-            icon: Icons.refresh_rounded,
-            onPressed: _load,
-          ),
-        ] else ...[
-          _ProfileCode(link: link, user: widget.user),
           const SizedBox(height: 10),
-          Text('HazırOl',
-              style: Theme.of(context).textTheme.displayLarge?.copyWith(
+          Text(
+            'HazırOl',
+            style: Theme.of(context).textTheme.displayLarge?.copyWith(
                   color: AppColors.iziOrange,
-                  fontSize: 24,
+                  fontSize: AppFontSize.xl,
                   height: 1.1,
-                  fontWeight: FontWeight.w700)),
-          if (ref != null) ...[
+                  fontWeight: FontWeight.w700,
+                ),
+          ),
+          if (subtitle != null && subtitle!.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text(
-              referralDetails(ref),
+              subtitle!,
               textAlign: TextAlign.center,
               style: TextStyle(
                 color: context.palette.muted,
@@ -190,49 +357,62 @@ class _InvitePanelState extends State<_InvitePanel> {
             ),
           ],
           const SizedBox(height: 16),
-          Flex(direction: direction, mainAxisSize: MainAxisSize.min, children: [
-            Flexible(
+          Flex(
+            direction: direction,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
                 fit: FlexFit.loose,
                 child: Builder(
-                    builder: (buttonContext) =>
-                        _Action(PhosphorIconsBold.export, 'Paylaş', () async {
-                          await showIziShare(buttonContext,
-                              heading: 'Dəvəti paylaş',
-                              title: 'HazırOl-da birlikdə hazırlaşaq!',
-                              detail: handle.isEmpty ? null : handle,
-                              art: inviteShareCode(link),
-                              message:
-                                  'HazırOl-da birlikdə hazırlaşaq! $link${handle.isEmpty ? "" : "\nMənim istifadəçi adım: $handle"}');
-                        }))),
-            const SizedBox(width: 8, height: 10),
-            Flexible(
+                  builder: (buttonContext) => _Action(
+                    PhosphorIconsBold.export,
+                    'Paylaş',
+                    () => showIziShare(
+                      buttonContext,
+                      heading: shareHeading,
+                      title: shareTitle,
+                      detail: handle.isEmpty ? null : handle,
+                      art: inviteShareCode(link),
+                      message: shareMessage,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8, height: 10),
+              Flexible(
                 fit: FlexFit.loose,
-                child: _Action(PhosphorIconsBold.link, 'Kopyala', () async {
-                  final overlayContext =
-                      Navigator.of(context, rootNavigator: true)
-                          .overlay
-                          ?.context;
-                  try {
-                    await Clipboard.setData(ClipboardData(text: link));
-                  } catch (_) {
-                    if (context.mounted) {
-                      showIziNotice(context, 'Linki kopyalamaq alınmadı.');
+                child: _Action(
+                  PhosphorIconsBold.link,
+                  'Kopyala',
+                  () async {
+                    final overlayContext =
+                        Navigator.of(context, rootNavigator: true)
+                            .overlay
+                            ?.context;
+                    try {
+                      await Clipboard.setData(ClipboardData(text: link));
+                    } catch (_) {
+                      if (context.mounted) {
+                        showIziNotice(context, 'Linki kopyalamaq alınmadı.');
+                      }
+                      return;
                     }
-                    return;
-                  }
-                  if (!context.mounted) return;
-                  Navigator.pop(context);
-                  if (overlayContext != null && overlayContext.mounted) {
-                    showIziNotice(
-                      overlayContext,
-                      'Dəvət linki kopyalandı',
-                      success: true,
-                    );
-                  }
-                })),
-          ]),
+                    if (!context.mounted) return;
+                    Navigator.pop(context);
+                    if (overlayContext != null && overlayContext.mounted) {
+                      showIziNotice(
+                        overlayContext,
+                        copiedMessage,
+                        success: true,
+                      );
+                    }
+                  },
+                ),
+              ),
+            ],
+          ),
         ],
-      ]),
+      ),
     );
   }
 }
@@ -274,10 +454,23 @@ class _Action extends StatelessWidget {
 }
 
 class _ProfileCode extends StatelessWidget {
-  const _ProfileCode({required this.link, required this.user});
+  const _ProfileCode({
+    required this.link,
+    required this.userId,
+    required this.initials,
+    this.isCurrentUser = false,
+    this.avatar,
+    this.photoFileId,
+    this.profile = false,
+  });
 
+  final bool profile;
   final String link;
-  final UserProfile user;
+  final String userId;
+  final String initials;
+  final bool isCurrentUser;
+  final AvatarStyle? avatar;
+  final String? photoFileId;
 
   @override
   Widget build(BuildContext context) {
@@ -286,7 +479,9 @@ class _ProfileCode extends StatelessWidget {
     return Semantics(
       image: true,
       excludeSemantics: true,
-      label: 'Dəvət linkini açmaq üçün QR kodu skan et',
+      label: profile
+          ? 'Profili açmaq üçün QR kodu skan et'
+          : 'Dəvət linkini açmaq üçün QR kodu skan et',
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 300),
         child: AspectRatio(
@@ -309,11 +504,11 @@ class _ProfileCode extends StatelessWidget {
                       padding: const EdgeInsets.all(4),
                       child: FittedBox(
                         child: MemberAvatar(
-                          userId: user.id,
-                          initials: user.fullName.characters.first,
-                          isCurrentUser: true,
-                          avatar: user.avatar,
-                          photoFileId: user.profilePhotoFileId,
+                          userId: userId,
+                          initials: initials,
+                          isCurrentUser: isCurrentUser,
+                          avatar: avatar,
+                          photoFileId: photoFileId,
                           initialsWhileLoading: true,
                           fallbackColor: AppColors.primaryLight,
                         ),
@@ -383,4 +578,72 @@ class _InviteCode extends CustomPainter {
   @override
   bool shouldRepaint(_InviteCode oldDelegate) =>
       oldDelegate.code != code || oldDelegate.dotted != dotted;
+}
+
+Future<void> showProfileLink(
+    BuildContext context, UserProfile user, ApiSocialRepository? social) async {
+  if (social != null) {
+    try {
+      final config = await social.getSocialConfig();
+      if (!config.publicProfileQrEnabled) {
+        if (context.mounted) {
+          showIziNotice(context, 'Profil QR kodu müvəqqəti deaktiv edilib.');
+        }
+        return;
+      }
+    } catch (_) {
+      // Fall back to showing the local profile link when offline.
+    }
+  }
+  if (!context.mounted) return;
+  Future<PublicUserProfile?> loadProfile() async {
+    try {
+      return await social?.getPublicProfile(user.id);
+    } catch (_) {
+      // The same username/id fallback as the public profile works offline.
+      return null;
+    }
+  }
+
+  final profile = loadProfile();
+  final handle = publicHandle(user);
+  return showIziPanel<void>(
+    context,
+    (context) => FutureBuilder<PublicUserProfile?>(
+      future: profile,
+      builder: (context, snapshot) {
+        final direction = MediaQuery.textScalerOf(context).scale(15) > 24
+            ? Axis.vertical
+            : Axis.horizontal;
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _CodePanelHeader(title: user.fullName, handle: handle),
+                const SizedBox(height: 12),
+                IziInviteSkeleton(direction: direction),
+              ],
+            ),
+          );
+        }
+        final link = publicShareLink(user.id, user.username, snapshot.data);
+        return IziProfileCodePanel(
+          userId: user.id,
+          displayName: user.fullName,
+          handle: handle,
+          link: link,
+          avatar: user.avatar,
+          photoFileId: user.profilePhotoFileId,
+          isCurrentUser: true,
+          profile: true,
+          shareHeading: 'Profili paylaş',
+          shareTitle: user.fullName,
+          shareMessage: link,
+          copiedMessage: 'Profil linki kopyalandı',
+        );
+      },
+    ),
+  );
 }

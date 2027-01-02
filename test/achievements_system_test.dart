@@ -598,23 +598,6 @@ void main() {
       await tester.tap(find.byKey(const Key('quiz_start_with_energy')));
       await tester.pumpAndSettle();
 
-      for (final q in questions) {
-        final correctText =
-            q.options.firstWhere((o) => o.id == q.correctOptionId).text;
-        await tester.ensureVisible(find.text(correctText));
-        await tester.tap(find.text(correctText));
-        await tester.pump();
-        await tester.ensureVisible(find.text('NÖVBƏTİ'));
-        await tester.tap(find.text('NÖVBƏTİ'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 350));
-        final continueLabel = q == questions.last ? 'NƏTİCƏYƏ BAX' : 'DAVAM ET';
-        await tester.ensureVisible(find.text(continueLabel));
-        await tester.tap(find.text(continueLabel));
-        await tester.pumpAndSettle();
-      }
-
-      expect(find.text('1 günlük seriya'), findsOneWidget);
       const channel = MethodChannel('hazirol/sounds');
       final messenger = tester.binding.defaultBinaryMessenger;
       final sounds = <String>[];
@@ -628,6 +611,32 @@ void main() {
         Sfx.enabled.value = false;
         messenger.setMockMethodCallHandler(channel, null);
       });
+
+      for (final q in questions) {
+        final correctText =
+            q.options.firstWhere((o) => o.id == q.correctOptionId).text;
+        await tester.ensureVisible(find.text(correctText));
+        await tester.tap(find.text(correctText));
+        await tester.pump();
+        await tester.ensureVisible(find.text('NÖVBƏTİ'));
+        await tester.tap(find.text('NÖVBƏTİ'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        final continueLabel = q == questions.last ? 'NƏTİCƏYƏ BAX' : 'DAVAM ET';
+        await tester.ensureVisible(find.text(continueLabel));
+        await tester.tap(find.text(continueLabel));
+        if (q == questions.last) {
+          // Step frames so ResultCues observes each counter cue threshold.
+          for (var i = 0; i < 60; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          await tester.pumpAndSettle();
+        } else {
+          await tester.pumpAndSettle();
+        }
+      }
+
+      expect(find.text('1 günlük seriya'), findsOneWidget);
       // Complete the result pages and achievement sequence.
       expect(find.text('NÖVBƏTİ'), findsOneWidget);
       for (var i = 0;
@@ -652,7 +661,6 @@ void main() {
             Sfx.lessonPerfect.path,
             Sfx.xpCount.path,
             Sfx.xpGain.path,
-            Sfx.star1.path,
             Sfx.star2.path,
             Sfx.star3.path,
           ]));

@@ -112,13 +112,13 @@ void main() {
     await tester.tap(find.text('Dost tap'));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('find_friends_close_button')), findsOneWidget);
+    expect(find.byKey(const Key('friend_discovery_close')), findsOneWidget);
     expect(find.byTooltip('Bağla'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Bağla'));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('find_friends_close_button')), findsNothing);
+    expect(find.byKey(const Key('friend_discovery_close')), findsNothing);
     expect(find.text('Dost tap'), findsOneWidget);
   });
 

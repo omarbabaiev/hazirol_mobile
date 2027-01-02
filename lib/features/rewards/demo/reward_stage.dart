@@ -223,7 +223,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
         child: Text(time,
             style: const TextStyle(
                 color: Colors.white,
-                fontSize: 24,
+                fontSize: AppFontSize.xl,
                 fontWeight: FontWeight.w500,
                 fontFeatures: [FontFeature.tabularFigures()])),
       );
@@ -256,7 +256,7 @@ class _StageState extends State<_Stage> with TickerProviderStateMixin {
                         textAlign: TextAlign.center,
                         style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 30,
+                            fontSize: AppFontSize.xxl,
                             fontWeight: FontWeight.w700)));
               }),
           if (scene == Scene.bonus) _countdown(),

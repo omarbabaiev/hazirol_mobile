@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 class CollectionDetail extends StatelessWidget {
   const CollectionDetail({
@@ -74,7 +75,7 @@ class CollectionDetail extends StatelessWidget {
                       // Reserve a minimum for scrolling, then use any spare
                       // height for the medal without shrinking the text.
                       child: SizedBox(
-                        height: compact ? 72 : 96,
+                        height: compact ? 58 : 96,
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
                           child: _art(context),
@@ -87,14 +88,14 @@ class CollectionDetail extends StatelessWidget {
                         textAlign: TextAlign.center,
                         style: text.headlineMedium?.copyWith(
                             fontWeight: FontWeight.w900,
-                            fontSize: compact ? 23 : 28)),
+                            fontSize: compact ? AppFontSize.xl : AppFontSize.xxl)),
                   ),
-                  SizedBox(height: compact ? 5 : 12),
+                  SizedBox(height: compact ? 3 : 12),
                   _status(context),
                   if (description != null)
                     Padding(
                       padding: EdgeInsets.fromLTRB(
-                          inset, compact ? 5 : 10, inset, 0),
+                          inset, compact ? 3 : 10, inset, 0),
                       child: Text(description!,
                           textAlign: TextAlign.center,
                           style: text.bodyMedium?.copyWith(color: p.muted)),
@@ -103,7 +104,7 @@ class CollectionDetail extends StatelessWidget {
                       height: action == null
                           ? 36
                           : compact
-                              ? 8
+                              ? 4
                               : 14),
                   if (action == null) const Spacer(),
                   Padding(
@@ -120,7 +121,7 @@ class CollectionDetail extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Divider(height: 2, thickness: 2, color: p.border),
-                          SizedBox(height: compact ? 8 : 18),
+                          SizedBox(height: compact ? 4 : 18),
                           progress,
                         ]),
                   ),

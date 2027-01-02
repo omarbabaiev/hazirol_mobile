@@ -550,7 +550,7 @@ class _UnitBannerCard extends StatelessWidget {
                           'BÖLMƏ • $completedCount/$totalCount MÖVZU',
                           style:
                               Theme.of(context).textTheme.labelLarge?.copyWith(
-                                    fontSize: 11,
+                                    fontSize: AppFontSize.xs,
                                     color: AppColors.onAccent(accent.primary),
                                     letterSpacing: 0.5,
                                   ),

@@ -14,6 +14,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.da
 import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/star_rating_row.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_press.dart';
 import 'package:hazirol_mobile/data/models/topic.dart';
 import 'package:hazirol_mobile/features/topics/widgets/duo_path_decor.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
@@ -264,7 +265,7 @@ class _LessonPreviewDialogState extends State<_LessonPreviewDialog>
                                     ?.copyWith(
                                       color: popoverFg,
                                       fontWeight: FontWeight.w800,
-                                      fontSize: 20,
+                                      fontSize: AppFontSize.lg,
                                       height: 1.2,
                                       letterSpacing: -0.2,
                                     ),
@@ -295,7 +296,7 @@ class _LessonPreviewDialogState extends State<_LessonPreviewDialog>
                               .bodyMedium
                               ?.copyWith(
                                 color: popoverFg.withValues(alpha: 0.92),
-                                fontSize: 15,
+                                fontSize: AppFontSize.md,
                                 fontWeight: FontWeight.w500,
                               ),
                         ),
@@ -725,7 +726,7 @@ class _TopicHeader extends StatelessWidget {
         topic.title,
         style: text.headlineSmall?.copyWith(
           color: ink,
-          fontSize: 24,
+          fontSize: AppFontSize.xl,
           height: 1.12,
           fontWeight: FontWeight.w600,
         ),
@@ -767,7 +768,7 @@ class _TopicHeader extends StatelessWidget {
                       'MÖVZU ${topic.ordinal}',
                       style: text.labelLarge?.copyWith(
                         color: ink,
-                        fontSize: 13,
+                        fontSize: AppFontSize.sm,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 1.2,
                       ),
@@ -929,8 +930,30 @@ class _QuizOptionTile extends StatefulWidget {
 
 class _QuizOptionTileState extends State<_QuizOptionTile> {
   static const _lip = 4.0;
+  late final TactilePressController _press;
   bool _pressed = false;
   bool _focused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _press = TactilePressController(onChanged: _setPressed);
+  }
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
+  void _setPressed(bool next) {
+    if (_pressed == next) return;
+    if (mounted) {
+      setState(() => _pressed = next);
+    } else {
+      _pressed = next;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -994,17 +1017,19 @@ class _QuizOptionTileState extends State<_QuizOptionTile> {
             },
           ),
         },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => setState(() => _pressed = true),
-          onTapUp: (_) => setState(() => _pressed = false),
-          onTapCancel: () => setState(() => _pressed = false),
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 85),
-            curve: Curves.easeOut,
+        child: TactilePressListener(
+          controller: _press,
+          enabled: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapCancel: _press.cancel,
+            onTap: widget.onTap,
+            child: AnimatedContainer(
+              duration: TactilePressController.animationDuration(
+                pressed: _pressed,
+                reduceMotion: MediaQuery.disableAnimationsOf(context),
+              ),
+              curve: Curves.easeOut,
             margin: EdgeInsets.only(top: _lip - lip, bottom: lip),
             padding: const EdgeInsets.all(AppSpacing.md),
             decoration: BoxDecoration(
@@ -1078,6 +1103,7 @@ class _QuizOptionTileState extends State<_QuizOptionTile> {
                 );
               },
             ),
+          ),
           ),
         ),
       ),
@@ -1161,11 +1187,36 @@ class _DuoPreviewButton extends StatefulWidget {
 
 class _DuoPreviewButtonState extends State<_DuoPreviewButton> {
   static const double _lip = 5;
+  late final TactilePressController _press;
   bool _pressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _press = TactilePressController(onChanged: _setPressed);
+  }
+
+  @override
+  void didUpdateWidget(covariant _DuoPreviewButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _pressed) {
+      _press.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
 
   void _setPressed(bool next) {
     if (_pressed == next) return;
-    setState(() => _pressed = next);
+    if (mounted) {
+      setState(() => _pressed = next);
+    } else {
+      _pressed = next;
+    }
     widget.onPressChanged(next);
     if (next) widget.onPressDown();
   }
@@ -1197,24 +1248,26 @@ class _DuoPreviewButtonState extends State<_DuoPreviewButton> {
             },
           ),
         },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: widget.enabled ? (_) => _setPressed(true) : null,
-          onTapUp: widget.enabled ? (_) => _setPressed(false) : null,
-          onTapCancel: widget.enabled ? () => _setPressed(false) : null,
-          onTap: widget.enabled
-              ? () {
-                  AppHaptics.tap();
-                  widget.onPressed();
-                }
-              : null,
-        child: SizedBox(
-          width: double.infinity,
-          child: AnimatedContainer(
-            duration: MediaQuery.disableAnimationsOf(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 65),
-            curve: Curves.easeOut,
+        child: TactilePressListener(
+          controller: _press,
+          enabled: widget.enabled,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapCancel: widget.enabled ? _press.cancel : null,
+            onTap: widget.enabled
+                ? () {
+                    AppHaptics.tap();
+                    widget.onPressed();
+                  }
+                : null,
+          child: SizedBox(
+            width: double.infinity,
+            child: AnimatedContainer(
+              duration: TactilePressController.animationDuration(
+                pressed: _pressed,
+                reduceMotion: MediaQuery.disableAnimationsOf(context),
+              ),
+              curve: Curves.easeOut,
             constraints: const BoxConstraints(minHeight: 52),
             margin: EdgeInsets.only(top: topOffset, bottom: bottomLip),
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
@@ -1240,7 +1293,7 @@ class _DuoPreviewButtonState extends State<_DuoPreviewButton> {
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         color: inkColor,
-                        fontSize: 16.5,
+                        fontSize: AppFontSize.md,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 0.85,
                       ),
@@ -1248,6 +1301,7 @@ class _DuoPreviewButtonState extends State<_DuoPreviewButton> {
               ),
             ),
           ),
+        ),
         ),
       ),
       ),

@@ -413,7 +413,7 @@ class _PrizeState extends State<_Prize> with SingleTickerProviderStateMixin {
                                       : total - widget.amount,
                                   wallet: widget.wallet,
                                   iconSize: 26,
-                                  style: _type(20, _white)))),
+                                  style: _type(AppFontSize.lg, _white)))),
                     ]),
                     Expanded(child: LayoutBuilder(builder: (context, space) {
                       final size =
@@ -457,7 +457,7 @@ class _PrizeState extends State<_Prize> with SingleTickerProviderStateMixin {
                                                       width: size * .39))
                                             ])),
                                     const SizedBox(height: 14),
-                                    Text('Əla!', style: _type(26, _white)),
+                                    Text('Əla!', style: _type(AppFontSize.xl, _white)),
                                     const SizedBox(height: 12),
                                     AnimatedBuilder(
                                         animation: scene,
@@ -478,7 +478,7 @@ class _PrizeState extends State<_Prize> with SingleTickerProviderStateMixin {
                                                       size: 46),
                                                   const SizedBox(width: 10),
                                                   Text('+${widget.amount}',
-                                                      style: _type(48, _white)
+                                                      style: _type(AppFontSize.display, _white)
                                                           .copyWith(shadows: const [
                                                         Shadow(
                                                             color: Color(
@@ -504,7 +504,7 @@ class _PrizeState extends State<_Prize> with SingleTickerProviderStateMixin {
                                         child: ExcludeSemantics(
                                             child: Text(
                                                 'Almazlar balansına əlavə olundu',
-                                                style: _type(15,
+                                                style: _type(AppFontSize.md,
                                                     const Color(0xffd5f7ff))))),
                                   ])));
                     })),

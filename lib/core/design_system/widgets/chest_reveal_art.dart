@@ -326,7 +326,7 @@ class WalletDiamondFlight extends CustomPainter {
               text: '+${delivery.amount}',
               style: TextStyle(
                   fontFamily: 'IziRounded',
-                  fontSize: 16,
+                  fontSize: AppFontSize.md,
                   fontWeight: FontWeight.w700,
                   color: _white.withValues(alpha: opacity))),
           textDirection: TextDirection.ltr)

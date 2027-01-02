@@ -92,11 +92,16 @@ void main() {
     final current = StreakIcon.forDays(deps.rewards.state.streak).nativeName;
     expect(calls, [current]);
     binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    expect(schedules, isEmpty);
-    binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
     await tester.pump();
     expect(schedules.single.keys,
         unorderedEquals(['IziSad', 'IziAngry', 'IziSpooky']));
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(schedules.last.keys,
+        unorderedEquals(['IziSad', 'IziAngry', 'IziSpooky']));
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
     expect(calls, [current, current]);

@@ -85,7 +85,7 @@ class MascotSpeechHeader extends StatelessWidget {
                                     .textTheme
                                     .bodyMedium
                                     ?.copyWith(
-                                        color: palette.muted, fontSize: 13))
+                                        color: palette.muted, fontSize: AppFontSize.sm))
                           ],
                         ])))))
       ]);

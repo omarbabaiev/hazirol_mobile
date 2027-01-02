@@ -18,6 +18,7 @@ import 'package:hazirol_mobile/features/leaderboard/league_header.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'highlights.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reward_art.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 part 'highlight_art.dart';
 part 'animation_lab.dart';
@@ -261,7 +262,7 @@ class _HighlightPlayerState extends State<HighlightPlayer>
                                               textAlign: TextAlign.center,
                                               style: const TextStyle(
                                                   color: Colors.white,
-                                                  fontSize: 28,
+                                                  fontSize: AppFontSize.xxl,
                                                   height: 1.15,
                                                   fontWeight: FontWeight.w700)),
                                           if (groupedBadges.length > 1) ...[
@@ -275,7 +276,7 @@ class _HighlightPlayerState extends State<HighlightPlayer>
                                                   textAlign: TextAlign.center,
                                                   style: const TextStyle(
                                                       color: Colors.white70,
-                                                      fontSize: 15),
+                                                      fontSize: AppFontSize.md),
                                                 ),
                                               ),
                                           ],
@@ -291,7 +292,7 @@ class _HighlightPlayerState extends State<HighlightPlayer>
                                                 textAlign: TextAlign.center,
                                                 style: const TextStyle(
                                                     color: Colors.white70,
-                                                    fontSize: 16)),
+                                                    fontSize: AppFontSize.md)),
                                           ]
                                         ]),
                                       ),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/data/api/api_social_repository.dart';
 import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// Compact horizontal Duolingo-style Friend Streaks strip shown in the feed.
 /// Displays active shared streaks with a one-tap Nudge button, incoming invites,
@@ -73,7 +74,7 @@ class FriendStreaksStrip extends StatelessWidget {
                             ),
                             child: const Text(
                               '🔥',
-                              style: TextStyle(fontSize: 18),
+                              style: TextStyle(fontSize: AppFontSize.lg),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -236,7 +237,7 @@ class _FriendStreakCard extends StatelessWidget {
                               style: text.bodySmall?.copyWith(
                                 color: AppColors.iziOrange,
                                 fontWeight: FontWeight.w700,
-                                fontSize: 11,
+                                fontSize: AppFontSize.xs,
                               ),
                             ),
                         ],
@@ -289,7 +290,7 @@ class _FriendStreakCard extends StatelessWidget {
               child: Text(
                 nudged ? 'Xatırladıldı ✓' : 'Xatırlat',
                 style: const TextStyle(
-                  fontSize: 12,
+                  fontSize: AppFontSize.xs,
                   fontWeight: FontWeight.w800,
                 ),
               ),

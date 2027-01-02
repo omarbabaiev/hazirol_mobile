@@ -530,7 +530,7 @@ class _WalletStat extends StatelessWidget {
                 ],
                 DefaultTextStyle.merge(
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontSize: 14,
+                      fontSize: AppFontSize.sm,
                       fontWeight: FontWeight.w800,
                       color: color,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -621,7 +621,7 @@ class _StickyUnitBanner extends StatelessWidget {
                                 .textTheme
                                 .labelLarge
                                 ?.copyWith(
-                                  fontSize: 11.5,
+                                  fontSize: AppFontSize.xs,
                                   fontWeight: FontWeight.w500,
                                   color: onBanner,
                                   letterSpacing: 0.75,

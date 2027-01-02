@@ -115,8 +115,63 @@ void main() {
     expect(AvatarStyle.read(girl.toJson()), girl);
   });
 
+  test('All outfits are free without XP gating', () {
+    for (var i = 0; i < Feature.outfit.count; i++) {
+      expect(requiredXp(i), 0, reason: Feature.outfit.labels[i]);
+    }
+  });
+
+  test('Shuffle filters features to match selected look', () {
+    final girl = const AvatarStyle().withLook(1).withChoice(Feature.outfit, 6);
+    final boy = const AvatarStyle().withLook(0).withChoice(Feature.outfit, 6);
+    final rng = Random(42);
+
+    const girlExcludedHair = {0, 1, 2, 5, 10, 11, 12, 13, 14};
+    const girlExcludedTops = {4, 6, 8, 13, 14, 15};
+    const girlExcludedEyes = {11, 12, 14, 17};
+    const girlExcludedMouths = {9, 10, 13, 14};
+    const girlExcludedGlasses = {12, 13, 15};
+    const girlExcludedAccessories = {1};
+
+    const boyExcludedTops = {18, 19, 20};
+    const boyExcludedEyes = {6, 7, 9};
+    const boyExcludedMouths = {8, 12, 15};
+    const boyExcludedGlasses = {4, 7, 10, 16, 19};
+    const boyAllowedAccessories = {0, 1, 3};
+
+    final seenGirlMouths = <int>{};
+    final seenGirlAccessories = <int>{};
+    for (var i = 0; i < 400; i++) {
+      final g = girl.shuffle(rng);
+      expect(g[Feature.look], 1);
+      expect(g.outfit, 0);
+      expect(g[Feature.beard], 0);
+      expect(g[Feature.mustache], 0);
+      expect(girlExcludedHair, isNot(contains(g[Feature.hair])));
+      expect(girlExcludedTops, isNot(contains(g[Feature.top])));
+      expect(girlExcludedEyes, isNot(contains(g[Feature.eyes])));
+      expect(girlExcludedMouths, isNot(contains(g[Feature.mouth])));
+      expect(girlExcludedGlasses, isNot(contains(g[Feature.glasses])));
+      expect(girlExcludedAccessories, isNot(contains(g[Feature.accessory])));
+      seenGirlMouths.add(g[Feature.mouth]);
+      seenGirlAccessories.add(g[Feature.accessory]);
+
+      final b = boy.shuffle(rng);
+      expect(b[Feature.look], 0);
+      expect(b.outfit, 0);
+      expect(b[Feature.detail], isNot(2));
+      expect(boyExcludedTops, isNot(contains(b[Feature.top])));
+      expect(boyExcludedEyes, isNot(contains(b[Feature.eyes])));
+      expect(boyExcludedMouths, isNot(contains(b[Feature.mouth])));
+      expect(boyExcludedGlasses, isNot(contains(b[Feature.glasses])));
+      expect(boyAllowedAccessories, contains(b[Feature.accessory]));
+    }
+    expect(seenGirlMouths, contains(12));
+    expect(seenGirlAccessories, containsAll([4, 5, 8, 13]));
+  });
+
   for (final size in [const Size(320, 568), const Size(640, 320)]) {
-    testWidgets('Edit, preview locked outfit, undo, save and discard at $size',
+    testWidgets('Edit, preview unlocked outfits, undo, save and discard at $size',
         (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = size;
@@ -214,14 +269,27 @@ void main() {
       await tap(option('outfit-12'));
       expect(preview().outfit, qaqa);
       await tap(option('outfit-4'));
-      expect(find.text('250 XP-də açılır'), findsOneWidget);
+      expect(find.text('250 XP-də açılır'), findsNothing);
+      expect(find.text(' 250 XP'), findsNothing);
       expect(
           tester
               .widget<TactileButton>(
                   find.widgetWithText(TactileButton, 'Saxla'))
               .onPressed,
-          isNull);
+          isNotNull);
+      await tap(option('outfit-5'));
+      expect(find.text('1000 XP-də açılır'), findsNothing);
+      expect(find.text(' 1000 XP'), findsNothing);
+      expect(
+          tester
+              .widget<TactileButton>(
+                  find.widgetWithText(TactileButton, 'Saxla'))
+              .onPressed,
+          isNotNull);
       await tap(find.byTooltip('Geri al'));
+      expect(preview().outfit, 4);
+      await tap(find.byTooltip('Geri al'));
+      expect(preview().outfit, qaqa);
       expect(preview()[Feature.hair], 27);
       await tap(option('outfit-1'));
       await tap(find.text('Saxla'));

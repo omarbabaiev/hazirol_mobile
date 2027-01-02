@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 part 'chest_reveal_art.dart';
 

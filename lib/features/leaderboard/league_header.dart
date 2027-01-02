@@ -6,6 +6,7 @@ import 'package:hazirol_mobile/core/baku_clock.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_tab_title.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 enum League {
   bronze('Bürünc', 0, '#BE591B', '#FF8D22', '#FFD18E'),
@@ -109,24 +110,6 @@ class _LeagueHeaderState extends State<LeagueHeader>
     super.dispose();
   }
 
-  String _zoneRuleText(League active) {
-    final promo = widget.promotionZoneSize;
-    final demo = widget.demotionZoneSize;
-    if (promo > 0 && demo > 0) {
-      return 'İlk $promo yüksəlir · Son $demo düşür';
-    }
-    if (promo > 0) {
-      return 'İlk $promo növbəti liqaya yüksəlir';
-    }
-    if (demo > 0 && active == League.values.last) {
-      return 'Ən yüksək liqa · Son $demo düşür';
-    }
-    if (demo > 0) {
-      return 'Son $demo aşağı liqaya düşür';
-    }
-    return 'Həftəlik liqa yarışı';
-  }
-
   @override
   Widget build(BuildContext context) {
     final active = widget.active;
@@ -141,13 +124,44 @@ class _LeagueHeaderState extends State<LeagueHeader>
             ? '${(safeMinutes / 60).ceil()} SAAT'
             : '${safeMinutes.clamp(1, 60)} DƏQ';
     final compact = MediaQuery.sizeOf(context).height < 530;
-    final countdownColor = context.palette.muted;
+    final countdownColor =
+        safeHours <= 24 ? const Color(0xFFFF4B4B) : context.palette.muted;
 
     return Padding(
       padding: EdgeInsets.only(bottom: compact ? 4 : 14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: IziTabTitle('${active.name} liqası')),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                IziTabTitle('${active.name} liqası'),
+                Padding(
+                  padding: const EdgeInsets.only(left: 20, right: 20),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(Icons.timelapse_rounded,
+                        size: 16, color: countdownColor),
+                    const SizedBox(width: 5),
+                    Semantics(
+                      label: 'Həftənin sonuna $time qalıb',
+                      child: Text(
+                        time,
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(
+                                color: countdownColor,
+                                fontSize: AppFontSize.sm,
+                                height: 1,
+                                letterSpacing: .2,
+                                fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ]),
+                ),
+              ],
+            ),
+          ),
           if (widget.onShowPodium != null)
             Padding(
               padding: EdgeInsets.only(right: 14, top: compact ? 0 : 8),
@@ -158,40 +172,6 @@ class _LeagueHeaderState extends State<LeagueHeader>
               ),
             ),
         ]),
-        Padding(
-          padding: const EdgeInsets.only(left: 20, right: 20, top: 2),
-          child: Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 4,
-            children: [
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.timelapse_rounded, size: 16, color: countdownColor),
-                const SizedBox(width: 5),
-                Semantics(
-                  label: 'Həftənin sonuna $time qalıb',
-                  child: Text(
-                    time,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        color: countdownColor,
-                        fontSize: 14,
-                        height: 1,
-                        letterSpacing: .2,
-                        fontWeight: FontWeight.w700),
-                  ),
-                ),
-              ]),
-              if (!compact)
-                Text(
-                  _zoneRuleText(active),
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: countdownColor,
-                        fontWeight: FontWeight.w600,
-                      ),
-                ),
-            ],
-          ),
-        ),
         SizedBox(height: compact ? 6 : 14),
         SizedBox(
           height: compact ? 56 : 100,

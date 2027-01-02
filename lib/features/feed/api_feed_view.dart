@@ -15,6 +15,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/network_image_view.dar
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/core/navigation/app_shell.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
+import 'package:hazirol_mobile/core/network/push_notifications.dart';
 import 'package:hazirol_mobile/data/api/api_social_repository.dart';
 import 'package:hazirol_mobile/features/feed/activity_view.dart';
 import 'package:hazirol_mobile/features/feed/feed_reaction.dart';
@@ -24,11 +25,14 @@ import 'package:hazirol_mobile/features/feed/post_comments_sheet.dart';
 import 'package:hazirol_mobile/features/feed/question_image_card.dart';
 import 'package:hazirol_mobile/features/feed/reaction_picker.dart';
 import 'package:hazirol_mobile/features/feed/social_controls.dart';
-import 'package:hazirol_mobile/features/feed/social_stories.dart';
+import 'package:hazirol_mobile/features/feed/feed_friends.dart';
 import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
 import 'package:hazirol_mobile/features/profile/profile_friends.dart';
 import 'package:hazirol_mobile/features/profile/public_profile_screen.dart';
+import 'package:hazirol_mobile/features/streak/friend_streak_nudge_store.dart';
+import 'package:hazirol_mobile/features/streak/streak_screen.dart';
 import 'package:hazirol_mobile/features/topics/topics_screen.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 String _formatRelativeTime(DateTime? dt) {
   if (dt == null) return '';
@@ -97,17 +101,16 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
   final _nudgedStreakIds = <String>{};
   final _scroll = ScrollController();
 
-  List<SocialStoryGroup> _stories = const [];
+  List<SocialPerson> _friends = const [];
   List<FriendStreakItem> _friendStreaks = const [];
-  bool _hasFriends = false;
   String? _nextCursor;
   int _unreadCount = 0,
       _generation = 0,
-      _storyRequest = 0,
+      _friendsRequest = 0,
       _headRequest = 0,
       _streakRequest = 0;
   DateTime? _lastHeadCheck;
-  DateTime? _lastStoryCheck;
+  DateTime? _lastFriendsCheck;
   DateTime? _lastStreakCheck;
   bool _loading = true,
       _loadingMore = false,
@@ -125,6 +128,31 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
+    PushNotificationCoordinator.pendingPost.addListener(_handlePendingPost);
+  }
+
+  void _handlePendingPost() {
+    final req = PushNotificationCoordinator.pendingPost.value;
+    if (req == null || !_active) return;
+    PushNotificationCoordinator.pendingPost.value = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await _findPost(req.postId);
+      if (!mounted || !req.openComments) return;
+      final post = _posts.where((p) => p.id == req.postId).firstOrNull;
+      if (post == null) return;
+      final updated = await showPostCommentsSheet(
+        context,
+        social: widget.social,
+        postId: post.id,
+        initialCount: post.commentCount,
+      );
+      if (!mounted || updated == null) return;
+      final idx = _posts.indexWhere((p) => p.id == post.id);
+      if (idx >= 0 && _posts[idx].commentCount != updated) {
+        setState(() => _posts[idx] = _posts[idx].copyWith(commentCount: updated));
+      }
+    });
   }
 
   @override
@@ -134,6 +162,13 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     final id = deps?.authRepository.currentUser?.id;
     if (deps != null && id != null) {
       widget.social.bindViewer(deps.profileStore, id);
+      final persisted =
+          FriendStreakNudgeStore.readToday(deps.profileStore, id);
+      if (persisted.isNotEmpty) {
+        _nudgedStreakIds
+          ..clear()
+          ..addAll(persisted);
+      }
     }
     if (_revision != widget.social.socialRevision) {
       _revision?.removeListener(_socialChanged);
@@ -144,6 +179,7 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
         tab == null || tab.selectedId == null || tab.selectedId == 'feed';
     if (visible && !_active) _resumeFeed();
     _active = visible;
+    if (visible) _handlePendingPost();
   }
 
   @override
@@ -165,9 +201,9 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     // Keep scroll position and avoid hammering the server on rapid tab flips.
     if (!_dirty && _posts.isNotEmpty) {
       final now = DateTime.now();
-      if (_lastStoryCheck == null ||
-          now.difference(_lastStoryCheck!) >= _metaCacheTtl) {
-        unawaited(_loadStories());
+      if (_lastFriendsCheck == null ||
+          now.difference(_lastFriendsCheck!) >= _metaCacheTtl) {
+        unawaited(_loadFriends());
       }
       if (_lastStreakCheck == null ||
           now.difference(_lastStreakCheck!) >= _metaCacheTtl) {
@@ -210,6 +246,7 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    PushNotificationCoordinator.pendingPost.removeListener(_handlePendingPost);
     WidgetsBinding.instance.removeObserver(this);
     _revision?.removeListener(_socialChanged);
     _scroll
@@ -222,19 +259,18 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     if (!mounted) return;
     setState(() {
       _posts.removeWhere((p) => widget.social.hidesPosts(p.author.userId));
-      _stories = _stories
-          .where((g) => !widget.social.hidesPosts(g.author.userId))
-          .toList();
+      _friends =
+          _friends.where((g) => !widget.social.hidesPosts(g.userId)).toList();
       _friendStreaks = _friendStreaks
           .where((s) => !widget.social.hidesPosts(s.partner.userId))
           .toList();
     });
     _generation++;
-    _storyRequest++;
+    _friendsRequest++;
     _headRequest++;
     _streakRequest++;
     _lastHeadCheck = null;
-    _lastStoryCheck = null;
+    _lastFriendsCheck = null;
     _lastStreakCheck = null;
     _dirty = true;
     if (_active) _loadAll();
@@ -249,24 +285,25 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
       final visible = items
           .where((s) => !widget.social.hidesPosts(s.partner.userId))
           .toList();
-      var hasFriends = visible.isNotEmpty;
-      if (!hasFriends) {
-        final viewerId =
-            AppScope.maybeOf(context)?.authRepository.currentUser?.id;
-        if (viewerId != null && viewerId.isNotEmpty) {
-          try {
-            final following =
-                await widget.social.getFollowing(viewerId, page: 0, size: 1);
-            hasFriends = following.isNotEmpty;
-          } catch (e) {
-            logIgnoredError('feed.has_friends', e);
-          }
-        }
+      final deps = AppScope.maybeOf(context);
+      final userId = deps?.authRepository.currentUser?.id;
+      final persisted =
+          FriendStreakNudgeStore.readToday(deps?.profileStore, userId);
+      final pending = visible
+          .where((s) => s.isActive && !s.meDoneToday)
+          .toList(growable: false);
+      if (userId != null) {
+        PushNotificationCoordinator.active?.syncFriendStreakRiskReminder(
+          userId: userId,
+          dayOrdinal: FriendStreakNudgeStore.todayOrdinal(),
+          pendingPartnerNames:
+              pending.map((s) => s.partner.displayName.split(' ').first).toList(),
+          anyPartnerDoneToday: pending.any((s) => s.partnerDoneToday),
+        );
       }
-      if (!mounted || request != _streakRequest) return;
       setState(() {
         _friendStreaks = visible;
-        _hasFriends = hasFriends;
+        _nudgedStreakIds.addAll(persisted);
       });
     } catch (e) {
       logIgnoredError('feed.friend_streaks', e);
@@ -291,12 +328,24 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
         await widget.social.nudgeFriendStreak(item.id);
         AppHaptics.success();
         if (mounted) {
-          setState(() => _nudgedStreakIds.add(item.id));
-          showIziNotice(
-            context,
-            '${item.partner.displayName}-a xatırlatma göndərildi!',
-            success: true,
+          final deps = AppScope.maybeOf(context);
+          final userId = deps?.authRepository.currentUser?.id;
+          final updated = await FriendStreakNudgeStore.markNudged(
+            deps?.profileStore,
+            userId,
+            item.id,
           );
+          if (mounted) {
+            setState(() {
+              _nudgedStreakIds.add(item.id);
+              _nudgedStreakIds.addAll(updated);
+            });
+            showIziNotice(
+              context,
+              '${item.partner.displayName}-a xatırlatma göndərildi!',
+              success: true,
+            );
+          }
         }
       }
       await _loadFriendStreaks();
@@ -310,19 +359,25 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _loadStories() async {
-    final request = ++_storyRequest;
-    _lastStoryCheck = DateTime.now();
+  Future<void> _loadFriends() async {
+    final viewer = AppScope.maybeOf(context)?.authRepository.currentUser?.id;
+    if (viewer == null || viewer.isEmpty) return;
+    final request = ++_friendsRequest;
+    _lastFriendsCheck = DateTime.now();
     try {
-      final groups = await widget.social.getStories();
-      if (!mounted || request != _storyRequest) return;
-      setState(() => _stories = groups
-          .where((g) =>
-              g.stories.isNotEmpty &&
-              !widget.social.hidesPosts(g.author.userId))
-          .toList());
+      final list = await widget.social.getFollowing(viewer, size: 20);
+      if (!mounted || request != _friendsRequest) return;
+      setState(() {
+        _friends = {
+          for (final person in list)
+            if (person.userId.isNotEmpty &&
+                person.userId != viewer &&
+                !widget.social.hidesPosts(person.userId))
+              person.userId: person.copyWith(isFollowing: true),
+        }.values.toList();
+      });
     } catch (e) {
-      logIgnoredError('feed.stories', e);
+      logIgnoredError('feed.friends', e);
     }
   }
 
@@ -368,7 +423,7 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
       _error = null;
       _pageError = false;
     });
-    unawaited(_loadStories());
+    unawaited(_loadFriends());
     unawaited(_loadFriendStreaks());
     unawaited(_checkFeedHead());
     try {
@@ -549,6 +604,7 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
               openProfile: (actor) =>
                   openPublicUserProfile(context, widget.social, actor),
               onPost: _findPost,
+              onFriendStreaks: () => showStreakScreen(context, initialTab: 1),
               onRead: () {
                 if (mounted) {
                   setState(() {
@@ -625,11 +681,6 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _openStory(SocialStoryGroup group) async {
-    await showSocialStories(context, widget.social, group);
-    if (mounted) await _loadStories();
-  }
-
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
@@ -651,19 +702,9 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
                 alignment: Alignment.centerRight,
                 children: [
                   const Padding(
-                    padding: EdgeInsets.only(right: 104),
+                    padding: EdgeInsets.only(right: 52),
                     child: IziTabTitle('Lent', scaleDown: true),
                   ),
-                  if (AppScope.maybeOf(context)?.authRepository.currentUser !=
-                      null)
-                    Positioned(
-                        right: 55,
-                        bottom: -2,
-                        child: IconButton(
-                            tooltip: 'Lent ayarları',
-                            icon: const Icon(Icons.tune_rounded),
-                            onPressed: () =>
-                                showSocialControls(context, widget.social))),
                   Positioned(
                     right: 9,
                     bottom: -2,
@@ -723,16 +764,26 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
                           const SliverToBoxAdapter(child: IziFeedSkeleton())
                         else ...[
                           if (_target == null)
-                            SliverToBoxAdapter(child: _storyStrip(context)),
+                            SliverToBoxAdapter(
+                              child: FeedFriends(
+                                people: _friends,
+                                onProfile: (person) => openPublicUserProfile(
+                                  context,
+                                  widget.social,
+                                  person,
+                                ),
+                              ),
+                            ),
                           if (_target == null &&
-                              (_friendStreaks.isNotEmpty || _hasFriends))
+                              (_friendStreaks.isNotEmpty ||
+                                  _friends.isNotEmpty))
                             SliverToBoxAdapter(
                               child: FriendStreaksStrip(
                                 streaks: _friendStreaks,
                                 busyIds: _streakBusy,
                                 nudgedIds: _nudgedStreakIds,
-                                showStartPrompt:
-                                    _hasFriends && _friendStreaks.isEmpty,
+                                showStartPrompt: _friends.isNotEmpty &&
+                                    _friendStreaks.isEmpty,
                                 onStartStreak: () => showFriendSearch(
                                   context,
                                   openFollowing: true,
@@ -781,9 +832,12 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
                                   child: Column(
                                     children: [
                                       Divider(
-                                          color: p.border,
-                                          height: 16,
-                                          thickness: 1.5),
+                                        color: p.border,
+                                        height: 28,
+                                        thickness: 1.5,
+                                        indent: 16,
+                                        endIndent: 16,
+                                      ),
                                       _ApiPostCard(
                                         post: post,
                                         social: widget.social,
@@ -835,7 +889,7 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
                           if (_loadingMore)
                             const SliverToBoxAdapter(
                                 child: IziFeedSkeleton(
-                                    includeStories: false, posts: 1))
+                                    includeFriends: false, posts: 1))
                           else if (!_refreshing &&
                               (_error != null ||
                                   (_nextCursor != null && _target == null)))
@@ -862,100 +916,6 @@ class _ApiFeedViewState extends State<ApiFeedView> with WidgetsBindingObserver {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-
-  Widget _storyStrip(BuildContext context) {
-    final p = context.palette;
-    return RepaintBoundary(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-        child: Row(
-          children: [
-            for (final group in _stories)
-              SizedBox(
-                width: 80,
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(20),
-                  onTap: () => _openStory(group),
-                  child: Column(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(3.5),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: group.allSeen ? p.border : null,
-                          gradient: group.allSeen
-                              ? null
-                              : const LinearGradient(
-                                  begin: Alignment.bottomLeft,
-                                  end: Alignment.topRight,
-                                  colors: [
-                                    AppColors.primary,
-                                    AppColors.iziOrange,
-                                    Color(0xffFA5286),
-                                  ],
-                                ),
-                        ),
-                        child: CircleAvatar(
-                          radius: 30,
-                          backgroundColor: p.canvas,
-                          child: _personAvatar(
-                            context,
-                            group.author,
-                            size: 54,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        group.author.displayName,
-                        semanticsLabel:
-                            '${group.author.displayName}, ${group.allSeen ? "baxılıb" : "yeni hekayə"}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context)
-                            .textTheme
-                            .labelMedium
-                            ?.copyWith(fontWeight: FontWeight.w500),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            SizedBox(
-              width: 80,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: () => showFriendSearch(context),
-                child: Column(
-                  children: [
-                    CircleAvatar(
-                      radius: 33.5,
-                      backgroundColor: p.surfaceElevated,
-                      child: Icon(
-                        Icons.person_add_alt_1_rounded,
-                        color: p.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Dost tap',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context)
-                          .textTheme
-                          .labelMedium
-                          ?.copyWith(fontWeight: FontWeight.w500),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );
@@ -1171,7 +1131,6 @@ class _ApiPostCardState extends State<_ApiPostCard> {
                                 ],
                               ),
                             ),
-                            if (!own) const Icon(Icons.chevron_right_rounded),
                             if (!own && viewer != null)
                               const SizedBox(width: 44),
                           ],
@@ -1284,7 +1243,7 @@ class _ApiPostCardState extends State<_ApiPostCard> {
                               ? Text(
                                   myReaction.emoji,
                                   key: ValueKey(myReaction),
-                                  style: const TextStyle(fontSize: 18),
+                                  style: const TextStyle(fontSize: AppFontSize.lg),
                                 )
                               : Icon(
                                   Icons.favorite_border_rounded,
@@ -1313,7 +1272,8 @@ class _ApiPostCardState extends State<_ApiPostCard> {
                       side: BorderSide(color: p.border, width: 2),
                     ),
                     onPressed: widget.onOpenComments,
-                    icon: const Icon(Icons.chat_bubble_outline_rounded, size: 19),
+                    icon:
+                        const Icon(Icons.chat_bubble_outline_rounded, size: 19),
                     label: Text('${post.commentCount}'),
                   ),
                   IconButton.outlined(

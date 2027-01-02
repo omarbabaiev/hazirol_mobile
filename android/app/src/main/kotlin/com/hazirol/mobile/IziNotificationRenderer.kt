@@ -31,6 +31,14 @@ object IziNotificationRenderer {
     const val STUDY_CHANNEL_NAME = "Gündəlik məşq"
     const val STUDY_CHANNEL_DESC = "İzi ilə gündəlik məşq xatırlatmaları"
 
+    const val FRIEND_STREAKS_CHANNEL_ID = "friend_streaks_v1"
+    const val SOCIAL_CHANNEL_ID = "social_v1"
+    const val LEAGUES_CHANNEL_ID = "leagues_v1"
+    const val EXAMS_STUDY_CHANNEL_ID = "exams_study_v1"
+    const val REWARDS_ENERGY_CHANNEL_ID = "rewards_energy_v1"
+    const val OFFERS_CHANNEL_ID = "offers_v1"
+    const val SYSTEM_CHANNEL_ID = "system_v1"
+
     private const val LEGACY_PUSH_CHANNEL_ID = "hazirol_push"
     private const val LEGACY_STUDY_CHANNEL_ID = "daily_study"
 
@@ -59,32 +67,27 @@ object IziNotificationRenderer {
             .build()
         val accent = ContextCompat.getColor(context, R.color.izi_notification_accent)
 
-        val channels = listOf(
-            NotificationChannel(
-                PUSH_CHANNEL_ID,
-                PUSH_CHANNEL_NAME,
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = PUSH_CHANNEL_DESC
-                enableLights(true)
-                lightColor = accent
-                enableVibration(true)
-                setSound(soundUri, audioAttributes)
-                setShowBadge(true)
-            },
-            NotificationChannel(
-                STUDY_CHANNEL_ID,
-                STUDY_CHANNEL_NAME,
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = STUDY_CHANNEL_DESC
+        val specs = listOf(
+            Triple(PUSH_CHANNEL_ID, PUSH_CHANNEL_NAME, PUSH_CHANNEL_DESC),
+            Triple(STUDY_CHANNEL_ID, STUDY_CHANNEL_NAME, STUDY_CHANNEL_DESC),
+            Triple(FRIEND_STREAKS_CHANNEL_ID, "Dost seriyaları", "Ortaq seriya dəvətləri, xatırlatmalar və mərhələlər"),
+            Triple(SOCIAL_CHANNEL_ID, "Sosial və lent", "Yeni izləyicilər, təbriklər və şərhlər"),
+            Triple(LEAGUES_CHANNEL_ID, "Liqa və reytinq", "Həftəlik liqa dəyişiklikləri və nəticələr"),
+            Triple(EXAMS_STUDY_CHANNEL_ID, "Sınaqlar və tədris", "Esse nəticəsi, zəif mövzular və imtahan sayımı"),
+            Triple(REWARDS_ENERGY_CHANNEL_ID, "Enerji və mükafatlar", "Enerji doldu, sandıqlar və nailiyyətlər"),
+            Triple(OFFERS_CHANNEL_ID, "Təkliflər və promo", "Endirimlər, promo kodlar və dəvət mükafatları"),
+            Triple(SYSTEM_CHANNEL_ID, "Sistem və təhlükəsizlik", "Dəstək cavabları, ödəniş və hesab təhlükəsizliyi")
+        )
+        val channels = specs.map { (id, name, desc) ->
+            NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
+                description = desc
                 enableLights(true)
                 lightColor = accent
                 enableVibration(true)
                 setSound(soundUri, audioAttributes)
                 setShowBadge(true)
             }
-        )
+        }
         channels.forEach(manager::createNotificationChannel)
     }
 
@@ -96,13 +99,22 @@ object IziNotificationRenderer {
         body: String,
         payload: String? = null,
         isReminder: Boolean = false,
-        useBigPictureFallback: Boolean = false
+        useBigPictureFallback: Boolean = false,
+        subTextOverride: String? = null,
+        ctaLabelOverride: String? = null,
+        actionIdOverride: String? = null,
+        secondaryActionId: String? = null,
+        secondaryActionLabel: String? = null
     ) {
         ensureChannels(context)
 
         val accent = ContextCompat.getColor(context, R.color.izi_notification_accent)
         val avatarBitmap = BitmapFactory.decodeResource(context.resources, R.drawable.izi_notif_avatar)
         val soundUri = Uri.parse("android.resource://${context.packageName}/${R.raw.izi_notif}")
+        val subText = subTextOverride?.takeIf { it.isNotBlank() }
+            ?: if (isReminder) "İzi • Gündəlik məşq" else "İzi"
+        val ctaLabel = ctaLabelOverride?.takeIf { it.isNotBlank() } ?: CTA_LABEL
+        val primaryActionId = actionIdOverride?.takeIf { it.isNotBlank() } ?: ACTION_START_PRACTICE
 
         val launchIntent = buildLaunchIntent(context, payload, action = null)
         val contentPendingIntent = PendingIntent.getActivity(
@@ -112,7 +124,7 @@ object IziNotificationRenderer {
             immutablePendingFlags()
         )
 
-        val practiceIntent = buildLaunchIntent(context, payload, action = ACTION_START_PRACTICE)
+        val practiceIntent = buildLaunchIntent(context, payload, action = primaryActionId)
         val practicePendingIntent = PendingIntent.getActivity(
             context,
             notificationId * 16 + 1,
@@ -120,23 +132,28 @@ object IziNotificationRenderer {
             immutablePendingFlags()
         )
 
+        val category = when {
+            isReminder -> NotificationCompat.CATEGORY_REMINDER
+            channelId == OFFERS_CHANNEL_ID -> NotificationCompat.CATEGORY_PROMO
+            channelId == SYSTEM_CHANNEL_ID -> NotificationCompat.CATEGORY_STATUS
+            else -> NotificationCompat.CATEGORY_SOCIAL
+        }
+
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.izi_notif_small)
             .setLargeIcon(avatarBitmap)
             .setColor(accent)
             .setContentTitle(title)
             .setContentText(body)
-            .setSubText(if (isReminder) "İzi • Gündəlik məşq" else "İzi")
+            .setSubText(subText)
             .setTicker("$title — $body")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(
-                if (isReminder) NotificationCompat.CATEGORY_REMINDER else NotificationCompat.CATEGORY_SOCIAL
-            )
+            .setCategory(category)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setSound(soundUri)
             .setContentIntent(contentPendingIntent)
-            .addAction(0, CTA_LABEL, practicePendingIntent)
+            .addAction(0, ctaLabel, practicePendingIntent)
 
         if (isReminder) {
             val snoozeIntent = Intent(context, IziReminderReceiver::class.java).apply {
@@ -150,10 +167,19 @@ object IziNotificationRenderer {
                 immutablePendingFlags()
             )
             builder.addAction(0, SNOOZE_LABEL, snoozePendingIntent)
+        } else if (!secondaryActionId.isNullOrBlank() && !secondaryActionLabel.isNullOrBlank()) {
+            val secondaryIntent = buildLaunchIntent(context, payload, action = secondaryActionId)
+            val secondaryPending = PendingIntent.getActivity(
+                context,
+                notificationId * 16 + 3,
+                secondaryIntent,
+                immutablePendingFlags()
+            )
+            builder.addAction(0, secondaryActionLabel, secondaryPending)
         }
 
         val styled = if (!useBigPictureFallback) {
-            applyCustomRemoteViews(context, builder, title, body, isReminder)
+            applyCustomRemoteViews(context, builder, title, body, subText, ctaLabel)
         } else {
             false
         }
@@ -174,7 +200,8 @@ object IziNotificationRenderer {
         builder: NotificationCompat.Builder,
         title: String,
         body: String,
-        isReminder: Boolean
+        badgeLabel: String,
+        ctaLabel: String
     ): Boolean {
         return try {
             val collapsed = RemoteViews(context.packageName, R.layout.izi_notification_collapsed).apply {
@@ -183,13 +210,10 @@ object IziNotificationRenderer {
                 setImageViewResource(R.id.izi_notif_avatar, R.drawable.izi_notif_avatar)
             }
             val expanded = RemoteViews(context.packageName, R.layout.izi_notification_expanded).apply {
-                setTextViewText(
-                    R.id.izi_notif_badge,
-                    if (isReminder) "İzi • Gündəlik məşq" else "İzi • HazırOl"
-                )
+                setTextViewText(R.id.izi_notif_badge, badgeLabel)
                 setTextViewText(R.id.izi_notif_title, title)
                 setTextViewText(R.id.izi_notif_body, body)
-                setTextViewText(R.id.izi_notif_cta, "$CTA_LABEL →")
+                setTextViewText(R.id.izi_notif_cta, "$ctaLabel →")
                 setImageViewResource(R.id.izi_notif_avatar, R.drawable.izi_notif_avatar)
             }
             builder

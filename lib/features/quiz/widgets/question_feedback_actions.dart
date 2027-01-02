@@ -89,14 +89,23 @@ Future<void> shareQuestion(
     title: question.prompt,
     message: message,
     images: images,
-    squareCard: QuestionCardSurface(
-      fixedWidth: 360,
-      badgeText: quizTitle?.trim().isNotEmpty == true
-          ? 'HazırOl · ${quizTitle!.trim()}'
-          : 'HazırOl · Sual',
-      prompt: question.prompt,
-      options: cardOptions,
-      imageUrl: question.imageUrl,
+    squareCard: Container(
+      width: 360,
+      height: 360,
+      color: const Color(0xFFFFF6DF),
+      alignment: Alignment.center,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: QuestionCardSurface(
+          fixedWidth: 360,
+          badgeText: quizTitle?.trim().isNotEmpty == true
+              ? 'HazırOl · ${quizTitle!.trim()}'
+              : 'HazırOl · Sual',
+          prompt: question.prompt,
+          options: cardOptions,
+          imageUrl: question.imageUrl,
+        ),
+      ),
     ),
     extraAction: canShareToFeed
         ? Padding(

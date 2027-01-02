@@ -10,6 +10,7 @@ import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'avatar_style.dart';
 import 'avatar_view.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 enum _Section {
   avatar('AVATAR'),
@@ -528,7 +529,7 @@ class _AvatarEditorState extends State<AvatarEditor> {
                               Flexible(
                                   child: Text(' ${requiredXp(i)} XP',
                                       style: const TextStyle(
-                                          fontSize: 12,
+                                          fontSize: AppFontSize.xs,
                                           fontWeight: FontWeight.w500,
                                           color: Colors.white)))
                             ]))),

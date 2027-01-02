@@ -54,7 +54,7 @@ class _TactileTextFieldState extends State<TactileTextField> {
           child: Text(
             widget.label,
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  fontSize: 13,
+                  fontSize: AppFontSize.sm,
                   color: palette.ink,
                 ),
           ),
@@ -133,7 +133,7 @@ class _TactileTextFieldState extends State<TactileTextField> {
               widget.errorText!,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: palette.error,
-                    fontSize: 12,
+                    fontSize: AppFontSize.xs,
                     fontWeight: FontWeight.w400,
                   ),
             ),

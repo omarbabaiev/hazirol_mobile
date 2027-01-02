@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
@@ -26,7 +27,7 @@ const _partner = SocialPerson(userId: 'u2', displayName: 'Aysel');
 
 class _FakeSocial extends Fake implements ApiSocialRepository {
   List<SocialPost> posts = const [];
-  List<SocialStoryGroup> stories = const [];
+  List<SocialPerson> suggestions = const [];
   List<FriendStreakItem> streaks = const [];
   List<SocialPerson> following = const [];
   List<SocialComment> comments = [];
@@ -55,7 +56,21 @@ class _FakeSocial extends Fake implements ApiSocialRepository {
       );
 
   @override
-  Future<List<SocialStoryGroup>> getStories() async => stories;
+  Future<List<SocialPerson>> getSuggestions() async => suggestions;
+  @override
+  Future<List<String>> getHiddenSuggestions() async => [];
+  @override
+  Future<void> hideSuggestion(String userId) async {
+    suggestions = suggestions.where((e) => e.userId != userId).toList();
+  }
+  @override
+  Future<List<SocialPerson>> searchUsers(String query, {int page = 0, int size = 20}) async =>
+      suggestions.where((e) => e.displayName.contains(query)).toList();
+  @override
+  Future<FollowResult> follow(String userId) async {
+    following = [...following, suggestions.firstWhere((e) => e.userId == userId)];
+    return FollowResult(userId: userId, isFollowing: true, followingCount: 0, followerCount: 1);
+  }
 
   @override
   Future<List<FriendStreakItem>> getFriendStreaks() async => streaks;
@@ -182,6 +197,194 @@ Future<void> _mountFeed(
 }
 
 void main() {
+  testWidgets(
+    'Friend slots rise into discovery. Search, follow and return update the feed',
+    (tester) async {
+      final social = _FakeSocial()
+        ..following = const [_partner, _partner]
+        ..suggestions = const [
+          SocialPerson(
+            userId: 'u3',
+            displayName: 'Tural Əliyev',
+            username: 'tural',
+          ),
+          SocialPerson(userId: 'u4', displayName: 'Leyla'),
+          SocialPerson(userId: 'u5', displayName: 'Kamran'),
+        ];
+      await _mountFeed(tester, social);
+      expect(find.byTooltip('Dost tap'), findsNWidgets(4));
+      await tester.tap(find.byTooltip('Dost tap').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 90));
+      final option = find.text('Adla axtar');
+      final during = tester.getCenter(option).dy;
+      await tester.pumpAndSettle();
+      expect(during, greaterThan(tester.getCenter(option).dy));
+      expect(find.text('Kontaktlardan tap'), findsOneWidget);
+      expect(find.text('Profil linkin'), findsOneWidget);
+      await tester.tap(find.byTooltip('Gizlət').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Tural Əliyev'), findsNothing);
+      await tester.tap(option);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+      final sliding = tester.getCenter(find.byType(TextField)).dx;
+      await tester.pumpAndSettle();
+      expect(sliding, greaterThan(tester.getCenter(find.byType(TextField)).dx));
+      await tester.enterText(find.byType(TextField), 'Ley');
+      await tester.pumpAndSettle();
+      expect(find.text('Kamran'), findsNothing);
+      await tester.tap(find.byTooltip('İzlə'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('İzləməni dayandır'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Leyla'), findsNothing);
+      await tester.tap(find.byKey(const Key('friend_discovery_close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('friend-u4')), findsOneWidget);
+      expect(find.byTooltip('Dost tap'), findsNWidgets(3));
+      await tester.tap(find.byKey(const ValueKey('friend-u4')));
+      await tester.pumpAndSettle();
+      expect(social.openedProfileId, 'u4');
+    },
+  );
+
+  testWidgets(
+    'Profile code copies a profile link and closes on compact screens',
+    (tester) async {
+      await _mountFeed(
+        tester,
+        _FakeSocial(),
+        size: const Size(320, 568),
+        textScale: 1.5,
+      );
+      await tester.tap(find.byTooltip('Dost tap').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Profil linkin'));
+      await tester.pumpAndSettle();
+      expect(
+        find.bySemanticsLabel('Profili açmaq üçün QR kodu skan et'),
+        findsOneWidget,
+      );
+      String? copied;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = call.arguments['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.ensureVisible(find.text('Kopyala'));
+      await tester.tap(find.text('Kopyala'));
+      await tester.pumpAndSettle();
+      expect(copied, startsWith('https://hazirol.az/'));
+      expect(copied, isNot(contains('?ref=')));
+      expect(find.text('Profil linki kopyalandı'), findsOneWidget);
+      expect(find.text('Kopyala'), findsNothing);
+      expect(find.text('Adla axtar'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Read permission only on tap, limited contacts match locally', (
+    tester,
+  ) async {
+    const channel = MethodChannel('flutter_contacts');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      if (call.method == 'permissions.request') {
+        expect(call.arguments['type'], 'read');
+        return 'limited';
+      }
+      return [
+        {
+          'id': '1',
+          'displayName': 'Tural Əliyev',
+          'phones': [
+            {
+              'number': '5550101',
+              'label': {'label': 'mobile'},
+            },
+          ],
+        },
+        {
+          'id': '2',
+          'displayName': 'Leyla',
+          'phones': [
+            {
+              'number': '5550102',
+              'label': {'label': 'mobile'},
+            },
+          ],
+        },
+      ];
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await _mountFeed(
+      tester,
+      _FakeSocial()
+        ..suggestions = const [
+          SocialPerson(userId: 'u3', displayName: 'Tural Əliyev'),
+          SocialPerson(userId: 'u4', displayName: 'Leyla'),
+        ],
+    );
+    await tester.tap(find.byTooltip('Dost tap').last);
+    await tester.pumpAndSettle();
+    expect(calls, isEmpty);
+    await tester.tap(find.text('Kontaktlardan tap'));
+    await tester.pumpAndSettle();
+    expect(calls, ['permissions.request', 'crud.getAll']);
+    expect(find.text('Adı uyğun gələnlər (1)'), findsOneWidget);
+    expect(find.byTooltip('SMS ilə dəvət et'), findsNWidgets(2));
+    expect(find.byTooltip('İzlə'), findsOneWidget);
+  });
+
+  testWidgets(
+    'Add remains on screen after scrolling friends and denied permission never reads contacts',
+    (tester) async {
+      const channel = MethodChannel('flutter_contacts');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final permission = Completer<String>();
+      final calls = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        return permission.future;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await _mountFeed(
+        tester,
+        _FakeSocial()
+          ..following = List.generate(
+            8,
+            (i) => SocialPerson(userId: 'u$i', displayName: 'User $i'),
+          ),
+      );
+      final add = find.byTooltip('Dost tap');
+      final before = tester.getCenter(add);
+      await tester.drag(
+        find.byKey(const ValueKey('friend-u2')),
+        const Offset(-200, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(add), before);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kontaktlardan tap'));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.bySemanticsLabel('Yüklənir'), findsOneWidget);
+      permission.complete('denied');
+      await tester.pumpAndSettle();
+      expect(calls, ['permissions.request']);
+      expect(find.text('Ayarları aç'), findsOneWidget);
+      expect(find.text('Linklə dəvət et'), findsOneWidget);
+    },
+  );
+
   test('HUNDRED and CHEER aliases, reactions/reactionCounts, body/text and subjectId/topicId parse', () async {
     expect(FeedReaction.cheer.apiCode, 'HUNDRED');
     expect(FeedReaction.tryParse('HUNDRED'), FeedReaction.cheer);
@@ -404,7 +607,7 @@ void main() {
     expect(find.text('Dost seriyası başlat 🔥'), findsOneWidget);
   });
 
-  testWidgets('Blocking removes author posts, stories and friend streaks immediately',
+  testWidgets('Blocking removes author posts, friend avatars and friend streaks immediately',
       (tester) async {
     final social = _FakeSocial()
       ..posts = const [
@@ -415,19 +618,7 @@ void main() {
           title: 'Post by Aysel',
         ),
       ]
-      ..stories = const [
-        SocialStoryGroup(
-          author: _partner,
-          allSeen: false,
-          stories: [
-            SocialStoryItem(
-              id: 's1',
-              type: 'STREAK_MILESTONE',
-              title: '7 günlük seriya',
-            ),
-          ],
-        ),
-      ]
+      ..following = const [_partner]
       ..streaks = const [
         FriendStreakItem(
           id: 'fs1',
@@ -442,6 +633,7 @@ void main() {
     await _mountFeed(tester, social);
     expect(find.text('Post by Aysel'), findsOneWidget);
     expect(find.text('🔥 7 gün'), findsOneWidget);
+    expect(find.byKey(const ValueKey('friend-u2')), findsOneWidget);
 
     await tester.tap(find.byTooltip('Paylaşım seçimləri'));
     await tester.pumpAndSettle();
@@ -449,6 +641,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Post by Aysel'), findsNothing);
     expect(find.text('🔥 7 gün'), findsNothing);
+    expect(find.byKey(const ValueKey('friend-u2')), findsNothing);
   });
 
   testWidgets('Answered question post falls back to Subjects tab when topicId absent',

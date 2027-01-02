@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// 7-day weekly streak strip highlighting active days in warm amber.
 class WeeklyStreakStrip extends StatelessWidget {
@@ -117,8 +118,8 @@ class _DayDot extends StatelessWidget {
           Text(
             label,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontSize: 12,
-                  fontWeight: active ? FontWeight.w500 : FontWeight.w400,
+                  fontSize: AppFontSize.xs,
+                  fontWeight: FontWeight.w500,
                   color: active
                       ? (palette.brightness == Brightness.dark
                           ? palette.warning

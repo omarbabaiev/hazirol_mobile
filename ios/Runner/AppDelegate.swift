@@ -90,6 +90,7 @@ import AVFoundation
     }
     installSounds()
     installNotifications()
+    registerNotificationCategories()
     UNUserNotificationCenter.current().delegate = self
     application.registerForRemoteNotifications()
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
@@ -291,6 +292,33 @@ import AVFoundation
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  private func registerNotificationCategories() {
+    let practice = UNNotificationAction(identifier: "start_practice", title: "Məşqə başla", options: [.foreground])
+    let snooze = UNNotificationAction(identifier: "remind_later", title: "Sonra xatırlat", options: [])
+    let acceptFriend = UNNotificationAction(identifier: "accept_friend_streak", title: "Qəbul et", options: [.foreground])
+    let viewFriend = UNNotificationAction(identifier: "open_friend_streaks", title: "Bax", options: [.foreground])
+    let openPost = UNNotificationAction(identifier: "open_post", title: "Paylaşıma bax", options: [.foreground])
+    let openComments = UNNotificationAction(identifier: "open_comments", title: "Cavabla", options: [.foreground])
+    let openLeaderboard = UNNotificationAction(identifier: "open_leaderboard", title: "Reytinqə bax", options: [.foreground])
+    let continueStudy = UNNotificationAction(identifier: "start_practice", title: "Davam et", options: [.foreground])
+    let openEnergy = UNNotificationAction(identifier: "open_energy", title: "Bax", options: [.foreground])
+    let openStore = UNNotificationAction(identifier: "open_store", title: "Ətraflı", options: [.foreground])
+    let openSupport = UNNotificationAction(identifier: "open_support", title: "Bax", options: [.foreground])
+
+    let categories: Set<UNNotificationCategory> = [
+      UNNotificationCategory(identifier: "izi_reminder", actions: [practice, snooze], intentIdentifiers: [], options: []),
+      UNNotificationCategory(identifier: "izi_push", actions: [practice], intentIdentifiers: [], options: []),
+      UNNotificationCategory(identifier: "izi_friend_streak", actions: [acceptFriend, viewFriend, practice], intentIdentifiers: [], options: []),
+      UNNotificationCategory(identifier: "izi_social", actions: [openPost, openComments], intentIdentifiers: [], options: []),
+      UNNotificationCategory(identifier: "izi_league", actions: [openLeaderboard], intentIdentifiers: [], options: []),
+      UNNotificationCategory(identifier: "izi_study", actions: [continueStudy], intentIdentifiers: [], options: []),
+      UNNotificationCategory(identifier: "izi_rewards", actions: [openEnergy], intentIdentifiers: [], options: []),
+      UNNotificationCategory(identifier: "izi_offers", actions: [openStore], intentIdentifiers: [], options: []),
+      UNNotificationCategory(identifier: "izi_system", actions: [openSupport], intentIdentifiers: [], options: []),
+    ]
+    UNUserNotificationCenter.current().setNotificationCategories(categories)
   }
 
   /// Copies the bundled Flutter banner asset into a fresh temporary file because

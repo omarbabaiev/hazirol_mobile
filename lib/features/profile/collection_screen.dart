@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// Shared layout for medal and achievement collections.
 class CollectionScreen extends StatelessWidget {
@@ -146,7 +147,7 @@ class _CollectionTileState extends State<CollectionTile> {
             child: Text(widget.title,
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontSize: 14,
+                    fontSize: AppFontSize.sm,
                     height: 1.2,
                     fontWeight: FontWeight.w800,
                     color: widget.earned ? p.ink : p.muted)),

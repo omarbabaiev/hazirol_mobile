@@ -63,6 +63,9 @@ class AppShell extends StatefulWidget {
   final int initialIndex;
   final List<AppDestination> moreItems;
 
+  /// Requests switching the active root tab by destination `id` (e.g. `'feed'`).
+  static final tabRequest = ValueNotifier<String?>(null);
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
@@ -72,6 +75,27 @@ class _AppShellState extends State<AppShell> {
       widget.initialIndex.clamp(0, widget.destinations.length - 1);
 
   bool _expanded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    AppShell.tabRequest.addListener(_handleTabRequest);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _handleTabRequest());
+  }
+
+  void _handleTabRequest() {
+    final targetId = AppShell.tabRequest.value;
+    if (targetId == null || !mounted) return;
+    final idx = widget.destinations.indexWhere((d) => d.id == targetId);
+    AppShell.tabRequest.value = null;
+    if (idx >= 0) _selectTab(idx);
+  }
+
+  @override
+  void dispose() {
+    AppShell.tabRequest.removeListener(_handleTabRequest);
+    super.dispose();
+  }
 
   void _closeMenu() => setState(() => _expanded = false);
 
@@ -123,7 +147,7 @@ class _AppShellState extends State<AppShell> {
 
     return AppShellScope(
       selectedIndex: _selectedIndex,
-      selectedId: widget.destinations[_selectedIndex].id,
+      selectedId: _expanded ? 'more' : widget.destinations[_selectedIndex].id,
       selectTab: _selectTab,
       child: Scaffold(
         body: PopScope(

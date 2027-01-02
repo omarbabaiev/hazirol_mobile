@@ -8,6 +8,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
 import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 String podiumSeenKey(String account) => 'podium_seen:$account';
 String podiumDay(DateTime baku) => baku.toIso8601String().split('T').first;
@@ -123,7 +124,7 @@ class _PodiumState extends State<Podium>
               child: Text(title,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                      fontSize: compact ? 22 : 27,
+                      fontSize: compact ? AppFontSize.xl : AppFontSize.xxl,
                       fontWeight: FontWeight.w600,
                       height: 1.15,
                       color: Colors.white))),
@@ -157,7 +158,7 @@ class _PodiumState extends State<Podium>
                       child: Text('Sənin yerin · $place',
                           style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 17,
+                              fontSize: AppFontSize.md,
                               fontWeight: FontWeight.w600))),
                   if (snapshot['xp'] != null)
                     Flexible(
@@ -167,7 +168,7 @@ class _PodiumState extends State<Podium>
                                 fit: BoxFit.scaleDown,
                                 child: Text('${snapshot["xp"]} XP',
                                     style: const TextStyle(
-                                        fontSize: 18,
+                                        fontSize: AppFontSize.lg,
                                         color: Color(0xff72ecdb),
                                         fontWeight: FontWeight.w700))))),
                 ]),
@@ -325,13 +326,13 @@ class _PodiumCard extends StatelessWidget {
                       const SizedBox(width: 6),
                       const Text('HazırOl',
                           style: TextStyle(
-                              fontSize: 32, color: Color(0xffffbf54))),
+                              fontSize: AppFontSize.xxl, color: Color(0xffffbf54))),
                     ]),
                     const SizedBox(height: 9),
                     FittedBox(
                         fit: BoxFit.scaleDown,
                         child: Text(title,
-                            style: const TextStyle(fontSize: 30, shadows: [
+                            style: const TextStyle(fontSize: AppFontSize.xxl, shadows: [
                               Shadow(
                                   offset: Offset(0, 3),
                                   color: Color(0xff072044))
@@ -341,7 +342,7 @@ class _PodiumCard extends StatelessWidget {
                         fit: BoxFit.scaleDown,
                         child: Text(date,
                             style: const TextStyle(
-                                fontSize: 15, color: Color(0xffb8d9f1)))),
+                                fontSize: AppFontSize.md, color: Color(0xffb8d9f1)))),
                   ] else
                     Row(children: [
                       Image.asset('assets/images/izi_face.png',
@@ -349,7 +350,7 @@ class _PodiumCard extends StatelessWidget {
                       const SizedBox(width: 5),
                       const Text('HazırOl',
                           style: TextStyle(
-                              fontSize: 23, color: Color(0xffffbf54))),
+                              fontSize: AppFontSize.xl, color: Color(0xffffbf54))),
                       const SizedBox(width: 8),
                       Expanded(
                           child: FittedBox(
@@ -359,11 +360,11 @@ class _PodiumCard extends StatelessWidget {
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
                                     Text(title,
-                                        style: const TextStyle(fontSize: 19)),
+                                        style: const TextStyle(fontSize: AppFontSize.lg)),
                                     const SizedBox(height: 3),
                                     Text(date,
                                         style: const TextStyle(
-                                            fontSize: 12,
+                                            fontSize: AppFontSize.xs,
                                             color: Color(0xffb8d9f1))),
                                   ]))),
                     ]),
@@ -389,7 +390,7 @@ class _PodiumCard extends StatelessWidget {
                             fit: BoxFit.scaleDown,
                             child: Text(result!,
                                 style: TextStyle(
-                                    fontSize: story ? 19 : 15,
+                                    fontSize: story ? AppFontSize.lg : AppFontSize.md,
                                     color: const Color(0xff91f9df))))),
                 ])),
           )),
@@ -508,11 +509,7 @@ class _Step extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                          fontSize: sharing
-                              ? 16
-                              : compact
-                                  ? 13
-                                  : 15,
+                          fontSize: compact && !sharing ? AppFontSize.sm : AppFontSize.md,
                           height: 1.15,
                           color: Colors.white,
                           fontWeight: FontWeight.w600)),
@@ -523,7 +520,7 @@ class _Step extends StatelessWidget {
                           style: TextStyle(
                               color: light,
                               fontWeight: FontWeight.w600,
-                              fontSize: 15))),
+                              fontSize: AppFontSize.md))),
                   const SizedBox(height: 10),
                 ],
               ])),
@@ -561,11 +558,7 @@ class _Step extends StatelessWidget {
                         child: MediaQuery.withNoTextScaling(
                             child: Text('$rank',
                                 style: TextStyle(
-                                    fontSize: sharing
-                                        ? (rank == 1 ? 46 : 32)
-                                        : rank == 1
-                                            ? 58
-                                            : 40,
+                                    fontSize: rank == 1 ? AppFontSize.display : AppFontSize.xxl,
                                     height: 1,
                                     fontWeight: FontWeight.w700,
                                     color: ink,

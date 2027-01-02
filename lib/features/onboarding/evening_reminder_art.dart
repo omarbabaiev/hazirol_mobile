@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reward_motion.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// An illustration of the notification, before the user opts in.
 class EveningReminderArt extends StatelessWidget {
@@ -95,7 +96,7 @@ class EveningReminderArt extends StatelessWidget {
                                     Text(timeLabel,
                                         style: const TextStyle(
                                             color: Color(0xff252958),
-                                            fontSize: 32,
+                                            fontSize: AppFontSize.xxl,
                                             fontWeight: FontWeight.w700,
                                             height: 1.1,
                                             fontFeatures: [
@@ -104,7 +105,7 @@ class EveningReminderArt extends StatelessWidget {
                                     const Text('İzi ilə məşq vaxtıdır',
                                         style: TextStyle(
                                             color: Color(0xff49568e),
-                                            fontSize: 15,
+                                            fontSize: AppFontSize.md,
                                             fontWeight: FontWeight.w600)),
                                   ]),
                               const SizedBox(width: 16),

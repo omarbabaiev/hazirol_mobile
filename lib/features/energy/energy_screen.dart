@@ -18,6 +18,7 @@ import 'package:hazirol_mobile/features/energy/widget_guide.dart';
 import 'package:hazirol_mobile/features/energy/quiz_energy_options.dart';
 import 'package:hazirol_mobile/features/shop/diamond_sheet.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// Opens the full-screen Energy screen as a slide-up modal matching [showStreakScreen].
 Future<void> showEnergyScreen(BuildContext context) {
@@ -286,7 +287,7 @@ class _EnergyScreenState extends State<EnergyScreen> {
                     Text(
                       state.isFull ? 'TAM DOLUDUR' : 'YÜKLƏNİR',
                       style: text.labelLarge?.copyWith(
-                        fontSize: 13,
+                        fontSize: AppFontSize.sm,
                         letterSpacing: .7,
                         fontWeight: FontWeight.bold,
                         color: pink,
@@ -518,7 +519,7 @@ class _EnergyOptionCardState extends State<_EnergyOptionCard> {
                 semanticsLabel:
                     widget.diamonds ? '${widget.badge} almaz' : null,
                 style: text.labelLarge?.copyWith(
-                  fontSize: widget.diamonds ? 16 : 12.5,
+                  fontSize: widget.diamonds ? AppFontSize.md : AppFontSize.xs,
                   fontWeight: FontWeight.bold,
                   letterSpacing: .35,
                   color: widget.highlight
@@ -595,7 +596,7 @@ class _EnergyOptionCardState extends State<_EnergyOptionCard> {
                     Text(widget.title,
                         style: text.titleMedium?.copyWith(
                           height: 1.2,
-                          fontSize: badge == null ? 15 : 16,
+                          fontSize: AppFontSize.md,
                           fontWeight: FontWeight.bold,
                           color: !enabled && widget.diamonds ? p.muted : p.ink,
                         )),
@@ -606,7 +607,7 @@ class _EnergyOptionCardState extends State<_EnergyOptionCard> {
                             color: widget.highlight
                                 ? p.accentFor('general').inkFor(p.brightness)
                                 : p.muted,
-                            fontSize: badge == null ? 13 : 14,
+                            fontSize: AppFontSize.sm,
                             height: 1.2,
                             fontWeight: FontWeight.w600,
                           )),

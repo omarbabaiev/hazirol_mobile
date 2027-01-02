@@ -12,6 +12,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/streak_chest.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/core/navigation/app_shell.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
+import 'package:hazirol_mobile/data/api/api_social_repository.dart';
 import 'package:hazirol_mobile/data/repositories/reward_repository.dart';
 import 'package:hazirol_mobile/features/shop/shop_screen.dart';
 import 'package:hazirol_mobile/features/streak/streak_art.dart';
@@ -19,9 +20,10 @@ import 'package:hazirol_mobile/features/streak/streak_calendar.dart';
 import 'package:hazirol_mobile/features/streak/streak_friends_tab.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// Opens the full-screen Duolingo-style Streak screen as a modal slide-up route.
-Future<void> showStreakScreen(BuildContext context) {
+Future<void> showStreakScreen(BuildContext context, {int initialTab = 0}) {
   final shell = AppShellScope.maybeOf(context);
   final navigator = Navigator.of(context);
   Sfx.uiPopupOpen.play();
@@ -36,6 +38,7 @@ Future<void> showStreakScreen(BuildContext context) {
           ? Duration.zero
           : const Duration(milliseconds: 220),
       pageBuilder: (_, __, ___) => StreakScreen(
+        initialTab: initialTab,
         onStartPractice: shell == null
             ? null
             : () {
@@ -74,18 +77,44 @@ class StreakScreen extends StatefulWidget {
     this.onStartPractice,
     this.onOpenLeaderboard,
     this.now,
+    this.initialTab = 0,
   });
 
   final VoidCallback? onStartPractice;
   final VoidCallback? onOpenLeaderboard;
   final DateTime Function()? now;
+  final int initialTab;
 
   @override
   State<StreakScreen> createState() => _StreakScreenState();
 }
 
 class _StreakScreenState extends State<StreakScreen> {
-  int _tabIndex = 0;
+  late int _tabIndex = widget.initialTab.clamp(0, 1);
+  int _incomingFriendRequests = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadIncomingCount());
+  }
+
+  Future<void> _loadIncomingCount() async {
+    final deps = AppScope.maybeOf(context);
+    final social = deps?.socialRepository;
+    if (social == null || deps?.authRepository.isAuthenticated != true) return;
+    try {
+      final list = await social.getFriendStreaks();
+      if (!mounted) return;
+      final count = list
+          .where((s) =>
+              s.isIncomingRequest && !social.hidesPosts(s.partner.userId))
+          .length;
+      if (count != _incomingFriendRequests) {
+        setState(() => _incomingFriendRequests = count);
+      }
+    } catch (_) {}
+  }
 
   DateTime get _now => (widget.now ?? BakuClock.now)();
 
@@ -204,6 +233,7 @@ class _StreakScreenState extends State<StreakScreen> {
                 // Two-tab underline switcher: ŞƏXSİ | DOSTLARLA
                 _StreakTabBar(
                   selectedIndex: _tabIndex,
+                  incomingFriendRequests: _incomingFriendRequests,
                   onSelect: (index) {
                     if (_tabIndex == index) return;
                     AppHaptics.light();
@@ -247,6 +277,11 @@ class _StreakScreenState extends State<StreakScreen> {
                             isAuthenticated:
                                 deps.authRepository.isAuthenticated,
                             onInvite: _shareInvite,
+                            onIncomingCountChanged: (count) {
+                              if (mounted && count != _incomingFriendRequests) {
+                                setState(() => _incomingFriendRequests = count);
+                              }
+                            },
                             onOpenLeaderboard: widget.onOpenLeaderboard == null
                                 ? null
                                 : () {
@@ -269,10 +304,12 @@ class _StreakTabBar extends StatelessWidget {
   const _StreakTabBar({
     required this.selectedIndex,
     required this.onSelect,
+    this.incomingFriendRequests = 0,
   });
 
   final int selectedIndex;
   final ValueChanged<int> onSelect;
+  final int incomingFriendRequests;
 
   @override
   Widget build(BuildContext context) {
@@ -307,16 +344,45 @@ class _StreakTabBar extends StatelessWidget {
                       highlightColor: Colors.transparent,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 13),
-                        child: Text(
-                          tabs[i],
-                          textAlign: TextAlign.center,
-                          style: text.labelLarge?.copyWith(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 0.7,
-                            color:
-                                selectedIndex == i ? AppColors.info : p.muted,
-                          ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                tabs[i],
+                                textAlign: TextAlign.center,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.labelLarge?.copyWith(
+                                  fontSize: AppFontSize.sm,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.7,
+                                  color: selectedIndex == i
+                                      ? AppColors.info
+                                      : p.muted,
+                                ),
+                              ),
+                            ),
+                            if (i == 1 && incomingFriendRequests > 0) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 1),
+                                decoration: BoxDecoration(
+                                  color: AppColors.iziOrange,
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                child: Text(
+                                  '$incomingFriendRequests',
+                                  style: text.labelSmall?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: AppFontSize.xs,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
                         ),
                       ),
                     ),
@@ -628,7 +694,7 @@ class _PersonalTab extends StatelessWidget {
                       );
 
     final sectionStyle = text.headlineSmall?.copyWith(
-      fontSize: 21,
+      fontSize: AppFontSize.lg,
       fontWeight: FontWeight.w700,
       letterSpacing: -0.3,
       color: p.ink,
@@ -660,7 +726,7 @@ class _PersonalTab extends StatelessWidget {
                           '$streak',
                           key: const Key('streak_hero_count'),
                           style: text.displayLarge?.copyWith(
-                            fontSize: 64,
+                            fontSize: AppFontSize.display,
                             fontWeight: FontWeight.w700,
                             height: 1.0,
                             letterSpacing: -1.5,
@@ -672,7 +738,7 @@ class _PersonalTab extends StatelessWidget {
                         Text(
                           streak > 0 ? 'günlük seriya!' : 'seriyaya başla!',
                           style: text.headlineSmall?.copyWith(
-                            fontSize: 22,
+                            fontSize: AppFontSize.xl,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -0.3,
                             color: streak > 0 ? heroColor : p.muted,
@@ -720,7 +786,7 @@ class _PersonalTab extends StatelessWidget {
                           child: Text(
                             bannerMessage,
                             style: text.bodyLarge?.copyWith(
-                              fontSize: 15.5,
+                              fontSize: AppFontSize.md,
                               fontWeight: FontWeight.w500,
                               height: 1.38,
                               color: p.ink,
@@ -811,7 +877,7 @@ class _PersonalTab extends StatelessWidget {
                       goalSubtitle,
                       textAlign: TextAlign.center,
                       style: text.bodyMedium?.copyWith(
-                        fontSize: 13.5,
+                        fontSize: AppFontSize.sm,
                         fontWeight: FontWeight.w600,
                         color: milestoneReached ? AppColors.streak : p.muted,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -853,7 +919,7 @@ class _PersonalTab extends StatelessWidget {
                                 ? 'Təbriklər! HazırOl Elitadasan. Ən uzun seriyan: $best gün. Yeni hədəflərlə davam et.'
                                 : '7 günlük seriya toplayaraq HazırOl Elitaya qoşul və eksklüziv nişanlara sahib ol.',
                             style: text.bodyLarge?.copyWith(
-                              fontSize: 15,
+                              fontSize: AppFontSize.md,
                               fontWeight: FontWeight.w500,
                               height: 1.4,
                               color: eliteUnlocked ? p.ink : p.muted,
@@ -948,7 +1014,7 @@ class _StreakFreezeCard extends StatelessWidget {
                       child: Text(
                         '+$extra',
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: AppFontSize.xs,
                           fontWeight: FontWeight.w800,
                           color: Color(0xFF6DD4FF),
                           fontFeatures: [FontFeature.tabularFigures()],
@@ -977,7 +1043,7 @@ class _StreakFreezeCard extends StatelessWidget {
                           : 'Mağazadan əldə edib seriyanı avtomatik qoru',
                       style: text.bodyMedium?.copyWith(
                         color: p.muted,
-                        fontSize: 13,
+                        fontSize: AppFontSize.sm,
                         height: 1.28,
                       ),
                     ),

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// The modal barrier, sheet and progress fill share the route's clock.
 /// Popping early starts recovery at the actual angle of the falling fill.
@@ -178,7 +179,7 @@ class _QuizExitSheet extends StatelessWidget {
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           color: p.ink,
-                          fontSize: compact ? 19 : 22,
+                          fontSize: compact ? AppFontSize.lg : AppFontSize.xl,
                           height: 1.32,
                           fontWeight: FontWeight.w600,
                         ),

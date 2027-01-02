@@ -5,6 +5,7 @@ import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/network_image_view.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:hazirol_mobile/core/network/api_constants.dart';
+import 'package:hazirol_mobile/features/profile/avatar/animated_avatar.dart';
 import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
 import 'package:hazirol_mobile/features/profile/avatar/avatar_view.dart';
 
@@ -23,7 +24,9 @@ class MemberAvatar extends StatelessWidget {
     this.photoFileId,
     this.isCurrentUser = false,
     this.backdropScale = 1.0,
+    this.matchBackdropToSize = false,
     this.initialsWhileLoading = false,
+    this.animatedGaze,
   });
 
   final String userId;
@@ -35,7 +38,11 @@ class MemberAvatar extends StatelessWidget {
   final String? photoFileId;
   final bool isCurrentUser;
   final double backdropScale;
+  final bool matchBackdropToSize;
   final bool initialsWhileLoading;
+
+  /// When supplied, animate the vector avatar facing this direction.
+  final Offset? animatedGaze;
 
   @override
   Widget build(BuildContext context) {
@@ -74,6 +81,9 @@ class MemberAvatar extends StatelessWidget {
   }
 
   Widget _vectorCircle(AvatarStyle style) {
+    final face = animatedGaze == null
+        ? AvatarView(style)
+        : AnimatedAvatar(style, gaze: animatedGaze);
     final scale = backdropScale.clamp(0.4, 1.0);
     if (scale >= 1.0) {
       return ClipOval(
@@ -81,14 +91,15 @@ class MemberAvatar extends StatelessWidget {
           color: style.color(Feature.backdrop),
           child: SizedBox.square(
             dimension: size,
-            child: AvatarView(style),
+            child: face,
           ),
         ),
       );
     }
-    final backdropSize = size * scale;
-    return SizedBox.square(
-      dimension: size,
+    final backdropSize = matchBackdropToSize ? size : size * scale;
+    final avatarSize = matchBackdropToSize ? size / scale : size;
+    final popped = SizedBox.square(
+      dimension: avatarSize,
       child: Stack(
         alignment: Alignment.bottomCenter,
         clipBehavior: Clip.none,
@@ -104,11 +115,23 @@ class MemberAvatar extends StatelessWidget {
           ClipPath(
             clipper: _PopOutAvatarClipper(scale),
             child: SizedBox.square(
-              dimension: size,
-              child: AvatarView(style),
+              dimension: avatarSize,
+              child: face,
             ),
           ),
         ],
+      ),
+    );
+    if (!matchBackdropToSize) return popped;
+    return SizedBox.square(
+      dimension: size,
+      child: OverflowBox(
+        minWidth: avatarSize,
+        maxWidth: avatarSize,
+        minHeight: avatarSize,
+        maxHeight: avatarSize,
+        alignment: Alignment.bottomCenter,
+        child: popped,
       ),
     );
   }
@@ -145,7 +168,7 @@ class MemberAvatar extends StatelessWidget {
         initials,
         style: Theme.of(context).textTheme.titleLarge?.copyWith(
               color: fallbackTextColor,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w700,
             ),
       ),
     );

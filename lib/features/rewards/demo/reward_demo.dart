@@ -12,6 +12,7 @@ import 'demo_session.dart';
 import '../highlight_player.dart';
 import '../highlights.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reward_art.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 part 'reward_stage.dart';
 
@@ -79,12 +80,12 @@ class RewardDemo extends StatelessWidget {
                                     Text('Qüsursuz test',
                                         style: TextStyle(
                                             color: Colors.white,
-                                            fontSize: 21,
+                                            fontSize: AppFontSize.lg,
                                             fontWeight: FontWeight.w500)),
                                     SizedBox(height: 6),
                                     Text('10/10 nəticə · 30 günlük seriya',
                                         style: TextStyle(
-                                            color: Colors.white, fontSize: 14)),
+                                            color: Colors.white, fontSize: AppFontSize.sm)),
                                   ])),
                               Transform.rotate(
                                   angle: .12,
@@ -181,7 +182,7 @@ class _Tile extends StatelessWidget {
                           children: [
                         Text(label,
                             style: const TextStyle(
-                                fontWeight: FontWeight.w500, fontSize: 16)),
+                                fontWeight: FontWeight.w500, fontSize: AppFontSize.md)),
                         if (detail != null)
                           Text(detail!,
                               style: Theme.of(context).textTheme.bodyMedium),

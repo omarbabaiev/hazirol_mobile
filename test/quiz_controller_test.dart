@@ -115,6 +115,8 @@ void main() {
 
         expect(controller.isChecked, isTrue);
         expect(controller.isCurrentCorrect, isTrue);
+        expect(
+            controller.isPerfectFinish, i == controller.questions.length - 1);
 
         // Changing selection after check must be ignored.
         controller.selectOption('A');
@@ -164,6 +166,7 @@ void main() {
       for (var i = 0; i < retry.questions.length; i++) {
         retry.selectOption(retry.currentQuestion!.correctOptionId);
         retry.checkAnswer();
+        expect(retry.isPerfectFinish, isFalse);
         await retry.nextQuestion();
       }
       expect(retry.result?.scorePercent, 0);

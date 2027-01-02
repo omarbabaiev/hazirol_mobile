@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// The in-app steps and the iOS picture-in-picture clip share this timeline.
 /// [seconds] is the position within one eight-second demonstration.
@@ -77,7 +78,7 @@ class WidgetPhone extends StatelessWidget {
                                                   offer ? '+$bonus' : 'HazırOl',
                                                   style: const TextStyle(
                                                       fontFamily: 'IziRounded',
-                                                      fontSize: 19,
+                                                      fontSize: AppFontSize.lg,
                                                       height: 1.1,
                                                       color: Colors.white,
                                                       fontWeight:
@@ -210,7 +211,7 @@ class _PhoneArt extends CustomPainter {
     if (editing) {
       final y = android ? 373.0 : 43.0;
       box(25, y - 14, 86, 28, 14, blue);
-      label(android ? 'Vidcetlər' : 'Düzəliş', 68, y, 16, ink);
+      label(android ? 'Vidcetlər' : 'Düzəliş', 68, y, AppFontSize.md, ink);
       if (!android) box(179, 30, 56, 26, 13, slate);
       if (t >= 2.48 && t < 3.12) finger(76, y + 6, (t - 2.48) / .64);
       if (t >= 3.08) {
@@ -230,7 +231,7 @@ class _PhoneArt extends CustomPainter {
                 const Color(0xff668496));
           }
         }
-        label(menu ? '+ Vidcet əlavə et' : '+ HazırOl', 132, top + 30, 20, ink);
+        label(menu ? '+ Vidcet əlavə et' : '+ HazırOl', 132, top + 30, AppFontSize.lg, ink);
         final start = menu ? 3.67 : 5.02;
         if (t >= start && t < start + .7) {
           finger(157, top + 36, (t - start) / .7);
@@ -239,7 +240,7 @@ class _PhoneArt extends CustomPainter {
     }
     if (t >= 6.4) {
       box(74, 323, 116, 46, 23, AppColors.primary);
-      label('Hazırdır!', 132, 346, 21, ink);
+      label('Hazırdır!', 132, 346, AppFontSize.lg, ink);
     }
   }
 

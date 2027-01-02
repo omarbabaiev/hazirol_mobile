@@ -9,6 +9,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/data/models/study_preferences.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 import '../profile_typography.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 Color settingsActionInk(BuildContext context) =>
     context.palette.accentFor('general').inkFor(context.palette.brightness);
@@ -21,7 +22,7 @@ Color settingsControl(BuildContext context) =>
 
 TextStyle settingsLabel(BuildContext context) =>
     Theme.of(context).textTheme.titleLarge!.copyWith(
-        fontSize: 18,
+        fontSize: AppFontSize.lg,
         fontWeight: FontWeight.w500,
         letterSpacing: 0,
         height: 1.3);
@@ -135,7 +136,7 @@ class SettingsRow extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(description!,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontSize: 15,
+                            fontSize: AppFontSize.md,
                             color: Color.lerp(p.ink, p.muted, .42))),
                   ],
                   if (status != null) ...[
@@ -144,7 +145,7 @@ class SettingsRow extends StatelessWidget {
                         style: TextStyle(
                             color: settingsActionInk(context),
                             fontWeight: FontWeight.w500,
-                            fontSize: 15)),
+                            fontSize: AppFontSize.md)),
                   ],
                 ])),
             const SizedBox(width: 16),
@@ -267,12 +268,12 @@ Future<bool?> confirmRemoval(BuildContext context,
                     onPressed: () => Navigator.pop(ctx, false)),
                 child: Text(title,
                     textAlign: TextAlign.center,
-                    style: settingsLabel(ctx).copyWith(fontSize: 22))),
+                    style: settingsLabel(ctx).copyWith(fontSize: AppFontSize.xl))),
             const SizedBox(height: 18),
             Text(message,
                 textAlign: TextAlign.center,
                 style:
-                    Theme.of(ctx).textTheme.bodyLarge?.copyWith(fontSize: 17)),
+                    Theme.of(ctx).textTheme.bodyLarge?.copyWith(fontSize: AppFontSize.md)),
             const SizedBox(height: 12),
             const ExcludeSemantics(
                 child: HazirolMascot(

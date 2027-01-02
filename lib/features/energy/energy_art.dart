@@ -4,6 +4,7 @@ import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/features/energy/energy_controller.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// Shared color tokens for the Energy icon and screen matching İzi's style.
 abstract final class EnergyColors {
@@ -163,7 +164,7 @@ class EnergyTopBarBadge extends StatelessWidget {
                   '$current',
                   semanticsLabel: '',
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontSize: compact ? 13 : 15,
+                    fontSize: compact ? AppFontSize.sm : AppFontSize.md,
                     fontWeight: FontWeight.w700,
                     color: countColor ?? EnergyColors.pinkInk(p.brightness),
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -300,7 +301,7 @@ class EnergyBadgeBattery extends StatelessWidget {
                             : Text(
                                 label,
                                 style: TextStyle(
-                                  fontSize: 17,
+                                  fontSize: AppFontSize.md,
                                   height: 1.0,
                                   fontWeight: FontWeight.w700,
                                   color: textColor,

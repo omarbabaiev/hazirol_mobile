@@ -17,6 +17,8 @@ import '../avatar/member_avatar.dart';
 import '../profile_invite.dart';
 import 'settings_widgets.dart';
 import 'password_settings.dart';
+import 'phone_settings.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 class ProfileSettings extends StatefulWidget {
   const ProfileSettings({super.key, required this.user});
@@ -186,7 +188,7 @@ class _ProfileSettingsState extends State<ProfileSettings> {
                 style: Theme.of(context)
                     .textTheme
                     .bodyLarge
-                    ?.copyWith(fontSize: 18),
+                    ?.copyWith(fontSize: AppFontSize.lg),
                 decoration: InputDecoration(
                     filled: true,
                     fillColor: p.surface,
@@ -325,6 +327,10 @@ class _ProfileSettingsState extends State<ProfileSettings> {
                         onTap: () => openSettings(
                             context, const ForgotPasswordScreen())),
                 ],
+                if (AppScope.of(context).socialRepository case final social?)
+                  SettingsRow('Telefon nömrəsi',
+                      onTap: () =>
+                          openSettings(context, PhoneSettings(social: social))),
                 const SizedBox(height: 14),
                 if (auth is ApiAuthRepository && !auth.syncPostLoginWithServer)
                   Padding(

@@ -2,10 +2,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// Mounted over the quiz only while the checked answer is on screen.
 class AnswerStreakOverlay extends StatelessWidget {
-  const AnswerStreakOverlay({super.key, required this.run});
+  const AnswerStreakOverlay(
+      {super.key, required this.run, this.perfectFinish = false});
+
+  final bool perfectFinish;
 
   final int run;
 
@@ -13,6 +17,26 @@ class AnswerStreakOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (perfectFinish) {
+      if (MediaQuery.disableAnimationsOf(context)) {
+        return const SizedBox.shrink();
+      }
+      return IgnorePointer(
+        child: SafeArea(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: const Duration(milliseconds: 1040),
+            builder: (_, t, __) => t == 1
+                ? const SizedBox.shrink()
+                : CustomPaint(
+                    key: const ValueKey('perfect_finish_bolt'),
+                    painter: _Lightning(t, finish: true),
+                    child: const SizedBox.expand(),
+                  ),
+          ),
+        ),
+      );
+    }
     if (!isMilestone(run)) return const SizedBox.shrink();
     return IgnorePointer(
       child: _Celebration(key: ValueKey(run), run: run),
@@ -56,7 +80,7 @@ class _CelebrationState extends State<_Celebration>
     };
     final label = '${widget.run} ARDICIL DÜZ!';
     const style = TextStyle(
-      fontSize: 36,
+      fontSize: AppFontSize.xxl,
       fontWeight: FontWeight.w700,
       letterSpacing: .4,
       height: 1.2,
@@ -136,7 +160,9 @@ class _CelebrationState extends State<_Celebration>
 }
 
 class _Lightning extends CustomPainter {
-  const _Lightning(this.phase);
+  const _Lightning(this.phase, {this.finish = false});
+
+  final bool finish;
 
   final double phase;
 
@@ -147,35 +173,50 @@ class _Lightning extends CustomPainter {
     final paint = Paint()..color = const Color(0xffffda49);
     // Trace the bolt upwards, then pull its tail away from the answer.
     final path = Path();
-    const bends = [0.0, .06, -.14, -.08, .08, -.07, .02];
+    final bends = finish
+        ? const [0.0, .07, -.03, .04, -.08, .035, -.02, .056, .015]
+        : const [0.0, .06, -.14, -.08, .08, -.07, .02];
     for (var i = 0; i < bends.length; i++) {
       final x = center.dx + width * bends[i];
-      final y = size.height * (.91 - .135 * i);
+      final y = finish
+          ? size.height - 72 - (size.height - 110) * i / (bends.length - 1)
+          : size.height * (.91 - .135 * i);
       if (i == 0) {
         path.moveTo(x, y);
       } else {
         path.lineTo(x, y);
       }
     }
+    final strike = finish ? const Interval(.05, .65).transform(phase) : phase;
     final metric = path.computeMetrics().first;
     final bolt = metric.extractPath(
-      metric.length * const Interval(.42, 1).transform(phase),
-      metric.length * const Interval(0, .32).transform(phase),
+      metric.length * const Interval(.42, 1).transform(strike),
+      metric.length * const Interval(0, .32).transform(strike),
     );
+    if (finish && strike > 0 && strike < 1) {
+      canvas.drawPath(
+          bolt,
+          Paint()
+            ..color = const Color(0x88ff9020)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 32 * math.sin(math.pi * strike)
+            ..strokeJoin = StrokeJoin.round);
+    }
     paint
       ..style = PaintingStyle.stroke
       ..strokeJoin = StrokeJoin.bevel
-      ..strokeWidth = 3 + 10 * math.sin(math.pi * phase);
+      ..strokeWidth = 3 + (finish ? 20 : 10) * math.sin(math.pi * strike);
     canvas.drawPath(bolt, paint);
     canvas.drawPath(
         bolt,
         paint
           ..color = const Color(0xfffff4b0)
-          ..strokeWidth = 2);
+          ..strokeWidth = finish ? 6 : 2);
 
     paint
       ..style = PaintingStyle.fill
-      ..color = const Color(0xffffc322);
+      ..color =
+          const Color(0xffffc322).withValues(alpha: finish ? 1 - phase : 1);
     for (var i = 0; i < 12; i++) {
       final angle = (i + .5) * math.pi / 6;
       final offset = Offset.fromDirection(angle, width * (.22 + .27 * phase));
@@ -196,5 +237,6 @@ class _Lightning extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_Lightning oldDelegate) => phase != oldDelegate.phase;
+  bool shouldRepaint(_Lightning oldDelegate) =>
+      phase != oldDelegate.phase || finish != oldDelegate.finish;
 }

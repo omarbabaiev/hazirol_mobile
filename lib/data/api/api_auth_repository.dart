@@ -14,6 +14,7 @@ import 'package:hazirol_mobile/core/network/api_constants.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/core/network/json_read.dart';
 import 'package:hazirol_mobile/core/network/jwt_claims.dart';
+import 'package:hazirol_mobile/core/network/notification_route.dart';
 import 'package:hazirol_mobile/data/models/exam_track.dart';
 import 'package:hazirol_mobile/data/models/question.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
@@ -2117,6 +2118,13 @@ class ApiAuthRepository extends ChangeNotifier implements AuthRepository {
           return;
         }
         notifyListeners();
+      }
+      if (_currentUser != null) {
+        await NotificationPreferencesStore.mergeRemote(
+          _store,
+          _currentUser!.id,
+          json,
+        );
       }
       final enabled = jBool(json['streak'], _currentUser!.remindersEnabled);
       if (enabled != _currentUser!.remindersEnabled) {

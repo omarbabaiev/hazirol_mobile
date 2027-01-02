@@ -155,7 +155,7 @@ void main() {
 
     await pumpBoard(tester, deps, theme: AppTheme.dark());
 
-    final divider = find.text('YÜKSƏLMƏ ZONASI · İLK 10');
+    final divider = find.text('YÜKSƏLMƏ ZONASI');
     expect(divider, findsOneWidget);
 
     final rank10Y = tester.getCenter(find.text('10')).dy;
@@ -174,8 +174,8 @@ void main() {
     expect(rank9Text.style?.color, AppPalette.dark.success);
     expect(rank10Text.style?.color, AppPalette.dark.success);
     expect(dividerText.style?.color, AppPalette.dark.success);
-    expect(rank11Text.style?.color, AppPalette.dark.muted);
-    expect(rank12Text.style?.color, AppPalette.dark.muted);
+    expect(rank11Text.style?.color, AppColors.iziOrange);
+    expect(rank12Text.style?.color, AppColors.iziOrange);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -191,7 +191,7 @@ void main() {
     await pumpBoard(tester, deps, theme: AppTheme.dark());
 
     expect(
-      tester.widget<Text>(find.text('YÜKSƏLMƏ ZONASI · İLK 10')).style?.color,
+      tester.widget<Text>(find.text('YÜKSƏLMƏ ZONASI')).style?.color,
       AppPalette.dark.success,
     );
     expect(
@@ -200,7 +200,7 @@ void main() {
     );
     expect(
       tester.widget<Text>(find.text('11')).style?.color,
-      AppPalette.dark.muted,
+      AppColors.iziOrange,
     );
 
     await tester.pumpWidget(const SizedBox.shrink());
@@ -231,7 +231,7 @@ void main() {
 
     await pumpBoard(tester, deps);
 
-    final dividerY = tester.getCenter(find.text('YÜKSƏLMƏ ZONASI · İLK 10')).dy;
+    final dividerY = tester.getCenter(find.text('YÜKSƏLMƏ ZONASI')).dy;
     final tiedRankY = tester.getCenter(find.text('İstifadəçi 10B')).dy;
     final belowRankY = tester.getCenter(find.text('İstifadəçi 11')).dy;
 
@@ -252,7 +252,7 @@ void main() {
 
     await pumpBoard(tester, deps);
 
-    final divider = find.text('YÜKSƏLMƏ ZONASI · İLK 10');
+    final divider = find.text('YÜKSƏLMƏ ZONASI');
     expect(divider, findsOneWidget);
     expect(
       tester.getCenter(divider).dy,
@@ -275,7 +275,7 @@ void main() {
 
     await pumpBoard(tester, deps);
 
-    final dividerY = tester.getCenter(find.text('YÜKSƏLMƏ ZONASI · İLK 10')).dy;
+    final dividerY = tester.getCenter(find.text('YÜKSƏLMƏ ZONASI')).dy;
     final fifthY = tester.getCenter(find.text('İstifadəçi 5')).dy;
     final myRankY = tester.getCenter(find.text('15')).dy;
 
@@ -301,6 +301,64 @@ void main() {
 
     expect(find.textContaining('YÜKSƏLMƏ ZONASI'), findsNothing);
     expect(find.text('DÜŞMƏ ZONASI · SON 5'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Highlights current user tile in promotion zone', (tester) async {
+    final promoDeps = await buildDeps(
+      board: LeaderboardBoardData(
+        period: LeaderboardPeriod.weekly,
+        myRankTier: 'GOLD',
+        promotionZoneSize: 5,
+        demotionZoneSize: 3,
+        entries: makeEntries(10, meId: 'u2'),
+      ),
+    );
+    await pumpBoard(tester, promoDeps);
+    final promoName = tester.widget<Text>(find.text('İstifadəçi 2'));
+    final promoXp = tester.widget<Text>(find.text('980 XP'));
+    final promoTile = tester.widget<Material>(
+      find
+          .ancestor(
+            of: find.text('İstifadəçi 2'),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    expect(promoTile.color, const Color(0xFF202F36));
+    expect(promoName.style?.color, AppPalette.dark.success);
+    expect(promoXp.style?.color, AppPalette.dark.success);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Highlights current user tile in demotion zone', (tester) async {
+    final demoDeps = await buildDeps(
+      board: LeaderboardBoardData(
+        period: LeaderboardPeriod.weekly,
+        myRankTier: 'GOLD',
+        promotionZoneSize: 3,
+        demotionZoneSize: 3,
+        entries: makeEntries(10, meId: 'u9'),
+      ),
+    );
+    await pumpBoard(tester, demoDeps);
+    final demoName = tester.widget<Text>(find.text('İstifadəçi 9'));
+    final demoXp = tester.widget<Text>(find.text('910 XP'));
+    final demoRank = tester.widget<Text>(find.text('9'));
+    final demoTile = tester.widget<Material>(
+      find
+          .ancestor(
+            of: find.text('İstifadəçi 9'),
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    expect(demoTile.color, const Color(0xFF202F36));
+    expect(demoName.style?.color, AppPalette.dark.error);
+    expect(demoXp.style?.color, AppPalette.dark.error);
+    expect(demoRank.style?.color, AppPalette.dark.error);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -389,7 +447,7 @@ void main() {
       textScale: 1.6,
     );
 
-    final divider = find.text('YÜKSƏLMƏ ZONASI · İLK 10');
+    final divider = find.text('YÜKSƏLMƏ ZONASI');
     await tester.scrollUntilVisible(
       divider,
       200,

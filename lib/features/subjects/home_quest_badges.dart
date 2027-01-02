@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_press.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 class HomeQuestBadges extends StatelessWidget {
   const HomeQuestBadges({
@@ -87,10 +89,28 @@ class _QuestBadge extends StatefulWidget {
 }
 
 class _QuestBadgeState extends State<_QuestBadge> {
+  late final TactilePressController _pressController;
   bool _pressed = false;
 
+  @override
+  void initState() {
+    super.initState();
+    _pressController = TactilePressController(onChanged: _press);
+  }
+
+  @override
+  void dispose() {
+    _pressController.dispose();
+    super.dispose();
+  }
+
   void _press(bool value) {
-    if (_pressed != value) setState(() => _pressed = value);
+    if (_pressed == value) return;
+    if (mounted) {
+      setState(() => _pressed = value);
+    } else {
+      _pressed = value;
+    }
   }
 
   @override
@@ -157,7 +177,7 @@ class _QuestBadgeState extends State<_QuestBadge> {
           widget.label,
           maxLines: 1,
           style: Theme.of(context).textTheme.labelMedium?.copyWith(
-            fontSize: 13,
+            fontSize: AppFontSize.sm,
             height: 1.15,
             fontWeight: FontWeight.w700,
             color: AppColors.darkBackground,
@@ -180,37 +200,41 @@ class _QuestBadgeState extends State<_QuestBadge> {
             },
           ),
         },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: (_) => _press(true),
-          onTapUp: (_) => _press(false),
-          onTapCancel: () => _press(false),
-          onTap: () {
-            AppHaptics.light();
-            widget.onTap();
-          },
-          child: ExcludeSemantics(
-            child: SizedBox(
-              width: width,
-              height: width + 15,
-              child: AnimatedSlide(
-                offset: Offset(0, _pressed ? 3 / (width + 15) : 0),
-                duration: reduceMotion
-                    ? Duration.zero
-                    : const Duration(milliseconds: 80),
-                curve: Curves.easeOut,
-                child: Stack(
-                  alignment: Alignment.topCenter,
-                  children: [
-                    medallion,
-                    Positioned(
-                      top: width - 10,
-                      left: 1,
-                      right: 1,
-                      height: 22,
-                      child: counter,
-                    ),
-                  ],
+        child: TactilePressListener(
+          controller: _pressController,
+          enabled: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapCancel: _pressController.cancel,
+            onTap: () {
+              AppHaptics.light();
+              widget.onTap();
+            },
+            child: ExcludeSemantics(
+              child: SizedBox(
+                width: width,
+                height: width + 15,
+                child: AnimatedSlide(
+                  offset: Offset(0, _pressed ? 3 / (width + 15) : 0),
+                  duration: TactilePressController.animationDuration(
+                    pressed: _pressed,
+                    reduceMotion: reduceMotion,
+                    up: const Duration(milliseconds: 80),
+                  ),
+                  curve: Curves.easeOut,
+                  child: Stack(
+                    alignment: Alignment.topCenter,
+                    children: [
+                      medallion,
+                      Positioned(
+                        top: width - 10,
+                        left: 1,
+                        right: 1,
+                        height: 22,
+                        child: counter,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/network_image_view.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// Tiny question option DTO for rendering auto-generated question image cards.
 class QuestionCardOption {
@@ -258,7 +259,7 @@ class QuestionCardSurface extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Color(0xFFB35E00),
-                    fontSize: 13,
+                    fontSize: AppFontSize.sm,
                     fontWeight: FontWeight.w800,
                     fontFamily: 'IziRounded',
                   ),
@@ -268,7 +269,7 @@ class QuestionCardSurface extends StatelessWidget {
                 'İzi',
                 style: TextStyle(
                   color: AppColors.iziOrange,
-                  fontSize: 18,
+                  fontSize: AppFontSize.lg,
                   fontWeight: FontWeight.w900,
                   fontFamily: 'IziRounded',
                 ),
@@ -294,7 +295,7 @@ class QuestionCardSurface extends StatelessWidget {
                   prompt,
                   style: const TextStyle(
                     color: AppColors.lightText,
-                    fontSize: 16,
+                    fontSize: AppFontSize.md,
                     height: 1.32,
                     fontWeight: FontWeight.w700,
                     fontFamily: 'IziRounded',
@@ -340,7 +341,7 @@ class QuestionCardSurface extends StatelessWidget {
                               opt.label,
                               style: const TextStyle(
                                 color: AppColors.lightText,
-                                fontSize: 13,
+                                fontSize: AppFontSize.sm,
                                 fontWeight: FontWeight.w900,
                                 fontFamily: 'IziRounded',
                               ),
@@ -352,7 +353,7 @@ class QuestionCardSurface extends StatelessWidget {
                               opt.text,
                               style: const TextStyle(
                                 color: AppColors.lightText,
-                                fontSize: 14,
+                                fontSize: AppFontSize.sm,
                                 height: 1.25,
                                 fontWeight: FontWeight.w600,
                                 fontFamily: 'IziRounded',

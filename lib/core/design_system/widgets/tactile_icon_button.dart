@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_press.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
@@ -39,14 +40,39 @@ class TactileIconButton extends StatefulWidget {
 
 class _TactileIconButtonState extends State<TactileIconButton> {
   static const double _lipHeight = 3;
+  late final TactilePressController _press;
   bool _isPressed = false;
   bool _isFocused = false;
 
   bool get _isEnabled => widget.onPressed != null;
 
+  @override
+  void initState() {
+    super.initState();
+    _press = TactilePressController(onChanged: _setPressed);
+  }
+
+  @override
+  void didUpdateWidget(covariant TactileIconButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_isEnabled && _isPressed) {
+      _press.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
   void _setPressed(bool next) {
     if (_isPressed == next) return;
-    setState(() => _isPressed = next);
+    if (mounted) {
+      setState(() => _isPressed = next);
+    } else {
+      _isPressed = next;
+    }
   }
 
   void _handleTap() {
@@ -100,21 +126,23 @@ class _TactileIconButtonState extends State<TactileIconButton> {
               },
             ),
           },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: _isEnabled ? (_) => _setPressed(true) : null,
-            onTapUp: _isEnabled ? (_) => _setPressed(false) : null,
-            onTapCancel: _isEnabled ? () => _setPressed(false) : null,
-            onTap: _isEnabled ? _handleTap : null,
-            child: SizedBox(
-              width: hitWidth,
-              height: hitHeight,
-              child: Center(
-                child: AnimatedContainer(
-                  duration: reduce
-                      ? Duration.zero
-                      : const Duration(milliseconds: 80),
-                  curve: Curves.easeOut,
+          child: TactilePressListener(
+            controller: _press,
+            enabled: _isEnabled,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapCancel: _isEnabled ? _press.cancel : null,
+              onTap: _isEnabled ? _handleTap : null,
+              child: SizedBox(
+                width: hitWidth,
+                height: hitHeight,
+                child: Center(
+                  child: AnimatedContainer(
+                    duration: TactilePressController.animationDuration(
+                      pressed: _isPressed,
+                      reduceMotion: reduce,
+                    ),
+                    curve: Curves.easeOut,
                   width: widget.size,
                   height: widget.size,
                   margin: EdgeInsets.only(top: topOffset, bottom: bottomLip),
@@ -143,6 +171,7 @@ class _TactileIconButtonState extends State<TactileIconButton> {
                   ),
                 ),
               ),
+            ),
             ),
           ),
         ),

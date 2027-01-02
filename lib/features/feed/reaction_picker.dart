@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/features/feed/feed_reaction.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// Wraps a feed post card (or reaction button) to support:
 /// - **Double-tap anywhere** -> quick like (`FeedReaction.love`)
@@ -286,7 +287,7 @@ class _ReactionItem extends StatelessWidget {
                   maxLines: 1,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 11,
+                    fontSize: AppFontSize.xs,
                     fontWeight: FontWeight.w800,
                     decoration: TextDecoration.none,
                   ),
@@ -327,7 +328,7 @@ class _ReactionItem extends StatelessWidget {
               child: Text(
                 reaction.emoji,
                 style: const TextStyle(
-                  fontSize: 25,
+                  fontSize: AppFontSize.xl,
                   decoration: TextDecoration.none,
                 ),
               ),
@@ -382,7 +383,7 @@ class ReactionSummaryPills extends StatelessWidget {
                 ),
                 child: Text(
                   items[i].emoji,
-                  style: const TextStyle(fontSize: 12),
+                  style: const TextStyle(fontSize: AppFontSize.xs),
                 ),
               ),
             ),

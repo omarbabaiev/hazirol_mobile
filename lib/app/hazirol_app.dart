@@ -1,5 +1,10 @@
 import '../features/profile/referral_result.dart';
+import '../features/profile/profile_invite.dart' show parseProfileDeepLink;
+import '../features/profile/public_profile_screen.dart';
+import '../data/api/api_social_repository.dart'
+    show SocialPerson, SocialPreferences;
 import '../core/network/push_notifications.dart';
+import '../features/notifications/notification_dispatcher.dart';
 import '../features/profile/weekly_report.dart';
 import '../features/profile/settings/subscription_notice.dart';
 import 'package:hazirol_mobile/features/onboarding/onboarding_controller.dart';
@@ -65,8 +70,76 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
   String? _checkedInUserId;
   bool _sessionAlertOpen = false;
   final _applyingReferrals = <String>{};
+  ({String? username, String? userId})? _pendingProfileLink;
+  bool _openingProfileLink = false;
   static const _unclaimedReferral = 'unclaimed_referral_link';
   static const _sessionHeartbeatInterval = Duration(seconds: 45);
+
+  void _handleDeepLink(String? route) {
+    _captureReferral(route);
+    final profileTarget = parseProfileDeepLink(route);
+    if (profileTarget != null) {
+      _pendingProfileLink = profileTarget;
+      unawaited(_openPendingProfileLink());
+    }
+  }
+
+  Future<void> _openPendingProfileLink() async {
+    final target = _pendingProfileLink;
+    if (target == null || _openingProfileLink) return;
+    final auth = dependencies.authRepository;
+    final social = dependencies.socialRepository;
+    if (!auth.isAuthenticated || social == null) return;
+    final nav = _navigatorKey.currentState;
+    if (nav == null) return;
+
+    _pendingProfileLink = null;
+    _openingProfileLink = true;
+    try {
+      final SocialPerson initial;
+      if (target.userId != null) {
+        initial = SocialPerson(userId: target.userId!, displayName: '');
+      } else {
+        final profile =
+            await social.getPublicProfileByUsername(target.username!);
+        initial = SocialPerson(
+          userId: profile.userId,
+          displayName: profile.displayName,
+          username: profile.username,
+          photoFileId: profile.photoFileId,
+          avatar: profile.avatar,
+          totalXp: profile.totalXp,
+          rankTier: profile.rankTier,
+          rankLabel: profile.rankLabel,
+          isFollowing: profile.isFollowing,
+          followsMe: profile.followsMe ?? false,
+          mutualFriendsCount: profile.mutualFriendsCount,
+        );
+      }
+      if (!mounted || !auth.isAuthenticated) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !auth.isAuthenticated) return;
+        _navigatorKey.currentState?.push(MaterialPageRoute<void>(
+          builder: (_) => PublicProfileScreen(social: social, initial: initial),
+        ));
+      });
+    } on ApiException catch (e) {
+      final overlay = _navigatorKey.currentState?.overlay;
+      if (overlay != null && overlay.mounted) {
+        showIziNotice(
+          overlay.context,
+          e.status == 404 ? 'Bu profil tapılmadı.' : e.message,
+        );
+      }
+    } catch (e) {
+      logIgnoredError('hazirol_app.open_profile_link', e);
+    } finally {
+      _openingProfileLink = false;
+      if (_pendingProfileLink != null && mounted && auth.isAuthenticated) {
+        unawaited(_openPendingProfileLink());
+      }
+    }
+  }
 
   void _captureReferral(String? route) {
     if (route == null || route.isEmpty) return;
@@ -218,10 +291,74 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.scheduleFrame();
   }
 
+  void _openPendingRoute() {
+    final pending = PushNotificationCoordinator.routeRequested.value;
+    if (pending == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final route = PushNotificationCoordinator.routeRequested.value;
+      final nav = _navigatorKey.currentState;
+      if (route == null ||
+          nav == null ||
+          !dependencies.authRepository.isAuthenticated) {
+        return;
+      }
+      PushNotificationCoordinator.routeRequested.value = null;
+      NotificationDispatcher.dispatch(
+        route,
+        navigator: nav,
+        dependencies: dependencies,
+      );
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
+
+  void _syncEnergyReminder() {
+    final push = PushNotificationCoordinator.active;
+    if (push == null) return;
+    final user = dependencies.authRepository.currentUser;
+    if (!dependencies.authRepository.isAuthenticated || user == null) {
+      unawaited(push.cancelScheduledExtras());
+      return;
+    }
+    final state = dependencies.energy.state;
+    final fullAt = state.isFull
+        ? null
+        : (state.fullAt ??
+            DateTime.now().add(state.timeUntilFull(DateTime.now(), state.interval)));
+    unawaited(push.syncEnergyFullReminder(
+      userId: user.id,
+      fullAt: fullAt,
+      isFull: state.isFull,
+    ));
+  }
+
+  void _bindPushActions() {
+    final push = PushNotificationCoordinator.active;
+    if (push == null) return;
+    push.onAcceptFriendStreak = (streakId) async {
+      final social = dependencies.socialRepository;
+      if (social == null || !dependencies.authRepository.isAuthenticated) {
+        return false;
+      }
+      try {
+        await social.acceptFriendStreak(streakId);
+        social.notifySocialChanged();
+        return true;
+      } catch (e) {
+        logIgnoredError('push.accept_friend_streak', e);
+        return false;
+      }
+    };
+  }
+
   @override
   void initState() {
     super.initState();
     PushNotificationCoordinator.weeklyRequested.addListener(_openWeekly);
+    PushNotificationCoordinator.routeRequested.addListener(_openPendingRoute);
+    dependencies.energy.addListener(_syncEnergyReminder);
+    _bindPushActions();
     WidgetsBinding.instance.addObserver(this);
     _bindIcon();
     dependencies.proPurchases.start();
@@ -230,7 +367,7 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
     if (auth is ApiAuthRepository) {
       auth.tokenChanges.addListener(_scheduleProactiveTokenRefresh);
     }
-    _captureReferral(
+    _handleDeepLink(
         WidgetsBinding.instance.platformDispatcher.defaultRouteName);
     _checkInIfSessionChanged();
     _scheduleProactiveTokenRefresh();
@@ -261,6 +398,17 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
     _checkInIfSessionChanged();
     _scheduleProactiveTokenRefresh();
     _startSessionHeartbeat();
+  }
+
+  @override
+  Future<bool> didPushRouteInformation(RouteInformation routeInformation) {
+    final location = routeInformation.uri.toString();
+    if (parseProfileDeepLink(location) != null) {
+      _handleDeepLink(location);
+      return Future.value(true);
+    }
+    _captureReferral(location);
+    return super.didPushRouteInformation(routeInformation);
   }
 
   @override
@@ -461,12 +609,15 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
       () => _checkIn(refreshProgress: true),
     );
     unawaited(_applyPendingReferral());
+    unawaited(_openPendingProfileLink());
     dependencies.rewards.checkIn().catchError((Object error) {
       if (kDebugMode) {
         debugPrint('Daily check-in failed: $error');
       }
     });
     dependencies.energy.sync();
+    _bindPushActions();
+    _syncEnergyReminder();
     unawaited(dependencies.studyPreferences.syncFromRemote());
     if (refreshProgress &&
         dependencies.progressRepository is ApiProgressRepository) {
@@ -480,6 +631,12 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     PushNotificationCoordinator.weeklyRequested.removeListener(_openWeekly);
+    PushNotificationCoordinator.routeRequested
+        .removeListener(_openPendingRoute);
+    dependencies.energy.removeListener(_syncEnergyReminder);
+    if (PushNotificationCoordinator.active?.onAcceptFriendStreak != null) {
+      PushNotificationCoordinator.active?.onAcceptFriendStreak = null;
+    }
     _midnight?.cancel();
     _tokenRefresh?.cancel();
     _sessionHeartbeat?.cancel();
@@ -506,7 +663,10 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
         ]),
         builder: (context, _) {
           final isAuthenticated = dependencies.authRepository.isAuthenticated;
-          if (isAuthenticated) _openWeekly();
+          if (isAuthenticated) {
+            _openWeekly();
+            _openPendingRoute();
+          }
           final rewardState = dependencies.rewards.state;
           final goalTarget = rewardState
               .goalFor(
@@ -523,7 +683,7 @@ class _HazirolAppState extends State<HazirolApp> with WidgetsBindingObserver {
             title: 'HazırOl',
             initialRoute: '/',
             onGenerateRoute: (settings) {
-              _captureReferral(settings.name);
+              _handleDeepLink(settings.name);
               WidgetsBinding.instance.addPostFrameCallback(
                 (_) => _navigatorKey.currentState
                     ?.popUntil((route) => route.isFirst),

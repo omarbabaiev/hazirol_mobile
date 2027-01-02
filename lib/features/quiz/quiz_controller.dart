@@ -147,6 +147,13 @@ class QuizController extends ChangeNotifier {
       _nextIndex >= _questions.length &&
       _retryQueue.isEmpty;
 
+  // Retries can complete the bar but never change the first-pass score.
+  bool get isPerfectFinish =>
+      isLastQuestion &&
+      !_inRetryPhase &&
+      isCurrentCorrect &&
+      currentRun == _questions.length;
+
   bool get isCurrentCorrect {
     if (!_isChecked || currentQuestion == null) return false;
     final check = _serverChecks[currentQuestion!.id];

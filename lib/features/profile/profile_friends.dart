@@ -1,15 +1,22 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoPageRoute;
 import 'package:flutter/material.dart';
+import 'package:flutter_contacts/flutter_contacts.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/app_logger.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_follow_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_panel_skeletons.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_icon_button.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_press.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/data/api/api_social_repository.dart';
 import 'package:hazirol_mobile/data/models/user_session.dart';
@@ -17,11 +24,18 @@ import 'package:hazirol_mobile/data/repositories/leaderboard_repository.dart';
 import 'package:hazirol_mobile/features/feed/api_feed_view.dart'
     show openPublicUserProfile;
 import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import 'phone_hash.dart';
 import 'profile_invite.dart';
 import 'profile_typography.dart';
 import 'settings/course_settings.dart';
+import 'settings/phone_settings.dart';
 import 'settings/settings_widgets.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
+
+part 'friend_discovery.dart';
+part 'friend_contacts.dart';
 
 String _handle(SocialPerson person) {
   final name = person.username.trim().replaceFirst(RegExp('^@'), '');
@@ -88,7 +102,7 @@ class _ProfileFriendsState extends State<ProfileFriends> {
                       child: DefaultTextStyle.merge(
                           style: TextStyle(
                               fontWeight: FontWeight.w700,
-                              fontSize: 18,
+                              fontSize: AppFontSize.lg,
                               color: p.ink),
                           child: value))),
               const SizedBox(height: 3),
@@ -96,7 +110,7 @@ class _ProfileFriendsState extends State<ProfileFriends> {
                   fit: BoxFit.scaleDown,
                   child: Text(label,
                       style: TextStyle(
-                          fontSize: 14,
+                          fontSize: AppFontSize.sm,
                           fontWeight: FontWeight.w600,
                           color: p.muted))),
             ])));
@@ -104,13 +118,7 @@ class _ProfileFriendsState extends State<ProfileFriends> {
     return ListenableBuilder(
         listenable: people,
         builder: (context, _) {
-          final entries = people.entries
-              .where((e) =>
-                  people.visible(e) &&
-                  !people.follows(e) &&
-                  !people.hidden.contains(e.userId))
-              .take(8)
-              .toList();
+          final entries = people.suggestions.take(8).toList();
           final count = people.social != null
               ? (people.followingCount ?? widget.user.followingCount)
               : AppScope.of(context)
@@ -174,7 +182,7 @@ class _ProfileFriendsState extends State<ProfileFriends> {
                   child: Text(
                     msg,
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: p.muted, fontSize: 13),
+                    style: TextStyle(color: p.muted, fontSize: AppFontSize.sm),
                   ),
                 ),
             ],
@@ -191,71 +199,20 @@ class _ProfileFriendsState extends State<ProfileFriends> {
                     Icon(Icons.chevron_right_rounded, color: p.muted)
                   ])),
               const SizedBox(height: 12),
-              SingleChildScrollView(
+              Align(
+                alignment: Alignment.centerLeft,
+                child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
-                  child: Row(children: [
-                    for (final e in entries)
-                      Container(
-                          width: 156,
-                          margin: const EdgeInsets.only(right: 12),
-                          decoration: BoxDecoration(
-                              color: p.surface,
-                              borderRadius: BorderRadius.circular(18)),
-                          child: Stack(children: [
-                            Padding(
-                                padding:
-                                    const EdgeInsets.fromLTRB(12, 16, 12, 14),
-                                child: Column(children: [
-                                  InkWell(
-                                      borderRadius: BorderRadius.circular(12),
-                                      onTap: people.social == null ||
-                                              people.busy.contains(e.userId)
-                                          ? null
-                                          : () => openPublicUserProfile(
-                                              context,
-                                              people.social!,
-                                              e.copyWith(
-                                                  isFollowing:
-                                                      people.follows(e))),
-                                      child: Column(children: [
-                                        _Avatar(e, size: 76),
-                                        const SizedBox(height: 10),
-                                        Text(e.displayName,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: Theme.of(context)
-                                                .textTheme
-                                                .titleMedium),
-                                        if (_handle(e).isNotEmpty)
-                                          Text(_handle(e),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(color: p.muted)),
-                                      ])),
-                                  Text('${e.totalXp} XP',
-                                      style: TextStyle(
-                                          color: p.muted,
-                                          fontWeight: FontWeight.w500)),
-                                  const SizedBox(height: 10),
-                                  TactileButton(
-                                      label: 'İzlə',
-                                      height: 38,
-                                      onPressed: people.busy.contains(e.userId)
-                                          ? null
-                                          : () => people.toggle(context, e)),
-                                ])),
-                            Positioned(
-                                right: 0,
-                                top: 0,
-                                child: IconButton(
-                                    tooltip: 'Gizlət',
-                                    onPressed: people.hiding
-                                        ? null
-                                        : () => people.hide(context, e.userId),
-                                    icon: Icon(Icons.close_rounded,
-                                        color: p.muted, size: 19))),
-                          ])),
-                  ])),
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final e in entries)
+                        _SuggestionCard(people, e, key: ValueKey(e.userId)),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ]);
         });
@@ -266,16 +223,15 @@ Future<void> showFriendSearch(
   BuildContext context, {
   bool openFollowing = false,
 }) async {
-  final deps = AppScope.of(context);
+  final deps = AppScope.maybeOf(context);
+  if (deps == null) return;
   final user = deps.authRepository.currentUser;
   if (user == null) return;
   final people = _People(deps, user)..load();
-  final route = MaterialPageRoute<void>(
-    builder: (_) => _FindFriends(
-      people,
-      initial: openFollowing ? _ListKind.following : _ListKind.all,
-    ),
-  );
+  final route = openFollowing
+      ? MaterialPageRoute<void>(
+          builder: (_) => _FindFriends(people, initial: _ListKind.following))
+      : _friendRoute(context, _FriendDiscovery(people), modal: true);
   await Navigator.push(context, route);
   await route.completed;
   people.dispose();
@@ -303,11 +259,15 @@ class _People extends ChangeNotifier {
   String? errorMessage, countsError;
   final busy = <String>{};
   List<SocialPerson> entries = [];
+  SocialConfig config = const SocialConfig();
   int? followingCount, followerCount;
   bool loading = true, failed = false, disposed = false;
   int _request = 0, _countRequest = 0;
   bool _publishing = false;
   bool get isPublishing => _publishing;
+
+  Iterable<SocialPerson> get suggestions => entries
+      .where((e) => visible(e) && !follows(e) && !hidden.contains(e.userId));
 
   bool follows(SocialPerson e) =>
       _signals[e.userId]?.value ?? _overrides[e.userId] ?? e.isFollowing;
@@ -367,6 +327,7 @@ class _People extends ChangeNotifier {
       if (api != null) {
         if (loadCounts) unawaited(_counts(api));
         unawaited(_syncHidden(api));
+        unawaited(_loadConfig(api));
         final list = await api.getSuggestions();
         if (disposed || request != _request) return;
         entries = {
@@ -449,6 +410,17 @@ class _People extends ChangeNotifier {
     }
   }
 
+  Future<void> _loadConfig(ApiSocialRepository api) async {
+    try {
+      final fetched = await api.getSocialConfig();
+      if (disposed) return;
+      config = fetched;
+      notifyListeners();
+    } catch (e) {
+      logIgnoredError('profile.social_config', e);
+    }
+  }
+
   Future<void> _syncHidden(ApiSocialRepository api) async {
     try {
       final remote = await api.getHiddenSuggestions();
@@ -510,7 +482,9 @@ enum _ListKind {
 }
 
 class _FindFriends extends StatefulWidget {
-  const _FindFriends(this.people, {this.initial = _ListKind.all});
+  const _FindFriends(this.people,
+      {this.initial = _ListKind.all, this.discovery = false});
+  final bool discovery;
   final _ListKind initial;
   final _People people;
   @override
@@ -600,11 +574,11 @@ class _FindFriendsState extends State<_FindFriends> {
   }
 
   Widget _row(BuildContext context, SocialPerson e) {
-    final p = context.palette;
     final follows = people.follows(e);
     final followsMe = e.followsMe || kind == _ListKind.followers;
     final busy = people.busy.contains(e.userId);
     final api = people.social;
+    if (widget.discovery) return _SuggestedRow(people, e);
     return ListTile(
         key: ValueKey(e.userId),
         contentPadding: EdgeInsets.zero,
@@ -616,24 +590,16 @@ class _FindFriendsState extends State<_FindFriends> {
         title: Text(e.displayName),
         subtitle: Text([
           if (_handle(e).isNotEmpty) _handle(e),
+          if (e.mutualFriendsCount > 0) '${e.mutualFriendsCount} ortaq dost',
           '${e.totalXp} XP',
           if (followsMe) follows ? 'Qarşılıqlı izləyirsiniz' : 'Səni izləyir',
         ].join(' · ')),
-        trailing: busy
-            ? const SizedBox.square(
-                dimension: 22, child: CircularProgressIndicator(strokeWidth: 2))
-            : IconButton(
-                tooltip: follows
-                    ? 'İzləməni dayandır'
-                    : followsMe
-                        ? 'Qarşılıqlı izlə'
-                        : 'İzlə',
-                onPressed: () => people.toggle(context, e),
-                icon: Icon(
-                    follows
-                        ? Icons.person_remove_alt_1_rounded
-                        : Icons.person_add_alt_1_rounded,
-                    color: follows ? p.muted : p.primary)));
+        trailing: IziFollowIconButton(
+          following: follows,
+          followsMe: followsMe,
+          busy: busy,
+          onPressed: () => people.toggle(context, e),
+        ));
   }
 
   @override
@@ -641,15 +607,23 @@ class _FindFriendsState extends State<_FindFriends> {
     final p = context.palette;
     return Scaffold(
         appBar: AppBar(
-            leading:
-                const IziCloseButton(key: Key('find_friends_close_button')),
+            leading: widget.discovery
+                ? const BackButton()
+                : const IziCloseButton(key: Key('find_friends_close_button')),
             title: const Text('Dost tap'),
-            centerTitle: true),
+            centerTitle: true,
+            bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(2),
+                child: Divider(height: 2, thickness: 2, color: p.border))),
         body: SafeArea(
             child: ListenableBuilder(
                 listenable: people,
                 builder: (context, _) {
-                  final source = _paged ? _items.values : people.entries;
+                  final source = _paged
+                      ? _items.values
+                      : widget.discovery && query.isEmpty
+                          ? people.suggestions
+                          : people.entries;
                   final needle = normalize(query);
                   final results = source
                       .where((e) =>
@@ -664,63 +638,105 @@ class _FindFriendsState extends State<_FindFriends> {
                       .toList();
                   final loading = _paged ? _loading : people.loading;
                   final failed = _paged ? _failed : people.failed;
-                  return ListView(
+                  final search = TextField(
+                    onChanged: (s) {
+                      query = s.trim();
+                      if (kind == _ListKind.all) {
+                        _reload();
+                      } else {
+                        setState(() {});
+                      }
+                    },
+                    decoration: InputDecoration(
+                      hintText: _remote
+                          ? 'Ad və ya istifadəçi adı'
+                          : 'Ada görə axtar',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      prefixIconColor: p.muted,
+                      hintStyle: TextStyle(color: p.muted),
+                      filled: true,
+                      fillColor: p.surface,
+                      border: OutlineInputBorder(
+                        borderSide: BorderSide(color: p.border, width: 1.8),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: p.border, width: 1.8),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: p.primary, width: 2),
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                      ),
+                    ),
+                  );
+                  final list = ListView(
                       padding: const EdgeInsets.all(20),
                       keyboardDismissBehavior:
                           ScrollViewKeyboardDismissBehavior.onDrag,
                       children: [
-                        TactileButton(
-                            label: 'Tətbiqi paylaş',
-                            icon: Icons.qr_code_rounded,
-                            onPressed: () => showInvite(context, people.user)),
-                        const SizedBox(height: 24),
-                        Text(_remote ? 'İstifadəçilər' : 'Nümunə reytinq',
-                            style: Theme.of(context).textTheme.titleLarge),
-                        const SizedBox(height: 12),
-                        TextField(
-                            onChanged: (s) {
-                              query = s.trim();
-                              if (kind == _ListKind.all) {
-                                _reload();
-                              } else {
-                                setState(() {});
-                              }
-                            },
-                            decoration: InputDecoration(
-                                hintText: _remote
-                                    ? 'Ad və ya istifadəçi adı'
-                                    : 'Ada görə axtar',
-                                prefixIcon: const Icon(Icons.search_rounded),
-                                filled: true,
-                                fillColor: p.surface,
-                                border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(16)))),
-                        const SizedBox(height: 10),
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: Row(children: [
-                            for (final tab in _ListKind.values)
-                              if (_remote || tab != _ListKind.followers)
-                                Padding(
-                                  padding: const EdgeInsets.only(right: 8),
-                                  child: ChoiceChip(
-                                      showCheckmark: false,
-                                      label: Text(tab.label),
-                                      selected: kind == tab,
-                                      onSelected: (_) {
-                                        if (kind == tab) return;
-                                        kind = tab;
-                                        _reload();
-                                      }),
-                                )
-                          ]),
-                        ),
-                        if (!_remote)
-                          Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              child: Text(
-                                  'İzləmə siyahın bu cihazda saxlanılır.',
-                                  style: TextStyle(color: p.muted))),
+                        if (widget.discovery) ...[
+                          if (query.isEmpty)
+                            Text('Tanıya biləcəyin şəxslər',
+                                style: Theme.of(context).textTheme.titleLarge),
+                        ] else ...[
+                          TactileButton(
+                              label: 'Tətbiqi paylaş',
+                              icon: Icons.qr_code_rounded,
+                              onPressed: () =>
+                                  showInvite(context, people.user)),
+                          const SizedBox(height: 24),
+                          Text(_remote ? 'İstifadəçilər' : 'Nümunə reytinq',
+                              style: Theme.of(context).textTheme.titleLarge),
+                          const SizedBox(height: 12),
+                          search,
+                          const SizedBox(height: 10),
+                          SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(children: [
+                              for (final tab in _ListKind.values)
+                                if (_remote || tab != _ListKind.followers)
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 8),
+                                    child: ChoiceChip(
+                                        showCheckmark: false,
+                                        selectedColor: p.primaryTint,
+                                        backgroundColor: p.surface,
+                                        side: BorderSide(
+                                          color: kind == tab
+                                              ? p.primary
+                                              : p.border,
+                                          width: kind == tab ? 1.8 : 1.5,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            AppRadius.sm,
+                                          ),
+                                        ),
+                                        labelStyle: TextStyle(
+                                          color: kind == tab
+                                              ? p.primary
+                                              : p.muted,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                        label: Text(tab.label),
+                                        selected: kind == tab,
+                                        onSelected: (_) {
+                                          if (kind == tab) return;
+                                          kind = tab;
+                                          _reload();
+                                        }),
+                                  )
+                            ]),
+                          ),
+                          if (!_remote)
+                            Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                child: Text(
+                                    'İzləmə siyahın bu cihazda saxlanılır.',
+                                    style: TextStyle(color: p.muted))),
+                        ],
                         for (final e in results) _row(context, e),
                         if (loading)
                           const IziListSkeleton(rows: 4, compact: true)
@@ -737,7 +753,8 @@ class _FindFriendsState extends State<_FindFriends> {
                                       ? 'İstifadəçilər yüklənmədi.'
                                       : 'Reytinq yüklənmədi.',
                                   textAlign: TextAlign.center,
-                                  style: Theme.of(context).textTheme.titleMedium,
+                                  style:
+                                      Theme.of(context).textTheme.titleMedium,
                                 ),
                                 if ((_paged
                                         ? _errorMessage
@@ -757,7 +774,8 @@ class _FindFriendsState extends State<_FindFriends> {
                                     label: const Text('Yenidən cəhd et')),
                               ],
                             ),
-                          ) else if (_more)
+                          )
+                        else if (_more)
                           TextButton(
                               onPressed: _loadPage,
                               child: const Text('Daha çox göstər'))
@@ -779,6 +797,13 @@ class _FindFriendsState extends State<_FindFriends> {
                                   _ListKind.all => 'İstifadəçi tapılmadı.',
                                 })
                       ]);
+                  if (!widget.discovery) return list;
+                  return Column(children: [
+                    Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                        child: search),
+                    Expanded(child: list),
+                  ]);
                 })));
   }
 }

@@ -5,6 +5,7 @@ import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 enum QuizCheckpoint {
   five(5, MascotMood.highFive, Sfx.checkpoint5),
@@ -101,7 +102,7 @@ class IziCheckpoint extends StatelessWidget {
                                                     color:
                                                         palette.successShadow,
                                                     fontWeight: FontWeight.w900,
-                                                    fontSize: 20))),
+                                                    fontSize: AppFontSize.lg))),
                                     ])))),
                     Padding(
                         padding: const EdgeInsets.all(20),

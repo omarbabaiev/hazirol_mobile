@@ -1,7 +1,6 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/app_logger.dart';
@@ -11,12 +10,11 @@ import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/subject_visuals.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_follow_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_refresh_scroll_view.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/izi_share.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_skeleton.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/network_image_view.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/tactile_icon_button.dart';
 import 'package:hazirol_mobile/core/network/api_constants.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
@@ -36,7 +34,7 @@ import 'package:hazirol_mobile/features/profile/collection_screen.dart';
 import 'package:hazirol_mobile/features/profile/medal_detail_screen.dart';
 import 'package:hazirol_mobile/features/profile/profile_invite.dart';
 import 'package:hazirol_mobile/features/profile/profile_typography.dart';
-import 'package:phosphor_icons/phosphor_icons.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 String _memberSince(int year) {
   final suffix = switch (year % 10) {
@@ -57,23 +55,6 @@ String _formatHandle(String raw) {
   final clean = raw.trim().replaceFirst(RegExp('^@'), '');
   if (clean.isEmpty || clean.contains('@')) return '';
   return '@$clean';
-}
-
-String _publicShareLink(SocialPerson person, PublicUserProfile? profile) {
-  final path = profile?.sharePath?.trim();
-  if (path != null && path.isNotEmpty) {
-    if (path.startsWith('http://') || path.startsWith('https://')) {
-      return path;
-    }
-    return Uri.https('hazirol.az', path.startsWith('/') ? path : '/$path')
-        .toString();
-  }
-  final handle = _formatHandle(profile?.username ?? person.username)
-      .replaceFirst('@', '');
-  if (handle.isNotEmpty) {
-    return Uri.https('hazirol.az', '/u/$handle').toString();
-  }
-  return Uri.https('hazirol.az', '/', {'user': person.userId}).toString();
 }
 
 /// Duolingo-parity public profile screen built with HazırOl's existing design
@@ -182,132 +163,23 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   }
 
   Future<void> _showProfileQr(SocialPerson person) {
-    final link = _publicShareLink(person, _profile);
+    final link = publicShareLink(person.userId, person.username, _profile);
     final handle = _formatHandle(person.username);
     return showIziPanel<void>(
       context,
-      (panelContext) {
-        final palette = panelContext.palette;
-        final direction = MediaQuery.textScalerOf(panelContext).scale(15) > 24
-            ? Axis.vertical
-            : Axis.horizontal;
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              IziCloseHeader(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      person.displayName,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(panelContext)
-                          .textTheme
-                          .titleLarge
-                          ?.copyWith(height: 1.15, fontWeight: FontWeight.w700),
-                    ),
-                    if (handle.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        handle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.muted,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: inviteShareCode(link),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'HazırOl',
-                style: Theme.of(panelContext).textTheme.displayLarge?.copyWith(
-                      color: AppColors.iziOrange,
-                      fontSize: 22,
-                      height: 1.1,
-                      fontWeight: FontWeight.w700,
-                    ),
-              ),
-              const SizedBox(height: 16),
-              Flex(
-                direction: direction,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Flexible(
-                    fit: FlexFit.loose,
-                    child: Builder(
-                      builder: (buttonContext) => _QrAction(
-                        icon: PhosphorIconsBold.export,
-                        label: 'Paylaş',
-                        onTap: () => showIziShare(
-                          buttonContext,
-                          heading: 'Profili paylaş',
-                          title: '${person.displayName} · HazırOl',
-                          detail: handle.isEmpty ? null : handle,
-                          art: inviteShareCode(link),
-                          message:
-                              '${person.displayName} HazırOl profili: $link',
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12, height: 10),
-                  Flexible(
-                    fit: FlexFit.loose,
-                    child: _QrAction(
-                      icon: PhosphorIconsBold.link,
-                      label: 'Kopyala',
-                      onTap: () async {
-                        final overlayContext =
-                            Navigator.of(panelContext, rootNavigator: true)
-                                .overlay
-                                ?.context;
-                        try {
-                          await Clipboard.setData(ClipboardData(text: link));
-                        } catch (_) {
-                          if (panelContext.mounted) {
-                            showIziNotice(
-                                panelContext, 'Linki kopyalamaq alınmadı.');
-                          }
-                          return;
-                        }
-                        if (!panelContext.mounted) return;
-                        Navigator.pop(panelContext);
-                        if (overlayContext != null && overlayContext.mounted) {
-                          showIziNotice(
-                            overlayContext,
-                            'Profil linki kopyalandı',
-                            success: true,
-                          );
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
+      (_) => IziProfileCodePanel(
+        userId: person.userId,
+        displayName: person.displayName,
+        handle: handle,
+        link: link,
+        avatar: person.avatar,
+        photoFileId: person.photoFileId,
+        profile: true,
+        shareHeading: 'Profili paylaş',
+        shareTitle: '${person.displayName} · HazırOl',
+        shareMessage: '${person.displayName} HazırOl profili: $link',
+        copiedMessage: 'Profil linki kopyalandı',
+      ),
     );
   }
 
@@ -562,6 +434,17 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                       Text(identity, style: profileHeading(context)),
                       const SizedBox(height: 16),
                     ],
+                    if (!own && (profile?.mutualFriendsCount ?? 0) > 0) ...[
+                      Text(
+                        '${profile!.mutualFriendsCount} ortaq dost',
+                        style: TextStyle(
+                          color: palette.muted,
+                          fontSize: AppFontSize.sm,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
 
                     // 3-column summary row: Track | Following | Followers
                     IziSkeleton(
@@ -637,20 +520,11 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                     onPressed: () =>
                                         _confirmToggleBlock(person, true),
                                   )
-                                : TactileButton(
-                                    label: _following
-                                        ? 'İzlənir'
-                                        : followsMe
-                                            ? 'Qarşılıqlı izlə'
-                                            : 'İzlə',
-                                    icon: _following
-                                        ? Icons.check_rounded
-                                        : Icons.person_add_alt_1_rounded,
-                                    variant: _following
-                                        ? TactileButtonVariant.neutral
-                                        : TactileButtonVariant.primary,
-                                    onPressed:
-                                        _loading || _busy ? null : _toggleFollow,
+                                : IziFollowButton(
+                                    following: _following,
+                                    followsMe: followsMe,
+                                    busy: _busy,
+                                    onPressed: _loading ? null : _toggleFollow,
                                   ),
                           ),
                           if (!isBlocked && _following && followsMe) ...[
@@ -788,6 +662,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     Text('ÜMUMİ BAXIŞ', style: profileHeading(context)),
                     const SizedBox(height: 14),
                     IziSkeleton(
+                      label: 'Statistika yüklənir',
                       enabled: _loading && profile == null,
                       child: Column(
                         children: [
@@ -926,7 +801,7 @@ class _SummaryColumn extends StatelessWidget {
                   child: DefaultTextStyle.merge(
                     style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      fontSize: 18,
+                      fontSize: AppFontSize.lg,
                       color: p.ink,
                     ),
                     child: value,
@@ -939,7 +814,7 @@ class _SummaryColumn extends StatelessWidget {
                 child: Text(
                   label,
                   style: TextStyle(
-                    fontSize: 14,
+                    fontSize: AppFontSize.sm,
                     fontWeight: FontWeight.w600,
                     color: p.muted,
                   ),
@@ -984,7 +859,7 @@ class _OverviewStat extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontSize: 17,
+                          fontSize: AppFontSize.md,
                           fontWeight: FontWeight.w700,
                         ),
                   ),
@@ -993,7 +868,7 @@ class _OverviewStat extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: AppFontSize.xs,
                       fontWeight: FontWeight.w600,
                       color: palette.muted,
                     ),
@@ -1274,7 +1149,7 @@ class _DualLineChartPainter extends CustomPainter {
           text: '$labelVal',
           style: TextStyle(
             color: labelColor,
-            fontSize: 12,
+            fontSize: AppFontSize.xs,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -1328,7 +1203,7 @@ class _DualLineChartPainter extends CustomPainter {
           text: dayLabels[i],
           style: TextStyle(
             color: labelColor,
-            fontSize: 12,
+            fontSize: AppFontSize.xs,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -1446,61 +1321,13 @@ class _LegendRow extends StatelessWidget {
           value,
           style: TextStyle(
             color: palette.muted,
-            fontSize: 15,
+            fontSize: AppFontSize.md,
             fontWeight: FontWeight.w600,
           ),
         ),
       ],
     );
   }
-}
-
-class _QrAction extends StatelessWidget {
-  const _QrAction({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        width: double.infinity,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TactileIconButton(
-              icon: icon,
-              tooltip: label,
-              onPressed: onTap,
-              size: 60,
-              iconSize: 28,
-              borderRadius: 16,
-              backgroundColor: context.palette.surfaceElevated,
-            ),
-            ExcludeSemantics(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: onTap,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: context.palette.muted,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
 }
 
 class _PublicConnectionsScreen extends StatefulWidget {

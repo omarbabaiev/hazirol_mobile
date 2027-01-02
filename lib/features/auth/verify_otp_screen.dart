@@ -227,7 +227,7 @@ class _VerifyOtpScreenState extends State<VerifyOtpScreen> {
                               color: palette.brightness == Brightness.dark
                                   ? palette.primary
                                   : const Color(0xFF9C4900),
-                              fontSize: 13,
+                              fontSize: AppFontSize.sm,
                             ),
                       )),
                     ],

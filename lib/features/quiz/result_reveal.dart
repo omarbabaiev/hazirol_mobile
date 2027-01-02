@@ -1,3 +1,9 @@
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_icon_button.dart';
+import 'package:hazirol_mobile/features/quiz/widgets/share_result.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/success_gleam.dart';
+import 'package:phosphor_icons/phosphor_icons.dart';
+import 'package:hazirol_mobile/core/sounds.dart';
+import 'package:hazirol_mobile/features/quiz/widgets/result_celebration.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/reward_reveal.dart';
 import 'package:hazirol_mobile/features/streak/streak_unfreeze_screen.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
@@ -14,6 +20,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
 import 'package:hazirol_mobile/features/quiz/widgets/feedback_banner_sheet.dart';
 import 'package:hazirol_mobile/data/models/quiz_result.dart';
 import 'package:hazirol_mobile/data/models/subject.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 class CourseGain {
   const CourseGain(this.title, this.before, this.after, this.total, this.unit);
@@ -28,6 +35,7 @@ class ResultReveal extends StatefulWidget {
     required this.subject,
     required this.xp,
     this.xpMultiplier = 1,
+    this.reachedGoal = false,
     required this.gain,
     this.streak,
     this.details = const SizedBox.shrink(),
@@ -42,6 +50,7 @@ class ResultReveal extends StatefulWidget {
   final Subject subject;
   final Future<int>? xp;
   final int xpMultiplier;
+  final bool reachedGoal;
   final CourseGain? gain;
   final RewardState? streak;
   final Widget details;
@@ -129,8 +138,22 @@ class _ResultRevealState extends State<ResultReveal>
       return '${elapsed ~/ 60}:${(elapsed % 60).toString().padLeft(2, '0')}';
     }
 
-    final size =
-        (MediaQuery.sizeOf(context).shortestSide * .52).clamp(140.0, 230.0);
+    final viewport = MediaQuery.sizeOf(context);
+    final size = hasInlineSummary
+        ? (viewport.shortestSide * .52).clamp(140.0, 230.0)
+        : math
+            .min(viewport.width * .67, viewport.height * .31)
+            .clamp(140.0, 275.0);
+    final recap = streak != null &&
+        streak.streak > 0 &&
+        streak.practiceDays.contains(streak.day);
+    final timing = ResultTiming(
+        celebrate: gain == null && r.earnedStars > 0,
+        boosted: widget.xpMultiplier > 1);
+    final duration = gain == null ? timing.duration(recap) : 3.4;
+    final perfect = gain == null &&
+        r.scorePercent == 100 &&
+        (r.totalCount == 0 || r.correctCount == r.totalCount);
     return Scaffold(
         body: SafeArea(
             top: widget.safeTop,
@@ -138,14 +161,15 @@ class _ResultRevealState extends State<ResultReveal>
                 key: ValueKey(gain != null ? 'gain' : 'main'),
                 duration: reduced
                     ? Duration.zero
-                    : const Duration(milliseconds: 3400),
-                tween: Tween(begin: reduced ? 3.4 : 0.0, end: 3.4),
+                    : Duration(milliseconds: (duration * 1000).round()),
+                tween: Tween(begin: reduced ? duration : 0.0, end: duration),
                 child: HazirolMascot(
                     size: size,
                     accent: accent,
+                    idleMotion: true,
                     mood: gain != null
                         ? MascotMood.highFive
-                        : r.scorePercent == 100
+                        : perfect
                             ? MascotMood.perfectQuiz
                             : r.earnedStars > 0
                                 ? MascotMood.clapping
@@ -164,7 +188,14 @@ class _ResultRevealState extends State<ResultReveal>
                                 child: child)));
                   }
 
-                  final perfect = gain == null && r.scorePercent == 100;
+                  final intro =
+                      timing.intro == 0 ? 1.0 : phase(0, timing.intro);
+                  final enter =
+                      const Interval(0, .23, curve: Curves.easeOutCubic)
+                          .transform(intro);
+                  final zoom = 1 -
+                      const Interval(.49, .77, curve: Curves.easeInOutCubic)
+                          .transform(intro);
                   final celebrating =
                       perfect || gain != null || r.earnedStars > 0;
                   final launch = perfect ? .58 : (gain == null ? .24 : .92);
@@ -196,13 +227,14 @@ class _ResultRevealState extends State<ResultReveal>
                           ? HazirolMascot(
                               size: size,
                               accent: accent,
+                              idleMotion: true,
                               mood: t < .48
                                   ? MascotMood.discovery
                                   : MascotMood.perfectQuiz,
                             )
                           : fox!;
                       final trophyProgress =
-                          perfect ? (reduced ? 1.0 : phase(.78, .42)) : 0.0;
+                          perfect ? phase(timing.intro - .25, .42) : 0.0;
                       final mascotStack = CustomPaint(
                         painter: celebrating && !reduced
                             ? RewardFlare(phase(launch, 1.08), palette.warning)
@@ -254,7 +286,21 @@ class _ResultRevealState extends State<ResultReveal>
                       Widget buildMascotSection() {
                         final section = Padding(
                           padding: const EdgeInsets.only(bottom: 16),
-                          child: mascotStack,
+                          child: CustomPaint(
+                            painter: intro < 1
+                                ? IziFinishArt(intro, viewport)
+                                : null,
+                            child: Transform.translate(
+                              // Keep the enlarged ears inside the viewport on
+                              // shorter screens and above a weekly recap.
+                              offset: Offset(-viewport.width * .8 * (1 - enter),
+                                  size * .18 * zoom),
+                              child: Transform.scale(
+                                scale: 1 + .42 * zoom,
+                                child: mascotStack,
+                              ),
+                            ),
+                          ),
                         );
                         if (!hasInlineSummary || e == 0.0) return section;
                         return ClipRect(
@@ -278,20 +324,56 @@ class _ResultRevealState extends State<ResultReveal>
                       Widget buildHeadlineSection() {
                         final headline = Padding(
                           padding: const EdgeInsets.only(bottom: 36),
-                          child: RewardSlide(
-                              progress: phase(perfect ? .7 : .16, .44),
-                              child: Text(
-                                r.scorePercent == 100
-                                    ? 'Qüsursuz nəticə!'
-                                    : r.earnedStars > 0
-                                        ? 'Əla iş!'
-                                        : 'Bir daha sınayaq!',
-                                textAlign: TextAlign.center,
-                                style: theme.headlineMedium?.copyWith(
-                                  color: ink,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              )),
+                          child: Stack(
+                            alignment: Alignment.center,
+                            children: [
+                              RewardSlide(
+                                progress: phase(timing.intro, .38),
+                                child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        perfect
+                                            ? 'Qüsursuz nəticə!'
+                                            : r.earnedStars > 0
+                                                ? 'Əla iş!'
+                                                : 'Bir daha sınayaq!',
+                                        textAlign: TextAlign.center,
+                                        style: theme.headlineMedium?.copyWith(
+                                          color: ink,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      if (r.totalCount > 0) ...[
+                                        const SizedBox(height: 6),
+                                        Text(
+                                            '${r.totalCount} sualdan ${r.correctCount} düzgün cavab',
+                                            textAlign: TextAlign.center,
+                                            style: theme.bodyLarge),
+                                      ],
+                                    ]),
+                              ),
+                              if (intro < .6 && !timing.boosted)
+                                Transform.translate(
+                                    offset: Offset(0, size * .33),
+                                    child: Opacity(
+                                      opacity: 1 -
+                                          const Interval(.47, .6)
+                                              .transform(intro),
+                                      child: RewardSlide(
+                                        progress: const Interval(.08, .28)
+                                            .transform(intro),
+                                        child: Text('Test bitdi!',
+                                            textAlign: TextAlign.center,
+                                            style: theme.headlineLarge
+                                                ?.copyWith(
+                                                    color: palette.questionInk,
+                                                    fontWeight:
+                                                        FontWeight.w700)),
+                                      ),
+                                    )),
+                            ],
+                          ),
                         );
                         if (!hasInlineSummary || e == 0.0) return headline;
                         return ClipRect(
@@ -322,66 +404,77 @@ class _ResultRevealState extends State<ResultReveal>
                               final boosted =
                                   xp != null && widget.xpMultiplier > 1;
                               final bonus = boosted ? phase(.92, .46) : 0.0;
-                              final split =
-                                  widget.xpMultiplier > 1 ? 1.35 : 1.0;
-                              final focus = _expanded
+                              final focus = _expanded || !timing.boosted
                                   ? 0.0
                                   : 1 -
                                       Curves.easeInOutCubic
-                                          .transform(phase(split, .46));
-                              return Row(children: [
-                                ResultStatTile(
-                                    focus: focus,
-                                    progress: _expanded
-                                        ? 1
-                                        : phase(perfect ? 1.05 : .46, .52),
-                                    title: boosted && bonus > 0
-                                        ? '${widget.xpMultiplier}× XP'
-                                        : xp != null
-                                            ? 'XP'
-                                            : 'Düzgün',
-                                    icon: xp != null
-                                        ? const AppSvgIcon(AppIconAssets.xpBolt,
-                                            size: 28)
-                                        : const Icon(
-                                            Icons.check_circle_rounded),
-                                    color: Color.lerp(palette.warning,
-                                        const Color(0xffb882ff), bonus)!,
-                                    value: (p) {
-                                      if (xp == null) {
-                                        return '${(r.correctCount * p).round()}/${r.totalCount}';
-                                      }
-                                      final base = boosted
-                                          ? xp ~/ widget.xpMultiplier
-                                          : xp;
-                                      final count = boosted
-                                          ? Curves.easeOut
-                                              .transform(phase(.46, .36))
-                                          : p;
-                                      final total = base * count +
-                                          (xp - base) *
-                                              Curves.easeOut.transform(bonus);
-                                      return '+${total.round()}';
-                                    }),
-                                const SizedBox(width: 10),
-                                ResultStatTile(
-                                    progress:
-                                        _expanded ? 1 : phase(split + .33, .54),
-                                    title: 'Dəqiqlik',
-                                    icon:
-                                        const Icon(Icons.track_changes_rounded),
-                                    color: palette.success,
-                                    value: (p) =>
-                                        '${(r.scorePercent * p).round()}%'),
-                                const SizedBox(width: 10),
-                                ResultStatTile(
-                                    progress:
-                                        _expanded ? 1 : phase(split + .53, .54),
-                                    title: 'Vaxt',
-                                    icon: const Icon(Icons.timer_rounded),
-                                    color: accent.primary,
-                                    value: timeAt),
-                              ]);
+                                          .transform(phase(1.35, .46));
+                              return ResultCues(
+                                  seconds: _expanded ? duration : t,
+                                  timing: timing,
+                                  hasXp: xp != null,
+                                  completion: widget.reachedGoal
+                                      ? Sfx.dailyGoalComplete
+                                      : perfect
+                                          ? Sfx.lessonPerfect
+                                          : Sfx.lessonComplete,
+                                  child: Row(children: [
+                                    ResultStatTile(
+                                        focus: focus,
+                                        progress: _expanded
+                                            ? 1
+                                            : phase(timing.first, .76),
+                                        title: boosted && bonus > 0
+                                            ? '${widget.xpMultiplier}× XP'
+                                            : xp != null
+                                                ? 'XP'
+                                                : 'Düzgün',
+                                        icon: xp != null
+                                            ? const AppSvgIcon(
+                                                AppIconAssets.xpBolt,
+                                                size: 28)
+                                            : const Icon(
+                                                Icons.check_circle_rounded),
+                                        color: Color.lerp(palette.warning,
+                                            const Color(0xffb882ff), bonus)!,
+                                        value: (p) {
+                                          if (xp == null) {
+                                            return '${(r.correctCount * p).round()}/${r.totalCount}';
+                                          }
+                                          final base = boosted
+                                              ? xp ~/ widget.xpMultiplier
+                                              : xp;
+                                          final count = boosted
+                                              ? Curves.easeOut
+                                                  .transform(phase(.46, .36))
+                                              : p;
+                                          final total = base * count +
+                                              (xp - base) *
+                                                  Curves.easeOut
+                                                      .transform(bonus);
+                                          return '+${total.round()}';
+                                        }),
+                                    const SizedBox(width: 10),
+                                    ResultStatTile(
+                                        progress: _expanded
+                                            ? 1
+                                            : phase(timing.accuracy, .76),
+                                        title: 'Dəqiqlik',
+                                        icon: const Icon(
+                                            Icons.track_changes_rounded),
+                                        color: palette.success,
+                                        value: (p) =>
+                                            '${(r.scorePercent * p).round()}%'),
+                                    const SizedBox(width: 10),
+                                    ResultStatTile(
+                                        progress: _expanded
+                                            ? 1
+                                            : phase(timing.time, .76),
+                                        title: 'Vaxt',
+                                        icon: const Icon(Icons.timer_rounded),
+                                        color: accent.primary,
+                                        value: timeAt),
+                                  ]));
                             },
                           );
 
@@ -398,6 +491,13 @@ class _ResultRevealState extends State<ResultReveal>
                             )
                           : null;
 
+                      final nextButton = TactileButton(
+                        label: 'NÖVBƏTİ',
+                        fontSize: FeedbackBannerSheet.buttonFontSize,
+                        fontWeight: FeedbackBannerSheet.buttonFontWeight,
+                        letterSpacing: FeedbackBannerSheet.buttonLetterSpacing,
+                        onPressed: _handleNext,
+                      );
                       final footerButton = _expanded &&
                               hasInlineSummary &&
                               widget.summaryActionLabel != null
@@ -418,17 +518,31 @@ class _ResultRevealState extends State<ResultReveal>
                             )
                           : RevealAction(
                               key: const ValueKey('reveal_next_action'),
-                              progress:
-                                  streak == null ? t / 3.4 : phase(1.38, 1.95),
-                              child: TactileButton(
-                                label: 'NÖVBƏTİ',
-                                fontSize: FeedbackBannerSheet.buttonFontSize,
-                                fontWeight:
-                                    FeedbackBannerSheet.buttonFontWeight,
-                                letterSpacing:
-                                    FeedbackBannerSheet.buttonLetterSpacing,
-                                onPressed: _handleNext,
-                              ),
+                              progress: gain != null
+                                  ? t / duration
+                                  : phase(
+                                      math.max(.4, timing.first - .55), 1.1),
+                              child: hasInlineSummary ||
+                                      gain != null ||
+                                      r.totalCount == 0
+                                  ? nextButton
+                                  : Row(children: [
+                                      TactileIconButton(
+                                        tooltip: 'Nəticəni paylaş',
+                                        icon: PhosphorIconsBold.export,
+                                        size: 50,
+                                        foregroundColor: palette.primary,
+                                        onPressed: () => shareResult(
+                                            context, r, widget.subject.name),
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                          child: SuccessSweep(
+                                              radius: 16,
+                                              delay: const Duration(
+                                                  milliseconds: 290),
+                                              child: nextButton)),
+                                    ]),
                             );
 
                       return Column(children: [
@@ -475,13 +589,9 @@ class _ResultRevealState extends State<ResultReveal>
                                                       child: summaryBody,
                                                     ),
                                                   ),
-                                          if (!_expanded &&
-                                              streak != null &&
-                                              streak.streak > 0 &&
-                                              streak.practiceDays
-                                                  .contains(streak.day))
-                                            _StreakRecap(
-                                                streak, phase(2.05, 1.35)),
+                                          if (!_expanded && recap)
+                                            _StreakRecap(streak,
+                                                phase(timing.streak, 1.35)),
                                         ] else ...[
                                           appear(
                                               .1,
@@ -575,6 +685,10 @@ class ResultStatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = progress.clamp(0.0, 1.0);
+    final frame =
+        const Interval(.55, .88, curve: Curves.easeOutCubic).transform(p);
+    final pop = math.sin(math.pi * const Interval(.55, 1).transform(p));
+    final count = const Interval(0, .55, curve: Curves.easeOut).transform(p);
 
     final palette = context.palette;
     final ink = palette.brightness == Brightness.dark
@@ -589,66 +703,79 @@ class ResultStatTile extends StatelessWidget {
                 child: FractionallySizedBox(
                   widthFactor: 1 + .72 * focus,
                   child: RewardSlide(
-                    progress: p,
-                    distance: 42,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: color,
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      padding: const EdgeInsets.all(3),
-                      child: Column(
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(4),
-                            child: FittedBox(
-                              child: Text(
-                                title.replaceAll('i', 'İ').toUpperCase(),
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                  color: AppColors.onAccent(color),
-                                ),
+                    progress: const Interval(0, .44).transform(p),
+                    distance: 24,
+                    child: CustomPaint(
+                        foregroundPainter: RewardFlare(
+                            const Interval(.48, 1).transform(p), color),
+                        child: Transform.scale(
+                            scale: 1 + .075 * pop,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: color.withValues(alpha: frame),
+                                borderRadius: BorderRadius.circular(16),
                               ),
-                            ),
-                          ),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 6, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: palette.surface,
-                              borderRadius: BorderRadius.circular(13),
-                            ),
-                            child: Column(
-                              children: [
-                                SizedBox(
-                                  height: 28,
-                                  child: Center(
-                                    child: IconTheme(
-                                      data: IconThemeData(color: ink, size: 28),
-                                      child: icon,
-                                    ),
+                              padding: const EdgeInsets.all(3),
+                              child: Column(
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.all(4),
+                                    child: Opacity(
+                                        opacity: frame,
+                                        child: FittedBox(
+                                          child: Text(
+                                            title
+                                                .replaceAll('i', 'İ')
+                                                .toUpperCase(),
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: AppFontSize.xs,
+                                              color: AppColors.onAccent(color),
+                                            ),
+                                          ),
+                                        )),
                                   ),
-                                ),
-                                const SizedBox(height: 2),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  child: Text(
-                                    value(Curves.easeOut.transform(p)),
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 21,
-                                      color: ink,
+                                  Container(
+                                    width: double.infinity,
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 10),
+                                    decoration: BoxDecoration(
+                                      color: palette.surface
+                                          .withValues(alpha: frame),
+                                      borderRadius: BorderRadius.circular(13),
                                     ),
+                                    child: Transform.scale(
+                                        scale: 1 + .16 * (1 - frame),
+                                        child: Column(
+                                          children: [
+                                            SizedBox(
+                                              height: 28,
+                                              child: Center(
+                                                child: IconTheme(
+                                                  data: IconThemeData(
+                                                      color: ink, size: 28),
+                                                  child: icon,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              child: Text(
+                                                value(count),
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w700,
+                                                  fontSize: AppFontSize.lg,
+                                                  color: ink,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        )),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                                ],
+                              ),
+                            ))),
                   ),
                 ),
               )),

@@ -158,6 +158,27 @@ abstract final class ApiConstants {
   static const pairAttempts = '$_v1/gamification/pair-challenge/attempts';
   static String pairComplete(String id, int level) =>
       '$pairAttempts/${Uri.encodeComponent(id)}/levels/$level/complete';
+
+  // Mini-Games (unified multi-game API)
+  static const gamesCatalog = '$_v1/games/catalog';
+  static const gamesAttemptsInProgress = '$_v1/games/attempts/in-progress';
+  static String gameStartAttempt(String gameCode) =>
+      '$_v1/games/${Uri.encodeComponent(gameCode)}/attempts';
+  static String gameAttempt(String attemptId) =>
+      '$_v1/games/attempts/${Uri.encodeComponent(attemptId)}';
+  static String gameAttemptBeginTimer(String attemptId) =>
+      '$_v1/games/attempts/${Uri.encodeComponent(attemptId)}/begin-timer';
+  static String gameAttemptBatch(String attemptId) =>
+      '$_v1/games/attempts/${Uri.encodeComponent(attemptId)}/batch';
+  static String gameAttemptStepComplete(String attemptId, int stepNo) =>
+      '$_v1/games/attempts/${Uri.encodeComponent(attemptId)}/steps/$stepNo/complete';
+  static String gameAttemptTimeBoost(String attemptId) =>
+      '$_v1/games/attempts/${Uri.encodeComponent(attemptId)}/time-boost';
+  static String gameAttemptFinish(String attemptId) =>
+      '$_v1/games/attempts/${Uri.encodeComponent(attemptId)}/finish';
+  static String gameAttemptAbandon(String attemptId) =>
+      '$_v1/games/attempts/${Uri.encodeComponent(attemptId)}/abandon';
+
   static const leaguesCurrent = '$_v1/gamification/leagues/current';
   static String leagueResultAcknowledge(String resultId) =>
       '$_v1/gamification/leagues/results/${Uri.encodeComponent(resultId)}/acknowledge';
@@ -165,6 +186,13 @@ abstract final class ApiConstants {
       '$_v1/gamification/leagues/results/history';
   static String publicProfile(String userId) =>
       '$_v1/gamification/users/${Uri.encodeComponent(userId)}/public';
+  static String publicProfileByUsername(String username) =>
+      '$_v1/gamification/users/by-username/${Uri.encodeComponent(username)}/public';
+
+  // My account phone discoverability
+  static const userMePhone = '$_v1/users/me/phone';
+  static const userMePhoneDiscoverability =
+      '$_v1/users/me/phone/discoverability';
 
   // Entitlements & Billing
   static const entitlementsAccess = '$_v1/entitlements/access';
@@ -215,6 +243,8 @@ abstract final class ApiConstants {
   static String socialFriendStreakNudge(String streakId) =>
       '$_v1/social/friend-streaks/${Uri.encodeComponent(streakId)}/nudge';
   static const socialSuggestions = '$_v1/social/suggestions';
+  static const socialConfig = '$_v1/social/config';
+  static const socialContactsMatch = '$_v1/social/contacts/match';
   static const socialSuggestionsHidden = '$_v1/social/suggestions/hidden';
   static String socialSuggestionHidden(String userId) =>
       '$_v1/social/suggestions/hidden/${Uri.encodeComponent(userId)}';
@@ -238,6 +268,8 @@ abstract final class ApiConstants {
   // Mobile
   static const mobileHome = '$_v1/mobile/home';
   static const mobileBanners = '$_v1/mobile/banners';
+  static const mobileSheets = '$_v1/mobile/sheets';
+  static const mobileSheetEvents = '$_v1/mobile/sheets/events';
   static const mobileWidgetSnapshot = '$_v1/mobile/widget-snapshot';
 
   // Notifications

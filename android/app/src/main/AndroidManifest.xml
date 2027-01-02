@@ -2,6 +2,7 @@
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <application
         android:label="HazırOl"
         android:name="${applicationName}"
@@ -52,6 +53,7 @@
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="https" android:host="hazirol.az" android:pathPrefix="/i/"/>
+                <data android:scheme="https" android:host="hazirol.az" android:pathPrefix="/u/"/>
             </intent-filter>
             <!-- Flutter 3.27 discovers only activities, not aliases. Require a URI
                  here so only the aliases match a launcher's data-free MAIN query. -->

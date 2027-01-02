@@ -453,7 +453,7 @@ class _FilterChip extends StatelessWidget {
           child: Text(
             label,
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  fontSize: 12,
+                  fontSize: AppFontSize.xs,
                   fontWeight: FontWeight.w800,
                   color: selected ? p.ink : p.muted,
                 ),

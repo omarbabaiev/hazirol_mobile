@@ -22,6 +22,7 @@ class SocialPerson {
     this.rankLabel,
     this.isFollowing = false,
     this.followsMe = false,
+    this.mutualFriendsCount = 0,
   });
 
   final String userId;
@@ -36,6 +37,7 @@ class SocialPerson {
   final String? rankLabel;
   final bool isFollowing;
   final bool followsMe;
+  final int mutualFriendsCount;
 
   String get initials {
     final parts = displayName.trim().split(RegExp(r'\s+'));
@@ -44,7 +46,8 @@ class SocialPerson {
     return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
-  SocialPerson copyWith({bool? isFollowing}) => SocialPerson(
+  SocialPerson copyWith({bool? isFollowing, int? mutualFriendsCount}) =>
+      SocialPerson(
         userId: userId,
         displayName: displayName,
         username: username,
@@ -57,6 +60,7 @@ class SocialPerson {
         rankLabel: rankLabel,
         isFollowing: isFollowing ?? this.isFollowing,
         followsMe: followsMe,
+        mutualFriendsCount: mutualFriendsCount ?? this.mutualFriendsCount,
       );
 
   factory SocialPerson.fromJson(Map<String, dynamic> json) {
@@ -84,6 +88,7 @@ class SocialPerson {
       rankLabel: jStr(json['rankLabel']),
       isFollowing: jBool(json['isFollowing']),
       followsMe: jBool(json['followsMe']),
+      mutualFriendsCount: jInt(json['mutualFriendsCount']),
     );
   }
 }
@@ -597,6 +602,7 @@ class PublicUserProfile {
     this.isFollowing = false,
     this.followsMe,
     this.isBlocked = false,
+    this.mutualFriendsCount = 0,
     this.profileVisibility = 'PUBLIC',
     this.sharePath,
     this.testsCompleted = 0,
@@ -626,6 +632,7 @@ class PublicUserProfile {
   final bool isFollowing;
   final bool? followsMe;
   final bool isBlocked;
+  final int mutualFriendsCount;
   final String profileVisibility;
   final String? sharePath;
   bool get isPrivate => profileVisibility.toUpperCase() == 'PRIVATE';
@@ -674,6 +681,7 @@ class PublicUserProfile {
       followsMe:
           json['followsMe'] is bool ? json['followsMe'] as bool : null,
       isBlocked: jBool(json['isBlocked']),
+      mutualFriendsCount: jInt(json['mutualFriendsCount']),
       profileVisibility:
           (jStr(json['profileVisibility']) ?? 'PUBLIC').toUpperCase(),
       sharePath: jStr(json['sharePath']) ?? jStr(json['shareUrl']),
@@ -866,6 +874,73 @@ class ApiSocialRepository {
       throw const FormatException('Profile ID mismatch');
     }
     return profile;
+  }
+
+  Future<PublicUserProfile> getPublicProfileByUsername(String username) async {
+    final normalized = username.trim().replaceFirst(RegExp('^@'), '');
+    final json = await _client.get(
+      ApiConstants.publicProfileByUsername(normalized),
+      auth: true,
+    );
+    if (json == null) {
+      throw StateError('Public profile response was empty');
+    }
+    final profile = PublicUserProfile.fromJson(json);
+    if (profile.userId.isEmpty) {
+      throw const FormatException('Invalid profile response');
+    }
+    return profile;
+  }
+
+  Future<SocialConfig> getSocialConfig() async {
+    final json = await _client.get(ApiConstants.socialConfig, auth: true);
+    if (json == null) return const SocialConfig();
+    return SocialConfig.fromJson(json);
+  }
+
+  Future<List<ContactMatch>> matchContacts(List<String> phoneHashes) async {
+    final unique = phoneHashes
+        .map((h) => h.trim().toLowerCase())
+        .where((h) => RegExp(r'^[0-9a-f]{64}$').hasMatch(h))
+        .toSet()
+        .toList();
+    if (unique.isEmpty) return const [];
+    final results = <ContactMatch>[];
+    for (var i = 0; i < unique.length; i += 500) {
+      final chunk = unique.sublist(
+        i,
+        i + 500 > unique.length ? unique.length : i + 500,
+      );
+      final list = await _client.postList(
+        ApiConstants.socialContactsMatch,
+        auth: true,
+        body: {'phoneHashes': chunk},
+      );
+      results.addAll(jList(list, ContactMatch.fromJson));
+    }
+    return results;
+  }
+
+  Future<PhoneStatus> getPhoneStatus() async {
+    final json = await _client.get(ApiConstants.userMePhone, auth: true);
+    if (json == null) return const PhoneStatus();
+    return PhoneStatus.fromJson(json);
+  }
+
+  Future<PhoneStatus> setPhoneDiscoverable(bool discoverable) async {
+    final json = await _client.patch(
+      ApiConstants.userMePhoneDiscoverability,
+      auth: true,
+      body: {'contactDiscoverable': discoverable},
+    );
+    if (json == null) throw const FormatException('Invalid phone status');
+    return PhoneStatus.fromJson(json);
+  }
+
+  Future<PhoneStatus> unlinkPhone() async {
+    final json = await _client.delete(ApiConstants.userMePhone, auth: true);
+    if (json == null) return const PhoneStatus();
+    return PhoneStatus.fromJson(json);
   }
 
   Future<void> blockUser(String userId) async {
@@ -1150,4 +1225,64 @@ class MutedUser {
       mutedAt: jDate(json['mutedAt']),
     );
   }
+}
+
+class SocialConfig {
+  const SocialConfig({
+    this.publicProfileEnabled = true,
+    this.weeklyComparisonChartEnabled = true,
+    this.publicProfileQrEnabled = true,
+    this.contactDiscoveryEnabled = true,
+  });
+
+  final bool publicProfileEnabled;
+  final bool weeklyComparisonChartEnabled;
+  final bool publicProfileQrEnabled;
+  final bool contactDiscoveryEnabled;
+
+  factory SocialConfig.fromJson(Map<String, dynamic> json) => SocialConfig(
+        publicProfileEnabled: jBool(json['publicProfileEnabled'], true),
+        weeklyComparisonChartEnabled:
+            jBool(json['weeklyComparisonChartEnabled'], true),
+        publicProfileQrEnabled: jBool(json['publicProfileQrEnabled'], true),
+        contactDiscoveryEnabled: jBool(json['contactDiscoveryEnabled'], true),
+      );
+}
+
+class ContactMatch {
+  const ContactMatch({required this.phoneHash, required this.person});
+
+  final String phoneHash;
+  final SocialPerson person;
+
+  factory ContactMatch.fromJson(Map<String, dynamic> json) {
+    final personMap = jMap(json['person']);
+    return ContactMatch(
+      phoneHash: (jStr(json['phoneHash']) ?? '').toLowerCase(),
+      person: personMap == null
+          ? const SocialPerson(userId: '', displayName: 'İstifadəçi')
+          : SocialPerson.fromJson(personMap),
+    );
+  }
+}
+
+class PhoneStatus {
+  const PhoneStatus({
+    this.verified = false,
+    this.maskedLast4,
+    this.verifiedAt,
+    this.contactDiscoverable = true,
+  });
+
+  final bool verified;
+  final String? maskedLast4;
+  final DateTime? verifiedAt;
+  final bool contactDiscoverable;
+
+  factory PhoneStatus.fromJson(Map<String, dynamic> json) => PhoneStatus(
+        verified: jBool(json['verified']),
+        maskedLast4: jStr(json['maskedLast4']),
+        verifiedAt: jDate(json['verifiedAt']),
+        contactDiscoverable: jBool(json['contactDiscoverable'], true),
+      );
 }

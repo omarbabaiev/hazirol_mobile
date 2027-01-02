@@ -22,16 +22,26 @@ abstract final class AppRadius {
   static const double pill = 999;
 }
 
+abstract final class AppFontSize {
+  static const double xs = 12;
+  static const double sm = 14;
+  static const double md = 16;
+  static const double lg = 20;
+  static const double xl = 24;
+  static const double xxl = 32;
+  static const double display = 48;
+}
+
 /// Shared by leaderboard entries, shop items and diamond transactions.
 extension IziListTypography on TextTheme {
-  TextStyle get listTitle =>
-      titleMedium!.copyWith(fontSize: 17, fontWeight: FontWeight.w600);
+  TextStyle get listTitle => titleMedium!
+      .copyWith(fontSize: AppFontSize.md, fontWeight: FontWeight.w600);
 
-  TextStyle get compactValue =>
-      labelLarge!.copyWith(fontSize: 14, fontWeight: FontWeight.w600);
+  TextStyle get compactValue => labelLarge!
+      .copyWith(fontSize: AppFontSize.sm, fontWeight: FontWeight.w600);
 
   TextStyle get sectionLabel => labelLarge!.copyWith(
-        fontSize: 15,
+        fontSize: AppFontSize.md,
         fontWeight: FontWeight.w700,
         letterSpacing: .9,
       );
@@ -67,7 +77,7 @@ abstract final class AppTheme {
     final baseTextTheme = base.textTheme;
     final displayWordmarkStyle = TextStyle(
       fontFamily: _fontFamily,
-      fontSize: 42,
+      fontSize: AppFontSize.display,
       fontWeight: FontWeight.w700,
       letterSpacing: -0.6,
     );
@@ -75,41 +85,57 @@ abstract final class AppTheme {
     final textTheme = baseTextTheme
         .copyWith(
           displayLarge: displayWordmarkStyle,
+          headlineLarge: baseTextTheme.headlineLarge?.copyWith(
+            fontSize: AppFontSize.xxl,
+          ),
           headlineMedium: baseTextTheme.headlineMedium?.copyWith(
-            fontSize: 26,
+            fontSize: AppFontSize.xl,
             fontWeight: FontWeight.w600,
             letterSpacing: -0.4,
             height: 1.2,
           ),
           headlineSmall: baseTextTheme.headlineSmall?.copyWith(
-            fontSize: 22,
+            fontSize: AppFontSize.lg,
             fontWeight: FontWeight.w500,
             letterSpacing: -0.3,
             height: 1.25,
           ),
           titleLarge: baseTextTheme.titleLarge?.copyWith(
-            fontSize: 19,
+            fontSize: AppFontSize.lg,
             fontWeight: FontWeight.w500,
             letterSpacing: -0.2,
           ),
           titleMedium: baseTextTheme.titleMedium?.copyWith(
-            fontSize: 16,
+            fontSize: AppFontSize.md,
             fontWeight: FontWeight.w500,
           ),
+          titleSmall: baseTextTheme.titleSmall?.copyWith(
+            fontSize: AppFontSize.sm,
+          ),
           bodyLarge: baseTextTheme.bodyLarge?.copyWith(
-            fontSize: 16,
-            fontWeight: FontWeight.w400,
+            fontSize: AppFontSize.md,
+            fontWeight: FontWeight.w500,
             height: 1.45,
           ),
           bodyMedium: baseTextTheme.bodyMedium?.copyWith(
-            fontSize: 14,
-            fontWeight: FontWeight.w400,
+            fontSize: AppFontSize.sm,
+            fontWeight: FontWeight.w500,
             height: 1.45,
           ),
+          bodySmall: baseTextTheme.bodySmall?.copyWith(
+            fontSize: AppFontSize.xs,
+            fontWeight: FontWeight.w500,
+          ),
           labelLarge: baseTextTheme.labelLarge?.copyWith(
-            fontSize: 15,
+            fontSize: AppFontSize.md,
             fontWeight: FontWeight.w500,
             letterSpacing: 0.1,
+          ),
+          labelMedium: baseTextTheme.labelMedium?.copyWith(
+            fontSize: AppFontSize.xs,
+          ),
+          labelSmall: baseTextTheme.labelSmall?.copyWith(
+            fontSize: AppFontSize.xs,
           ),
         )
         .apply(

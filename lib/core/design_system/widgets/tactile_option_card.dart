@@ -1,3 +1,4 @@
+import 'package:hazirol_mobile/core/design_system/widgets/success_gleam.dart';
 import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
@@ -5,6 +6,7 @@ import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/network_image_view.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_press.dart';
 
 enum OptionCardState { idle, selected, correct, incorrect, dimmed }
 
@@ -39,10 +41,40 @@ class TactileOptionCard extends StatefulWidget {
 
 class _TactileOptionCardState extends State<TactileOptionCard> {
   static const double _lipHeight = 3;
+  late final TactilePressController _press;
   bool _isPressed = false;
   bool _isFocused = false;
 
   bool get _canTap => widget.onTap != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _press = TactilePressController(onChanged: _setPressed);
+  }
+
+  @override
+  void didUpdateWidget(covariant TactileOptionCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_canTap && _isPressed) {
+      _press.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
+  void _setPressed(bool next) {
+    if (_isPressed == next) return;
+    if (mounted) {
+      setState(() => _isPressed = next);
+    } else {
+      _isPressed = next;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -66,23 +98,22 @@ class _TactileOptionCardState extends State<TactileOptionCard> {
     final correct = widget.state == OptionCardState.correct;
     final depressed = _isPressed && _canTap;
     final animate = !MediaQuery.disableAnimationsOf(context);
+    final celebrate = correct && widget.selected != false && animate;
     final topOffset = depressed ? _lipHeight : 0.0;
     final bottomLip = depressed ? 0.0 : _lipHeight;
 
     return TweenAnimationBuilder<double>(
-        key: ValueKey(correct),
+        key: ValueKey(celebrate),
         tween: Tween(begin: 0, end: 1),
-        duration: correct && animate
-            ? const Duration(milliseconds: 440)
-            : Duration.zero,
+        duration: celebrate ? const Duration(milliseconds: 560) : Duration.zero,
         builder: (context, t, child) {
-          final pulseT = (t / 0.85).clamp(0.0, 1.0);
+          final pulseT = celebrate ? t : 1.0;
           final pulse = pulseT < .32
               ? Curves.easeOut.transform(pulseT / .32)
               : 1 - Curves.easeInOut.transform((pulseT - .32) / .68);
-          final showSheen = correct && animate && t > 0 && t < 1;
-          return Transform.scale(
-            scale: 1 + .025 * pulse,
+          final showSheen = celebrate && t > 0 && t < 1;
+          return Transform.translate(
+            offset: Offset(0, -5 * pulse),
             child: Stack(
               children: [
                 child!,
@@ -99,7 +130,7 @@ class _TactileOptionCardState extends State<TactileOptionCard> {
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(AppRadius.md - 2),
                           child: CustomPaint(
-                            painter: _CorrectSheenPainter(progress: t),
+                            painter: SuccessGleam(t, sparkles: true),
                           ),
                         ),
                       ),
@@ -131,26 +162,26 @@ class _TactileOptionCardState extends State<TactileOptionCard> {
                 },
               ),
             },
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown:
-                  _canTap ? (_) => setState(() => _isPressed = true) : null,
-              onTapUp:
-                  _canTap ? (_) => setState(() => _isPressed = false) : null,
-              onTapCancel:
-                  _canTap ? () => setState(() => _isPressed = false) : null,
-              onTap: _canTap
-                  ? () {
-                      Sfx.uiOptionSelect.play();
-                      AppHaptics.select();
-                      widget.onTap?.call();
-                    }
-                  : null,
-              child: AnimatedContainer(
-                duration: animate
-                    ? const Duration(milliseconds: 120)
-                    : Duration.zero,
-                curve: Curves.easeOut,
+            child: TactilePressListener(
+              controller: _press,
+              enabled: _canTap,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapCancel: _canTap ? _press.cancel : null,
+                onTap: _canTap
+                    ? () {
+                        Sfx.uiOptionSelect.play();
+                        AppHaptics.select();
+                        widget.onTap?.call();
+                      }
+                    : null,
+                child: AnimatedContainer(
+                  duration: TactilePressController.animationDuration(
+                    pressed: depressed,
+                    reduceMotion: !animate,
+                    up: const Duration(milliseconds: 110),
+                  ),
+                  curve: Curves.easeOut,
                 margin: EdgeInsets.only(top: topOffset, bottom: bottomLip),
                 padding: const EdgeInsets.symmetric(
                   horizontal: AppSpacing.lg,
@@ -196,7 +227,7 @@ class _TactileOptionCardState extends State<TactileOptionCard> {
                             style:
                               Theme.of(context).textTheme.labelLarge?.copyWith(
                                     color: style.badgeForeground,
-                                    fontSize: 14,
+                                    fontSize: AppFontSize.sm,
                                   ),
                         )),
                   ),
@@ -249,6 +280,7 @@ class _TactileOptionCardState extends State<TactileOptionCard> {
                             )),
                 ],
               ),
+            ),
             ),
           ),
         )));
@@ -320,60 +352,4 @@ class _OptionStyle {
   final Color badgeForeground;
   final Color textColor;
   final String? trailingSvg;
-}
-
-class _CorrectSheenPainter extends CustomPainter {
-  const _CorrectSheenPainter({required this.progress});
-
-  final double progress;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final sweep = Curves.easeOutCubic.transform(progress);
-    final bandX = -size.width * 0.45 + (size.width * 1.9) * sweep;
-    final bandW = size.width * 0.24;
-    final skew = size.height * 0.55;
-    final sheenAlpha = (1.0 - (progress - 0.3).abs()).clamp(0.0, 1.0) * 0.24;
-    final path = Path()
-      ..moveTo(bandX, 0)
-      ..lineTo(bandX + bandW, 0)
-      ..lineTo(bandX + bandW - skew, size.height)
-      ..lineTo(bandX - skew, size.height)
-      ..close();
-    canvas.drawPath(
-      path,
-      Paint()..color = Colors.white.withValues(alpha: sheenAlpha),
-    );
-
-    // Subtle 4-point sparkle in top-left corner that peaks early and fades out.
-    final starT = (progress < 0.45
-            ? Curves.easeOutBack.transform(progress / 0.45)
-            : 1.0 - Curves.easeIn.transform((progress - 0.45) / 0.55))
-        .clamp(0.0, 1.2);
-    if (starT > 0.02) {
-      final center = const Offset(13, 12);
-      final r = 6.5 * starT;
-      final inner = r * 0.32;
-      final star = Path()
-        ..moveTo(center.dx, center.dy - r)
-        ..lineTo(center.dx + inner, center.dy - inner)
-        ..lineTo(center.dx + r, center.dy)
-        ..lineTo(center.dx + inner, center.dy + inner)
-        ..lineTo(center.dx, center.dy + r)
-        ..lineTo(center.dx - inner, center.dy + inner)
-        ..lineTo(center.dx - r, center.dy)
-        ..lineTo(center.dx - inner, center.dy - inner)
-        ..close();
-      canvas.drawPath(
-        star,
-        Paint()
-          ..color =
-              Colors.white.withValues(alpha: 0.72 * starT.clamp(0.0, 1.0)),
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_CorrectSheenPainter oldDelegate) =>
-      oldDelegate.progress != progress;
 }

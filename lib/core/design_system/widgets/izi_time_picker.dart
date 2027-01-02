@@ -4,6 +4,7 @@ import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_press.dart';
 import 'package:hazirol_mobile/core/network/push_notifications.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
@@ -35,7 +36,37 @@ class IziReminderTimeChip extends StatefulWidget {
 }
 
 class _IziReminderTimeChipState extends State<IziReminderTimeChip> {
+  late final TactilePressController _press;
   bool _pressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _press = TactilePressController(onChanged: _setPressed);
+  }
+
+  @override
+  void didUpdateWidget(covariant IziReminderTimeChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onTap == null && _pressed) {
+      _press.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
+  void _setPressed(bool next) {
+    if (_pressed == next) return;
+    if (mounted) {
+      setState(() => _pressed = next);
+    } else {
+      _pressed = next;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -54,25 +85,24 @@ class _IziReminderTimeChipState extends State<IziReminderTimeChip> {
     return Semantics(
       button: true,
       label: 'Xatırlatma saatı: ${widget.timeLabel}. Dəyişmək üçün toxun.',
-      child: GestureDetector(
-        onTapDown: widget.onTap == null
-            ? null
-            : (_) => setState(() => _pressed = true),
-        onTapCancel: () {
-          if (_pressed) setState(() => _pressed = false);
-        },
-        onTapUp: widget.onTap == null
-            ? null
-            : (_) {
-                setState(() => _pressed = false);
-                AppHaptics.light();
-                widget.onTap!();
-              },
-        child: AnimatedContainer(
-          duration: MediaQuery.disableAnimationsOf(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 90),
-          curve: Curves.easeOut,
+      child: TactilePressListener(
+        controller: _press,
+        enabled: widget.onTap != null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapCancel: widget.onTap == null ? null : _press.cancel,
+          onTapUp: widget.onTap == null
+              ? null
+              : (_) {
+                  AppHaptics.light();
+                  widget.onTap!();
+                },
+          child: AnimatedContainer(
+            duration: TactilePressController.animationDuration(
+              pressed: _pressed,
+              reduceMotion: MediaQuery.disableAnimationsOf(context),
+            ),
+            curve: Curves.easeOut,
           transform: Matrix4.translationValues(0, _pressed ? 3 : 0, 0),
           width: double.infinity,
           padding: const EdgeInsets.symmetric(
@@ -123,7 +153,7 @@ class _IziReminderTimeChipState extends State<IziReminderTimeChip> {
                       overflow: TextOverflow.ellipsis,
                       style: text.labelLarge?.copyWith(
                         color: palette.muted,
-                        fontSize: 12,
+                        fontSize: AppFontSize.xs,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -151,13 +181,14 @@ class _IziReminderTimeChipState extends State<IziReminderTimeChip> {
                   'Dəyiş',
                   style: text.labelLarge?.copyWith(
                     color: inkAccent,
-                    fontSize: 13,
+                    fontSize: AppFontSize.sm,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
             ],
           ),
+        ),
         ),
       ),
     );

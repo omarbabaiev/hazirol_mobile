@@ -42,13 +42,15 @@ void main() {
         tester.widget<LeagueCup>(find.byType(LeagueCup)).league, League.gold);
   });
 
-  testWidgets('LeagueHeader shows Duolingo tier rules without XP progress bar',
+  testWidgets('LeagueHeader omits zone rule text and highlights final day',
       (tester) async {
+    final now = DateTime.now().toUtc();
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
-      home: const Scaffold(
+      home: Scaffold(
         body: LeagueHeader(
           rankTier: 'GOLD',
+          endsAt: now.add(const Duration(days: 3)),
           promotionZoneSize: 10,
           demotionZoneSize: 5,
         ),
@@ -56,14 +58,19 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Qızıl liqası'), findsOneWidget);
-    expect(find.text('İlk 10 yüksəlir · Son 5 düşür'), findsOneWidget);
+    expect(find.text('İlk 10 yüksəlir · Son 5 düşür'), findsNothing);
     expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.timelapse_rounded)).color,
+      isNot(const Color(0xFFFF4B4B)),
+    );
 
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
-      home: const Scaffold(
+      home: Scaffold(
         body: LeagueHeader(
           rankTier: 'BRONZE',
+          endsAt: now.add(const Duration(hours: 20)),
           promotionZoneSize: 15,
           demotionZoneSize: 0,
         ),
@@ -71,13 +78,18 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('Bürünc liqası'), findsOneWidget);
-    expect(find.text('İlk 15 növbəti liqaya yüksəlir'), findsOneWidget);
+    expect(find.text('İlk 15 növbəti liqaya yüksəlir'), findsNothing);
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.timelapse_rounded)).color,
+      const Color(0xFFFF4B4B),
+    );
 
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
-      home: const Scaffold(
+      home: Scaffold(
         body: LeagueHeader(
           rankTier: 'IZI',
+          endsAt: now.add(const Duration(hours: 24, minutes: 30)),
           promotionZoneSize: 0,
           demotionZoneSize: 5,
         ),
@@ -85,7 +97,12 @@ void main() {
     ));
     await tester.pumpAndSettle();
     expect(find.text('İzi liqası'), findsOneWidget);
-    expect(find.text('Ən yüksək liqa · Son 5 düşür'), findsOneWidget);
+    expect(find.text('Ən yüksək liqa · Son 5 düşür'), findsNothing);
+    expect(find.text('1 GÜN'), findsOneWidget);
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.timelapse_rounded)).color,
+      const Color(0xFFFF4B4B),
+    );
   });
 
   final week = DateTime.utc(2026, 12, 14);

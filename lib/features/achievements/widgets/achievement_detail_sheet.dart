@@ -121,7 +121,7 @@ class _TierStep extends StatelessWidget {
     final done = tier.level <= item.tier;
     final next = tier.level == item.nextTierSpec?.level;
     return Padding(
-        padding: EdgeInsets.only(top: compact ? 6 : 14),
+        padding: EdgeInsets.only(top: compact ? 3 : 14),
         child: Row(children: [
           Icon(
             done
@@ -148,12 +148,11 @@ class _TierStep extends StatelessWidget {
               Text(tier.title,
                   style: text.labelLarge?.copyWith(
                       fontWeight: FontWeight.w800,
-                      height: compact ? 1.15 : null,
+                      height: compact ? 1.05 : null,
                       color: done || next ? p.ink : p.muted)),
               Text(tier.requirement,
                   style: text.bodyMedium?.copyWith(
-                      fontSize: compact ? 13 : null,
-                      height: compact ? 1.15 : 1.25,
+                      height: compact ? 1.1 : 1.25,
                       color: next ? p.ink : p.muted)),
             ]),
           ),

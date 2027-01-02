@@ -10,6 +10,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.da
 import 'package:hazirol_mobile/core/design_system/widgets/track_picker_sheet.dart';
 import 'package:hazirol_mobile/data/models/exam_track.dart';
 import 'package:hazirol_mobile/data/models/subject.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 class CourseMenuButton extends StatelessWidget {
   const CourseMenuButton(
@@ -149,7 +150,7 @@ class CourseMenuButton extends StatelessWidget {
                   '$readiness%',
                   semanticsLabel: '',
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontSize: 14,
+                    fontSize: AppFontSize.sm,
                     fontWeight: FontWeight.w800,
                     color: palette.ink,
                     fontFeatures: const [FontFeature.tabularFigures()],

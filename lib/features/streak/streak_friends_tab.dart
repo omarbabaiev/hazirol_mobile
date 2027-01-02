@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/app_logger.dart';
+import 'package:hazirol_mobile/core/network/push_notifications.dart';
+import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
@@ -11,7 +14,9 @@ import 'package:hazirol_mobile/data/api/api_social_repository.dart';
 import 'package:hazirol_mobile/features/feed/api_feed_view.dart';
 import 'package:hazirol_mobile/features/profile/avatar/member_avatar.dart';
 import 'package:hazirol_mobile/features/profile/profile_friends.dart';
+import 'package:hazirol_mobile/features/streak/friend_streak_nudge_store.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// `DOSTLARLA` tab of the Streak screen.
 ///
@@ -24,12 +29,14 @@ class StreakFriendsTab extends StatefulWidget {
     required this.isAuthenticated,
     required this.onInvite,
     this.onOpenLeaderboard,
+    this.onIncomingCountChanged,
   });
 
   final ApiSocialRepository? social;
   final bool isAuthenticated;
   final VoidCallback onInvite;
   final VoidCallback? onOpenLeaderboard;
+  final ValueChanged<int>? onIncomingCountChanged;
 
   @override
   State<StreakFriendsTab> createState() => _StreakFriendsTabState();
@@ -50,6 +57,16 @@ class _StreakFriendsTabState extends State<StreakFriendsTab> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final deps = AppScope.maybeOf(context);
+      final userId = deps?.authRepository.currentUser?.id;
+      final persisted =
+          FriendStreakNudgeStore.readToday(deps?.profileStore, userId);
+      if (persisted.isNotEmpty) {
+        setState(() => _nudgedIds.addAll(persisted));
+      }
+    });
     if (_hasLiveSocial) {
       _load();
     }
@@ -85,8 +102,27 @@ class _StreakFriendsTabState extends State<StreakFriendsTab> {
       if (!mounted || id != _requestId) return;
       final visible =
           list.where((s) => !social.hidesPosts(s.partner.userId)).toList();
+      final incomingCount = visible.where((s) => s.isIncomingRequest).length;
+      widget.onIncomingCountChanged?.call(incomingCount);
+      final deps = AppScope.maybeOf(context);
+      final userId = deps?.authRepository.currentUser?.id;
+      final persistedNudges =
+          FriendStreakNudgeStore.readToday(deps?.profileStore, userId);
+      final pending = visible
+          .where((s) => s.isActive && !s.meDoneToday)
+          .toList(growable: false);
+      if (userId != null) {
+        PushNotificationCoordinator.active?.syncFriendStreakRiskReminder(
+          userId: userId,
+          dayOrdinal: FriendStreakNudgeStore.todayOrdinal(),
+          pendingPartnerNames:
+              pending.map((s) => s.partner.displayName.split(' ').first).toList(),
+          anyPartnerDoneToday: pending.any((s) => s.partnerDoneToday),
+        );
+      }
       setState(() {
         _items = visible;
+        _nudgedIds.addAll(persistedNudges);
         _loading = false;
       });
     } on ApiException catch (e) {
@@ -121,30 +157,159 @@ class _StreakFriendsTabState extends State<StreakFriendsTab> {
         : isPending
             ? 'Dəvət ləğv edilsin?'
             : 'Ortaq seriya bitirilsin?';
-    final body = isIncoming || isPending
-        ? '${item.partner.displayName} ilə olan seriya dəvəti silinəcək.'
-        : '${item.partner.displayName} ilə ${item.streakCount} günlük ortaq seriya sıfırlanacaq.';
-    final confirmed = await showDialog<bool>(
+    final detail = isIncoming || isPending
+        ? ' ilə olan seriya dəvəti silinəcək.'
+        : ' ilə ${item.streakCount} günlük ortaq seriya sıfırlanacaq.';
+    final actionLabel = isIncoming
+        ? 'İMTİNA ET'
+        : isPending
+            ? 'LƏĞV ET'
+            : 'BİTİR';
+    final partner = item.partner;
+    dismissIziNotice(context);
+    Sfx.uiPopupOpen.play();
+    final confirmed = await showModalBottomSheet<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Geri'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
-            child: Text(isIncoming
-                ? 'İmtina et'
-                : isPending
-                    ? 'Ləğv et'
-                    : 'Bitir'),
-          ),
-        ],
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: context.palette.canvas,
+      barrierColor: const Color(0xBF000000),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(
+              duration: Duration(milliseconds: 380),
+              reverseDuration: Duration(milliseconds: 220),
+            ),
+      clipBehavior: Clip.antiAlias,
+      builder: (ctx) {
+        final p = ctx.palette;
+        return SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(15, 5, 15, 14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  width: 34,
+                  height: 5,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: p.borderStrong,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 22),
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: p.errorTint,
+                        border: Border.all(
+                          color: p.error.withValues(alpha: 0.45),
+                          width: 2,
+                        ),
+                      ),
+                      child: MemberAvatar(
+                        userId: partner.userId,
+                        initials: partner.initials,
+                        avatar: partner.avatar,
+                        photoFileId: partner.photoFileId,
+                        fallbackColor: AppColors.premium,
+                        fallbackTextColor: Colors.white,
+                        size: 80,
+                        initialsWhileLoading: true,
+                      ),
+                    ),
+                    Positioned(
+                      right: -2,
+                      bottom: -2,
+                      child: Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: p.canvas,
+                          shape: BoxShape.circle,
+                        ),
+                        alignment: Alignment.center,
+                        child: Container(
+                          width: 26,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            color: p.errorTint,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: p.error, width: 1.5),
+                          ),
+                          child: Icon(
+                            isIncoming || isPending
+                                ? Icons.close_rounded
+                                : Icons.local_fire_department_rounded,
+                            size: 16,
+                            color: p.error,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(ctx).textTheme.headlineSmall?.copyWith(
+                        fontSize: AppFontSize.lg,
+                        fontWeight: FontWeight.w700,
+                        height: 1.3,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                Text.rich(
+                  TextSpan(children: [
+                    TextSpan(
+                      text: partner.displayName,
+                      style: TextStyle(
+                        color: p.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    TextSpan(text: detail),
+                  ]),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(ctx).textTheme.bodyLarge?.copyWith(
+                        color: p.muted,
+                        fontSize: AppFontSize.md,
+                        height: 1.4,
+                      ),
+                ),
+                const SizedBox(height: 24),
+                TactileButton(
+                  label: actionLabel,
+                  variant: TactileButtonVariant.error,
+                  height: 42,
+                  fontSize: AppFontSize.sm,
+                  onPressed: () => Navigator.of(ctx).pop(true),
+                ),
+                const SizedBox(height: 4),
+                TactileButton(
+                  label: 'GERİ',
+                  variant: TactileButtonVariant.ghost,
+                  height: 44,
+                  fontSize: AppFontSize.sm,
+                  foregroundColor: p.primary,
+                  onPressed: () => Navigator.of(ctx).pop(false),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
     if (confirmed == true && mounted) {
       await _handleAction(item, 'end');
@@ -169,12 +334,24 @@ class _StreakFriendsTabState extends State<StreakFriendsTab> {
         await social.nudgeFriendStreak(item.id);
         AppHaptics.success();
         if (mounted) {
-          setState(() => _nudgedIds.add(item.id));
-          showIziNotice(
-            context,
-            '${item.partner.displayName}-a xatırlatma göndərildi!',
-            success: true,
+          final deps = AppScope.maybeOf(context);
+          final userId = deps?.authRepository.currentUser?.id;
+          final updated = await FriendStreakNudgeStore.markNudged(
+            deps?.profileStore,
+            userId,
+            item.id,
           );
+          if (mounted) {
+            setState(() {
+              _nudgedIds.add(item.id);
+              _nudgedIds.addAll(updated);
+            });
+            showIziNotice(
+              context,
+              '${item.partner.displayName}-a xatırlatma göndərildi!',
+              success: true,
+            );
+          }
         }
       }
       await _load();
@@ -242,7 +419,7 @@ class _StreakFriendsTabState extends State<StreakFriendsTab> {
                         'Dostlarla seriya',
                         textAlign: TextAlign.center,
                         style: text.headlineSmall?.copyWith(
-                          fontSize: 24,
+                          fontSize: AppFontSize.xl,
                           fontWeight: FontWeight.w700,
                           color: p.ink,
                         ),
@@ -252,7 +429,7 @@ class _StreakFriendsTabState extends State<StreakFriendsTab> {
                         'Dostlarını əlavə et, hər gün birlikdə məşq edin və ortaq seriyanızı qoruyun.',
                         textAlign: TextAlign.center,
                         style: text.bodyLarge?.copyWith(
-                          fontSize: 15,
+                          fontSize: AppFontSize.md,
                           color: p.muted,
                           height: 1.42,
                         ),
@@ -290,7 +467,7 @@ class _StreakFriendsTabState extends State<StreakFriendsTab> {
                                     '$usedSlots / $_maxFriendStreakSlots dost yuvası doludur',
                                     style: text.bodyMedium?.copyWith(
                                       color: p.muted,
-                                      fontSize: 13.5,
+                                      fontSize: AppFontSize.sm,
                                       fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
@@ -428,7 +605,7 @@ class _SectionTitle extends StatelessWidget {
         Text(
           label,
           style: text.titleMedium?.copyWith(
-            fontSize: 17,
+            fontSize: AppFontSize.md,
             fontWeight: FontWeight.w700,
             color: p.ink,
           ),
@@ -547,7 +724,7 @@ class _FriendStreakRowCard extends StatelessWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: text.bodyMedium?.copyWith(
-                                        fontSize: 13.5,
+                                        fontSize: AppFontSize.sm,
                                         fontWeight: FontWeight.w700,
                                         color: AppColors.streak,
                                         fontFeatures: const [
@@ -564,7 +741,7 @@ class _FriendStreakRowCard extends StatelessWidget {
                                     ? 'Səninlə ortaq seriya qurmaq istəyir'
                                     : 'Təsdiq gözlənilir...',
                                 style: text.bodyMedium?.copyWith(
-                                  fontSize: 13.5,
+                                  fontSize: AppFontSize.sm,
                                   color: p.muted,
                                 ),
                               ),
@@ -656,7 +833,7 @@ class _FriendStreakRowCard extends StatelessWidget {
                     label: Text(
                       nudged ? 'Xatırladıldı' : 'Xatırlat',
                       style: const TextStyle(
-                        fontSize: 12.5,
+                        fontSize: AppFontSize.xs,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -706,7 +883,7 @@ class _DonePill extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: AppFontSize.xs,
                 fontWeight: FontWeight.w700,
                 color: fg,
               ),
@@ -785,7 +962,7 @@ class _StaticInviteView extends StatelessWidget {
                 'Dostlarla seriya',
                 textAlign: TextAlign.center,
                 style: text.headlineSmall?.copyWith(
-                  fontSize: 24,
+                  fontSize: AppFontSize.xl,
                   fontWeight: FontWeight.w700,
                   color: p.ink,
                 ),
@@ -795,7 +972,7 @@ class _StaticInviteView extends StatelessWidget {
                 'Dostlarını dəvət et, birlikdə hər gün məşq edərək motivasiyanı yüksək saxla.',
                 textAlign: TextAlign.center,
                 style: text.bodyLarge?.copyWith(
-                  fontSize: 15.5,
+                  fontSize: AppFontSize.md,
                   color: p.muted,
                   height: 1.45,
                 ),

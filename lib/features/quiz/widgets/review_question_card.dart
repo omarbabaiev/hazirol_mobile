@@ -77,7 +77,7 @@ class ReviewQuestionCard extends StatelessWidget {
                 child: Text(
                   'Sual $number',
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        fontSize: 12,
+                        fontSize: AppFontSize.xs,
                         color: accent.inkFor(palette.brightness),
                       ),
                 ),
@@ -106,7 +106,7 @@ class ReviewQuestionCard extends StatelessWidget {
                     Text(
                       isCorrect ? 'Düzgün' : (isBlank ? 'Boş' : 'Yanlış'),
                       style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                            fontSize: 12,
+                            fontSize: AppFontSize.xs,
                             color: statusColor,
                           ),
                     ),

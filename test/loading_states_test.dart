@@ -84,16 +84,16 @@ void main() {
       home: ApiFeedView(social: social),
     ));
     final loading = find.byType(IziFeedSkeleton);
-    expect(tester.widget<IziFeedSkeleton>(loading).includeStories, isTrue);
-    expect(find.text('Dost tap'), findsNothing);
+    expect(tester.widget<IziFeedSkeleton>(loading).includeFriends, isTrue);
+    expect(find.byTooltip('Dost tap'), findsNothing);
     social.first
         .complete(const SocialFeedPage(items: [_post], nextCursor: '2'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Daha çox göstər'));
     await tester.pump();
     expect(find.text(_post.title), findsOneWidget);
-    expect(find.text('Dost tap'), findsOneWidget);
-    expect(tester.widget<IziFeedSkeleton>(loading).includeStories, isFalse);
+    expect(find.byTooltip('Dost tap'), findsNWidgets(5));
+    expect(tester.widget<IziFeedSkeleton>(loading).includeFriends, isFalse);
     expect(tester.widget<IziFeedSkeleton>(loading).posts, 1);
     social.next.complete(const SocialFeedPage(items: []));
     await tester.pumpAndSettle();

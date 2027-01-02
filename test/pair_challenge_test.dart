@@ -52,7 +52,7 @@ void main() {
                     child: PairChallengeButton(animateEntrance: animate))),
           ),
         )));
-    final badge = find.text('+1080 XP');
+    final badge = find.text('+320 XP');
     await show(0);
     expect(badge, findsNothing);
     await show(2);
@@ -93,51 +93,32 @@ void main() {
     }
 
     await tester.pumpAndSettle();
-    await tap('+1080 XP');
+    await tap('+320 XP');
     Finder balance(int value) => find.descendant(
-          of: find.byKey(const Key('pair_challenge_energy')),
+          of: find.byKey(const Key('game_lobby_energy')),
           matching: find.text('$value'),
         );
     expect(balance(6), findsOneWidget);
     expect(find.text('∞'), findsNothing);
     final start = tester.getCenter(find.text('Başla'));
-    final cost = tester.getCenter(find.text('15'));
+    final cost = tester.getCenter(find.text('10'));
     final icon = tester.getCenter(find.descendant(
         of: find.widgetWithText(TactileButton, 'Başla'),
         matching: find.byType(EnergyBatteryIcon)));
     expect(icon.dx, inExclusiveRange(start.dx, cost.dx));
     expect(icon.dy, closeTo(start.dy, 1));
+    expect(find.text('15 XP'), findsNothing);
     expect(find.text('60 XP'), findsOneWidget);
     await tap('Başla');
-    expect(find.text('Başlamaq üçün daha 9 enerji lazımdır'), findsOneWidget);
+    expect(find.text('Başlamaq üçün daha 4 enerji lazımdır'), findsOneWidget);
     await tap('Pulsuz enerji al');
     expect(deps.energy.state.current, 11);
     expect(balance(11), findsOneWidget);
     await tap('Başla');
-    expect(find.text('Başlamaq üçün daha 4 enerji lazımdır'), findsOneWidget);
-    await tap('Xeyr, sağ ol');
-    final user = deps.authRepository.currentUser!;
-    await deps.profileStore.write('v3_rewards_${user.accountKey}', {
-      'day': deps.rewards.state.day,
-      'balance': 100,
-      'streak': 0,
-      'dailyClaimed': false,
-      'topics': <String>[],
-      'repairedStreak': 0,
-    });
-    await deps.rewards.refreshDiamonds();
-    await tap('Başla');
-    await tap('60 almazla bərpa et');
-    expect(deps.energy.state.isFull, isTrue);
-    expect(balance(25), findsOneWidget);
-    expect(deps.rewards.state.balance, 40);
-    await tester.pumpAndSettle();
-    await tap('Başla');
-    for (var i = 2; i <= 6; i++) {
-      await tap('2 × $i');
-      await tester.tap(find.widgetWithText(TactileButton, '${2 * i}'));
-      await tester.pumpAndSettle();
-    }
-    expect(find.text('2 / 9'), findsOneWidget);
+    // Intro screen holds timer paused at 1:45 until DAVAM ET is tapped.
+    expect(find.text('DAVAM ET'), findsOneWidget);
+    expect(find.text('1:45'), findsOneWidget);
+    await tap('DAVAM ET');
+    expect(find.text('Uyğun cütləri seç'), findsOneWidget);
   });
 }

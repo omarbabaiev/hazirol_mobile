@@ -4,6 +4,7 @@ import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/subject_visuals.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
 import 'package:hazirol_mobile/data/models/subject.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 /// Compact in the course menu, full width in the numbered unit picker.
 class SubjectCard extends StatefulWidget {
@@ -75,7 +76,7 @@ class _SubjectCardState extends State<SubjectCard> {
       subject.name,
       textAlign: compact ? TextAlign.center : TextAlign.start,
       style: styles.titleMedium?.copyWith(
-        fontSize: compact ? 14 : 18,
+        fontSize: compact ? AppFontSize.sm : AppFontSize.lg,
         fontWeight: FontWeight.w900,
         height: 1.15,
       ),

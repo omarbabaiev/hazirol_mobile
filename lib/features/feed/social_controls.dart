@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
+import 'package:hazirol_mobile/core/design_system/app_palette.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:hazirol_mobile/core/network/api_exception.dart';
 import 'package:hazirol_mobile/data/api/api_social_repository.dart';
@@ -32,95 +35,188 @@ Future<void> showSocialControls(
   final other =
       person != null && person.userId.isNotEmpty && person.userId != viewer.id;
   final action = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-          child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
-              child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(person?.displayName ?? 'Lent ayarları',
-                        style: Theme.of(sheet).textTheme.titleLarge),
-                    const SizedBox(height: 12),
-                    const Text(
-                        'Lentdə öz nəticələrini, izlədiyin şəxslərin paylaşımlarını və günün sualını görürsən. Səni izləyənlər də nəticələrini görə bilər.'),
-                    const SizedBox(height: 12),
-                    const Text(
-                        'Səssizə alma serverdə saxlanılır, izləməni saxlayır, lakin paylaşımları və hekayələri gizlədir. Bloklama isə qarşılıqlı izləməni silir və bir-birinizin profilini gizlədir.'),
-                    if (other) ...[
-                      ListTile(
-                          leading: const Icon(Icons.volume_off_outlined),
-                          title: Text(
-                              social.mutedPeople.containsKey(person.userId)
-                                  ? 'Səssizdən çıxar'
-                                  : 'Səssizə al'),
-                          onTap: () => Navigator.pop(sheet, 'mute')),
-                      ListTile(
-                          leading: const Icon(Icons.block_rounded),
-                          title: Text(
-                              social.blockedIds.contains(person.userId)
-                                  ? 'Bloku aç'
-                                  : 'Blokla'),
-                          onTap: () => Navigator.pop(sheet, 'block')),
+    context: context,
+    useSafeArea: true,
+    isScrollControlled: true,
+    showDragHandle: true,
+    builder: (sheet) {
+      final p = sheet.palette;
+      final theme = Theme.of(sheet).textTheme;
+      final isMuted = person != null &&
+          social.mutedPeople.containsKey(person.userId);
+      final isBlocked =
+          person != null && social.blockedIds.contains(person.userId);
+      final actionRows = <Widget>[
+        if (other) ...[
+          _SheetActionRow(
+            icon: isMuted
+                ? Icons.volume_up_outlined
+                : Icons.volume_off_outlined,
+            label: isMuted ? 'Səssizdən çıxar' : 'Səssizə al',
+            onTap: () => Navigator.pop(sheet, 'mute'),
+          ),
+          _SheetActionRow(
+            icon: isBlocked
+                ? Icons.lock_open_rounded
+                : Icons.block_rounded,
+            label: isBlocked ? 'Bloku aç' : 'Blokla',
+            destructive: !isBlocked,
+            onTap: () => Navigator.pop(sheet, 'block'),
+          ),
+        ],
+        if (person != null && (other || postId != null))
+          _SheetActionRow(
+            icon: Icons.flag_outlined,
+            label: 'Şikayət et',
+            destructive: true,
+            onTap: () => Navigator.pop(sheet, 'report'),
+          ),
+      ];
+
+      return SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.lg,
+            0,
+            AppSpacing.lg,
+            AppSpacing.xl,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              IziCloseHeader(
+                child: Text(
+                  person?.displayName ?? 'Lent ayarları',
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+              if (actionRows.isNotEmpty) ...[
+                const SizedBox(height: AppSpacing.md),
+                Material(
+                  color: p.canvas,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    side: BorderSide(color: p.border, width: 1.5),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var i = 0; i < actionRows.length; i++) ...[
+                        if (i > 0)
+                          Divider(
+                            height: 1,
+                            thickness: 1,
+                            color: p.border,
+                          ),
+                        actionRows[i],
+                      ],
                     ],
-                    if (person != null && (other || postId != null))
-                      ListTile(
-                          leading: const Icon(Icons.flag_outlined),
-                          title: const Text('Şikayət et'),
-                          onTap: () => Navigator.pop(sheet, 'report')),
-                    if (person == null) ...[
-                      const SizedBox(height: 12),
-                      _FeedAudienceTile(social: social),
-                      ValueListenableBuilder<int>(
-                          valueListenable: social.socialRevision,
-                          builder: (context, _, __) => Column(children: [
-                                for (final block in [true, false])
-                                  for (final entry in (block
-                                          ? social.blockedPeople
-                                          : social.mutedPeople)
-                                      .entries)
-                                    ListTile(
-                                        title: Text(entry.value),
-                                        subtitle: Text(block
-                                            ? 'Bloklanıb'
-                                            : 'Səssizə alınıb'),
-                                        trailing: IconButton(
-                                            tooltip: block
-                                                ? 'Bloku aç'
-                                                : 'Səssizdən çıxar',
-                                            icon:
-                                                const Icon(Icons.undo_rounded),
-                                            onPressed: () async {
-                                              try {
-                                                await social.setVisibility(
-                                                    SocialPerson(
-                                                        userId: entry.key,
-                                                        displayName:
-                                                            entry.value),
-                                                    block: block,
-                                                    enabled: false);
-                                              } on ApiException catch (e) {
-                                                if (context.mounted) {
-                                                  showIziNotice(
-                                                      context, e.message);
-                                                }
-                                              } catch (_) {
-                                                if (context.mounted) {
-                                                  showIziNotice(context,
-                                                      'Dəyişiklik saxlanmadı.');
-                                                }
-                                              }
-                                            })),
-                              ])),
-                    ],
-                    ListTile(
-                        title: const Text('Bağla'),
-                        leading: const Icon(Icons.close),
-                        onTap: () => Navigator.pop(sheet)),
-                  ]))));
+                  ),
+                ),
+              ],
+              if (person == null) ...[
+                const SizedBox(height: AppSpacing.md),
+                Material(
+                  color: p.canvas,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    side: BorderSide(color: p.border, width: 1.5),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.lg,
+                      vertical: AppSpacing.xs,
+                    ),
+                    child: _FeedAudienceTile(social: social),
+                  ),
+                ),
+                ValueListenableBuilder<int>(
+                  valueListenable: social.socialRevision,
+                  builder: (context, _, __) {
+                    final entries = <(bool block, String id, String name)>[
+                      for (final e in social.blockedPeople.entries)
+                        (true, e.key, e.value),
+                      for (final e in social.mutedPeople.entries)
+                        (false, e.key, e.value),
+                    ];
+                    if (entries.isEmpty) return const SizedBox.shrink();
+                    return Padding(
+                      padding: const EdgeInsets.only(top: AppSpacing.md),
+                      child: Material(
+                        color: p.canvas,
+                        clipBehavior: Clip.antiAlias,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                          side: BorderSide(color: p.border, width: 1.5),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var i = 0; i < entries.length; i++) ...[
+                              if (i > 0)
+                                Divider(
+                                  height: 1,
+                                  thickness: 1,
+                                  color: p.border,
+                                ),
+                              ListTile(
+                                title: Text(entries[i].$3),
+                                subtitle: Text(
+                                  entries[i].$1 ? 'Bloklanıb' : 'Səssizə alınıb',
+                                ),
+                                trailing: IconButton(
+                                  tooltip: entries[i].$1
+                                      ? 'Bloku aç'
+                                      : 'Səssizdən çıxar',
+                                  icon: const Icon(Icons.undo_rounded),
+                                  onPressed: () async {
+                                    try {
+                                      await social.setVisibility(
+                                        SocialPerson(
+                                          userId: entries[i].$2,
+                                          displayName: entries[i].$3,
+                                        ),
+                                        block: entries[i].$1,
+                                        enabled: false,
+                                      );
+                                    } on ApiException catch (e) {
+                                      if (context.mounted) {
+                                        showIziNotice(context, e.message);
+                                      }
+                                    } catch (_) {
+                                      if (context.mounted) {
+                                        showIziNotice(
+                                          context,
+                                          'Dəyişiklik saxlanmadı.',
+                                        );
+                                      }
+                                    }
+                                  },
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    },
+  );
   if (!context.mounted ||
       action == null ||
       person == null ||
@@ -227,6 +323,53 @@ Future<bool> toggleSocialVisibility(
   }
 }
 
+class _SheetActionRow extends StatelessWidget {
+  const _SheetActionRow({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    this.destructive = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    final fg = destructive ? p.error : p.ink;
+    return InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.lg,
+            vertical: AppSpacing.md,
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 22, color: fg),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Text(
+                  label,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                        color: fg,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _FeedAudienceTile extends StatefulWidget {
   const _FeedAudienceTile({required this.social});
   final ApiSocialRepository social;
@@ -291,8 +434,8 @@ class _FeedAudienceTileState extends State<_FeedAudienceTile> {
       title: const Text('Yeni paylaşımlar yalnız mənə görünsün'),
       subtitle: Text(
         _onlyMe
-            ? 'Yalnız mən (ONLY_ME) — yeni nailiyyətlər lentə düşməyəcək'
-            : 'İzləyicilər (FOLLOWERS) — nailiyyətləriniz lentdə görünəcək',
+            ? 'Yeni nailiyyətlər lentdə görünməyəcək'
+            : 'İzləyicilərin nailiyyətlərini görəcək',
       ),
       value: _onlyMe,
       onChanged: (_loading || _saving) ? null : _toggle,

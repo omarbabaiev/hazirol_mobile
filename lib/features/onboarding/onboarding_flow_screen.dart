@@ -23,6 +23,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/mascot_speech_header.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/star_rating_row.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_press.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_option_card.dart';
 import 'package:hazirol_mobile/features/quiz/widgets/review_question_card.dart';
 import 'package:hazirol_mobile/data/models/question.dart';
@@ -111,9 +112,6 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
         if (prev == OnboardingStage.diagnosticQuiz &&
             _controller.totalCount > 0) {
           AppHaptics.reward();
-          Sfx.results(context, _controller.earnedStars,
-              perfect: _controller.correctCount == _controller.totalCount,
-              xp: true);
         }
         if (prev == OnboardingStage.diagnosticQuiz &&
             _controller.correctCount == _controller.totalCount &&
@@ -249,7 +247,7 @@ class _OnboardingFlowScreenState extends State<OnboardingFlowScreen> {
                                     ?.copyWith(
                                       color: palette.questionInk,
                                       fontWeight: FontWeight.w700,
-                                      fontSize: 15,
+                                      fontSize: AppFontSize.md,
                                       fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],
@@ -917,7 +915,7 @@ class _DiagnosticQuizStep extends StatelessWidget {
                                     color: palette.brightness == Brightness.dark
                                         ? palette.warning
                                         : const Color(0xFF9C4900),
-                                    fontSize: 12,
+                                    fontSize: AppFontSize.xs,
                                   ),
                         ),
                       ],
@@ -1136,7 +1134,7 @@ class _HookResultStepState extends State<_HookResultStep> {
                 style: theme.bodyMedium?.copyWith(
                   color: palette.ink,
                   fontWeight: FontWeight.w600,
-                  fontSize: 13,
+                  fontSize: AppFontSize.sm,
                 ),
               ),
             ),
@@ -1212,7 +1210,7 @@ class _HookResultStepState extends State<_HookResultStep> {
                               '$_missed səhv',
                               style: theme.labelLarge?.copyWith(
                                 color: palette.error,
-                                fontSize: 12,
+                                fontSize: AppFontSize.xs,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -1451,26 +1449,53 @@ class _TactileSelectCard extends StatefulWidget {
 
 class _TactileSelectCardState extends State<_TactileSelectCard> {
   static const double _lip = 3;
+  late final TactilePressController _press;
   bool _pressed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _press = TactilePressController(onChanged: _setPressed);
+  }
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
+  void _setPressed(bool next) {
+    if (_pressed == next) return;
+    if (mounted) {
+      setState(() => _pressed = next);
+    } else {
+      _pressed = next;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
     final topOffset = _pressed ? _lip : 0.0;
     final bottomLip = _pressed ? 0.0 : _lip;
+    final reduce = MediaQuery.disableAnimationsOf(context);
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapDown: (_) => setState(() => _pressed = true),
-      onTapUp: (_) => setState(() => _pressed = false),
-      onTapCancel: () => setState(() => _pressed = false),
-      onTap: () {
-        Sfx.uiOptionSelect.play();
-        AppHaptics.select();
-        widget.onTap();
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 90),
+    return TactilePressListener(
+      controller: _press,
+      enabled: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTapCancel: _press.cancel,
+        onTap: () {
+          Sfx.uiOptionSelect.play();
+          AppHaptics.select();
+          widget.onTap();
+        },
+        child: AnimatedContainer(
+          duration: TactilePressController.animationDuration(
+            pressed: _pressed,
+            reduceMotion: reduce,
+          ),
         margin: EdgeInsets.only(top: topOffset, bottom: bottomLip),
         padding: const EdgeInsets.all(AppSpacing.lg),
         decoration: BoxDecoration(
@@ -1553,7 +1578,7 @@ class _TactileSelectCardState extends State<_TactileSelectCard> {
                                 ?.copyWith(
                                   color:
                                       AppColors.onAccent(widget.accent.primary),
-                                  fontSize: 10,
+                                  fontSize: AppFontSize.xs,
                                 ),
                           ),
                         ),
@@ -1577,6 +1602,7 @@ class _TactileSelectCardState extends State<_TactileSelectCard> {
             ],
           ],
         ),
+      ),
       ),
     );
   }

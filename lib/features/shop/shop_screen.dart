@@ -301,7 +301,7 @@ class _ShopBalance extends StatelessWidget {
                   wallet: rewards,
                   iconSize: 22,
                   style: text.labelLarge?.copyWith(
-                    fontSize: 15,
+                    fontSize: AppFontSize.md,
                     fontWeight: FontWeight.w600,
                     color: _blue(p),
                     fontFeatures: const [FontFeature.tabularFigures()],

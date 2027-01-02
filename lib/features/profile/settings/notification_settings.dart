@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_feedback.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_time_picker.dart';
+import 'package:hazirol_mobile/core/network/notification_route.dart';
 import 'package:hazirol_mobile/core/network/push_notifications.dart';
 import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
 import 'package:hazirol_mobile/data/models/study_preferences.dart';
@@ -58,6 +59,16 @@ class _NotificationSettingsState extends State<NotificationSettings> {
         if (auth.currentUser?.id != user.id) return;
         if (daily) await auth.updateRemindersEnabled(value);
       }
+      if (all && auth.currentUser?.id == user.id) {
+        await NotificationPreferencesStore.setAllGranular(
+          deps.profileStore,
+          user.id,
+          value,
+        );
+        if (!value) {
+          await push?.cancelScheduledExtras();
+        }
+      }
       if (!daily || auth.currentUser?.id != user.id) return;
       if (scope == _ReminderScope.all) {
         await deps.studyPreferences.setNotifications(value);
@@ -73,6 +84,106 @@ class _NotificationSettingsState extends State<NotificationSettings> {
       }
     } finally {
       if (mounted) setState(() => _changing = false);
+    }
+  }
+
+  Future<void> _setGranularCategory(
+    NotificationCategory category,
+    bool value,
+  ) async {
+    final deps = AppScope.of(context);
+    final user = deps.authRepository.currentUser;
+    if (_changing || user == null) return;
+    setState(() => _changing = true);
+    try {
+      await NotificationPreferencesStore.setCategoryEnabled(
+        deps.profileStore,
+        user.id,
+        category,
+        value,
+      );
+      if (category == NotificationCategory.energyAndRewards && !value) {
+        await PushNotificationCoordinator.active?.syncEnergyFullReminder(
+          userId: user.id,
+          fullAt: null,
+          isFull: true,
+        );
+      } else if (category == NotificationCategory.friendStreaks && !value) {
+        await PushNotificationCoordinator.active?.syncFriendStreakRiskReminder(
+          userId: user.id,
+          dayOrdinal: 0,
+          pendingPartnerNames: const [],
+          anyPartnerDoneToday: false,
+        );
+      }
+      PushNotificationCoordinator.reminderTimeVersion.value++;
+    } catch (_) {
+      if (mounted) showIziNotice(context, 'Ayar yadda saxlanmadı.');
+    } finally {
+      if (mounted) setState(() => _changing = false);
+    }
+  }
+
+  Future<void> _setQuietEnabled(bool value) async {
+    final deps = AppScope.of(context);
+    final user = deps.authRepository.currentUser;
+    if (_changing || user == null) return;
+    setState(() => _changing = true);
+    try {
+      await NotificationPreferencesStore.setQuietHours(
+        deps.profileStore,
+        user.id,
+        enabled: value,
+      );
+      PushNotificationCoordinator.reminderTimeVersion.value++;
+    } catch (_) {
+      if (mounted) showIziNotice(context, 'Sakit saat ayarı saxlanmadı.');
+    } finally {
+      if (mounted) setState(() => _changing = false);
+    }
+  }
+
+  Future<void> _pickQuietTime(
+    BuildContext context, {
+    required bool isStart,
+    required String current,
+  }) async {
+    final deps = AppScope.of(context);
+    final userId = deps.authRepository.currentUser?.id;
+    if (_changing || userId == null) return;
+    final initial = TimeOfDay(
+      hour: int.parse(current.substring(0, 2)),
+      minute: int.parse(current.substring(3, 5)),
+    );
+    final picked = await showIziTimePicker(context, initialTime: initial);
+    if (picked == null ||
+        !context.mounted ||
+        deps.authRepository.currentUser?.id != userId) {
+      return;
+    }
+    setState(() => _changing = true);
+    try {
+      final formatted = PushNotificationCoordinator.formatReminderTime(
+        picked.hour,
+        picked.minute,
+      );
+      await NotificationPreferencesStore.setQuietHours(
+        deps.profileStore,
+        userId,
+        start: isStart ? formatted : null,
+        end: isStart ? null : formatted,
+      );
+      PushNotificationCoordinator.reminderTimeVersion.value++;
+    } catch (_) {
+      if (context.mounted) {
+        showIziNotice(context, 'Sakit saat vaxtı saxlanmadı.');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _changing = false);
+      } else {
+        _changing = false;
+      }
     }
   }
 
@@ -154,6 +265,18 @@ class _NotificationSettingsState extends State<NotificationSettings> {
           final offers = deps.profileStore
                   .read<bool>(ApiAuthRepository.offersPushKey(user.id)) ==
               true;
+          final quietEnabled = NotificationPreferencesStore.quietHoursEnabled(
+            deps.profileStore,
+            user.id,
+          );
+          final quietStart = NotificationPreferencesStore.quietHoursStart(
+            deps.profileStore,
+            user.id,
+          );
+          final quietEnd = NotificationPreferencesStore.quietHoursEnd(
+            deps.profileStore,
+            user.id,
+          );
           final enabled = offers ||
               user.remindersEnabled ||
               weekly ||
@@ -198,6 +321,64 @@ class _NotificationSettingsState extends State<NotificationSettings> {
                               ? null
                               : (value) =>
                                   _setReminders(value, _ReminderScope.offers)),
+                      const SettingsHeading('KATEQORİYALAR'),
+                      for (final category in NotificationCategory.granularOptions)
+                        SettingsToggle(
+                          category.label,
+                          description: category.description,
+                          value: NotificationPreferencesStore.isCategoryEnabled(
+                            deps.profileStore,
+                            user.id,
+                            category,
+                          ),
+                          onChanged: locked
+                              ? null
+                              : (value) =>
+                                  _setGranularCategory(category, value),
+                        ),
+                      const SettingsHeading('SAKİT SAATLAR'),
+                      SettingsToggle(
+                        'Sakit saatlar',
+                        description:
+                            'Bu saatlarda (Bakı vaxtı) qeyri-təcili bildirişlər səhərə təxirə salınır.',
+                        value: quietEnabled,
+                        onChanged: locked ? null : _setQuietEnabled,
+                      ),
+                      if (quietEnabled) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          'Başlama',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 4),
+                        IziReminderTimeChip(
+                          timeLabel: quietStart,
+                          onTap: locked
+                              ? null
+                              : () => _pickQuietTime(
+                                    context,
+                                    isStart: true,
+                                    current: quietStart,
+                                  ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Bitmə',
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                        const SizedBox(height: 4),
+                        IziReminderTimeChip(
+                          timeLabel: quietEnd,
+                          onTap: locked
+                              ? null
+                              : () => _pickQuietTime(
+                                    context,
+                                    isStart: false,
+                                    current: quietEnd,
+                                  ),
+                        ),
+                        const SizedBox(height: 8),
+                      ],
                       const SettingsHeading('TƏTBİQDƏ'),
                       for (final entry in const [
                         (
@@ -231,6 +412,11 @@ class _NotificationSettingsState extends State<NotificationSettings> {
                                 ? null
                                 : (value) =>
                                     _setOption(StudyOption.results, value)),
+                      const SizedBox(height: 8),
+                      Text(
+                        NotificationCategory.system.description,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ])),
           ]);
         });

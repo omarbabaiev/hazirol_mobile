@@ -5,7 +5,7 @@ import 'package:hazirol_mobile/data/mock/mock_leaderboard_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/izi_close_button.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
-import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/izi_follow_button.dart';
 
 enum FeedPerson {
   ali('Əli', AppColors.primary, [40, 80, 55, 120, 65, 80, 105]),
@@ -89,12 +89,8 @@ void openProfile(
             const SizedBox(height: 16),
             ValueListenableBuilder(
                 valueListenable: following,
-                builder: (_, active, child) => TactileButton(
-                      label: active ? 'İzləyirsən' : 'İzlə',
-                      icon: active ? Icons.check : Icons.person_add_alt_1,
-                      variant: active
-                          ? TactileButtonVariant.neutral
-                          : TactileButtonVariant.primary,
+                builder: (_, active, child) => IziFollowButton(
+                      following: active,
                       onPressed: () => following.value = !active,
                     )),
           ]),
@@ -200,17 +196,12 @@ class FeedActivity extends StatelessWidget {
                             MediaQuery.textScalerOf(context).scale(275);
                         final button = ValueListenableBuilder(
                           valueListenable: following[person]!,
-                          builder: (_, active, child) => TactileButton(
-                            label: active ? 'İzləyirsən' : 'İzlə',
-                            variant: active
-                                ? TactileButtonVariant.neutral
-                                : TactileButtonVariant.primary,
+                          builder: (_, active, child) => IziFollowButton(
+                            following: active,
                             isExpanded: stacked,
+                            compact: true,
                             height: 48,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 8,
-                            ),
+                            showIcon: false,
                             onPressed: () =>
                                 following[person]!.value = !active,
                           ),

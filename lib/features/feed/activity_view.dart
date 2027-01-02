@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/app/app_scope.dart';
 import 'package:hazirol_mobile/core/baku_clock.dart';
 import 'package:hazirol_mobile/core/design_system/app_icons.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
@@ -12,6 +13,8 @@ import 'package:hazirol_mobile/features/achievements/achievement_definitions.dar
 import 'package:hazirol_mobile/features/achievements/medals.dart';
 import 'package:hazirol_mobile/features/achievements/widgets/collection_detail.dart';
 import 'package:hazirol_mobile/features/achievements/widgets/medal_art.dart';
+import 'package:hazirol_mobile/features/notifications/notification_inbox_tab.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 class ApiActivityScreen extends StatefulWidget {
   const ApiActivityScreen({
@@ -21,6 +24,9 @@ class ApiActivityScreen extends StatefulWidget {
     required this.onPost,
     required this.openProfile,
     required this.avatar,
+    this.onFriendStreaks,
+    this.inboxLoader,
+    this.initialTab = 0,
   });
 
   final ApiSocialRepository social;
@@ -28,6 +34,9 @@ class ApiActivityScreen extends StatefulWidget {
   final ValueChanged<String> onPost;
   final ValueChanged<SocialPerson> openProfile;
   final Widget Function(SocialPerson) avatar;
+  final VoidCallback? onFriendStreaks;
+  final InboxPageLoader? inboxLoader;
+  final int initialTab;
 
   @override
   State<ApiActivityScreen> createState() => _ApiActivityScreenState();
@@ -35,6 +44,7 @@ class ApiActivityScreen extends StatefulWidget {
 
 class _ApiActivityScreenState extends State<ApiActivityScreen> {
   static const _pageSize = 50;
+  late int _tabIndex = widget.initialTab.clamp(0, 1);
   List<SocialActivityItem>? _items;
   int _nextPage = 0;
   int _request = 0;
@@ -221,6 +231,13 @@ class _ApiActivityScreenState extends State<ApiActivityScreen> {
     onPost(id);
   }
 
+  void _openFriendStreaks() {
+    final cb = widget.onFriendStreaks;
+    if (cb == null || ModalRoute.of(context)?.isCurrent != true) return;
+    Navigator.of(context).pop();
+    cb();
+  }
+
   Widget? _footer() {
     if (_loading && _more) return const IziListSkeleton(rows: 1);
     if (!_more && _footerError == null && !_offerReadAll) return null;
@@ -250,43 +267,107 @@ class _ApiActivityScreenState extends State<ApiActivityScreen> {
   @override
   Widget build(BuildContext context) {
     final items = _items;
+    final extras = AppScope.maybeOf(context)?.extrasRepository;
+    final inboxLoader = widget.inboxLoader ?? extras?.fetchNotifications;
+    final socialBody = _failed
+        ? Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: Column(children: [
+                Image.asset('assets/images/izi_map_sleep.png',
+                    height: 100, excludeFromSemantics: true),
+                const SizedBox(height: 16),
+                Text('Bildirişlər yüklənmədi',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleLarge),
+                const SizedBox(height: 20),
+                TactileButton(label: 'Yenidən cəhd et', onPressed: _load),
+              ]),
+            ),
+          )
+        : items == null
+            ? const IziListSkeleton(rows: 6, padding: EdgeInsets.all(16))
+            : ListenableBuilder(
+                listenable: widget.social.socialRevision,
+                builder: (context, _) {
+                  final blocked = widget.social.blockedIds;
+                  return ActivityList(
+                    items: items
+                        .where(
+                            (item) => !blocked.contains(item.actor?.userId))
+                        .toList(),
+                    onRefresh: _load,
+                    avatar: widget.avatar,
+                    openProfile: widget.openProfile,
+                    onPost: _openPost,
+                    onFriendStreaks:
+                        widget.onFriendStreaks == null ? null : _openFriendStreaks,
+                    acknowledged: _acknowledged,
+                    footer: _footer(),
+                  );
+                },
+              );
+    if (inboxLoader == null) {
+      return ActivityScaffold(body: socialBody);
+    }
+    final p = context.palette;
     return ActivityScaffold(
-      body: _failed
-          ? Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(24),
-                child: Column(children: [
-                  Image.asset('assets/images/izi_map_sleep.png',
-                      height: 100, excludeFromSemantics: true),
-                  const SizedBox(height: 16),
-                  Text('Bildirişlər yüklənmədi',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleLarge),
-                  const SizedBox(height: 20),
-                  TactileButton(label: 'Yenidən cəhd et', onPressed: _load),
-                ]),
-              ),
-            )
-          : items == null
-              ? const IziListSkeleton(rows: 6, padding: EdgeInsets.all(16))
-              : ListenableBuilder(
-                  listenable: widget.social.socialRevision,
-                  builder: (context, _) {
-                    final blocked = widget.social.blockedIds;
-                    return ActivityList(
-                      items: items
-                          .where(
-                              (item) => !blocked.contains(item.actor?.userId))
-                          .toList(),
-                      onRefresh: _load,
-                      avatar: widget.avatar,
-                      openProfile: widget.openProfile,
-                      onPost: _openPost,
-                      acknowledged: _acknowledged,
-                      footer: _footer(),
-                    );
-                  },
-                ),
+      body: Column(
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border(bottom: BorderSide(color: p.border, width: 1.5)),
+            ),
+            child: Row(
+              children: [
+                for (final (idx, label) in const [
+                  (0, 'SOSİAL'),
+                  (1, 'SİSTEM VƏ TƏKLİFLƏR'),
+                ])
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => setState(() => _tabIndex = idx),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 13),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: BorderSide(
+                              color: _tabIndex == idx
+                                  ? AppColors.info
+                                  : Colors.transparent,
+                              width: 3,
+                            ),
+                          ),
+                        ),
+                        child: Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context)
+                              .textTheme
+                              .labelLarge
+                              ?.copyWith(
+                                fontSize: AppFontSize.xs,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.6,
+                                color:
+                                    _tabIndex == idx ? AppColors.info : p.muted,
+                              ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _tabIndex == 0
+                ? socialBody
+                : NotificationInboxTab(loader: inboxLoader),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -350,11 +431,13 @@ class ActivityList extends StatelessWidget {
     required this.avatar,
     required this.openProfile,
     required this.onPost,
+    this.onFriendStreaks,
     this.footer,
     this.acknowledged = false,
   });
 
   final ValueChanged<String> onPost;
+  final VoidCallback? onFriendStreaks;
   final Widget? footer;
   final bool acknowledged;
 
@@ -430,6 +513,10 @@ class ActivityList extends StatelessWidget {
         (item.kind == 'KUDOS' || item.kind == 'COMMENT') && postId.isNotEmpty
             ? () => onPost(postId)
             : null;
+    final isFriendStreak = item.kind.startsWith('FRIEND_STREAK') ||
+        item.kind == 'FRIEND_NUDGE';
+    final VoidCallback? openFriendStreak =
+        isFriendStreak ? onFriendStreaks : null;
     if (actor != null && item.kind != 'MEDAL' && item.kind != 'ACHIEVEMENT') {
       final name = actor.displayName.trim();
       final message = title.startsWith('$name ')
@@ -442,9 +529,81 @@ class ActivityList extends StatelessWidget {
           avatar(actor),
           follow: item.kind == 'FOLLOW',
           comment: item.kind == 'COMMENT',
-          nudge: item.kind == 'FRIEND_STREAK_NUDGE',
+          nudge: isFriendStreak,
+          accepted: item.kind == 'FRIEND_STREAK_ACCEPTED' ||
+              item.kind == 'FRIEND_STREAK_DAY_SAVED',
         ),
-        openPost ?? (actor.userId.isEmpty ? null : () => openProfile(actor)),
+        openFriendStreak ??
+            openPost ??
+            (actor.userId.isEmpty ? null : () => openProfile(actor)),
+      );
+    }
+    if (isFriendStreak) {
+      return (
+        title,
+        'Dost seriyaları',
+        const AppSvgIcon(AppIconAssets.streakFlame, size: 46),
+        openFriendStreak,
+      );
+    }
+    final (IconData icon, Color color)? extraArt = switch (item.kind) {
+      'LEADERBOARD_OVERTAKEN' ||
+      'LEAGUE_ENDING' ||
+      'LEAGUE_RESULT' ||
+      'LEAGUE_CLOSE_TO_PROMOTION' ||
+      'LEAGUE_DEMOTION_RISK' ||
+      'LEAGUE_STARTED' ||
+      'RANK_UP' =>
+        (Icons.emoji_events_rounded, const Color(0xFFFFC800)),
+      'ENERGY_FULL' ||
+      'DAILY_FREE_ENERGY' ||
+      'CHEST_UNCLAIMED' ||
+      'XP_BOOST_EXPIRING' =>
+        (Icons.bolt_rounded, AppColors.secondary),
+      'STREAK_RISK' ||
+      'STREAK_FROZEN' ||
+      'STREAK_REPAIR_WINDOW' ||
+      'STREAK_MILESTONE' =>
+        (Icons.local_fire_department_rounded, AppColors.streak),
+      'ESSAY_REVIEWED' ||
+      'WEAK_TOPIC' ||
+      'WEEKLY_SUMMARY' ||
+      'MISTAKES_DUE' ||
+      'ATTEMPT_IN_PROGRESS' =>
+        (Icons.menu_book_rounded, AppColors.info),
+      'REFERRAL_REWARD' ||
+      'REFERRAL_PENDING' ||
+      'PROMO_RECEIVED' ||
+      'PROMO_EXPIRING' ||
+      'ENTITLEMENT_GRANTED' ||
+      'PERSONAL_OFFER' =>
+        (Icons.card_giftcard_rounded, AppColors.premium),
+      'SUPPORT_REPLIED' ||
+      'QUESTION_REPORT_RESOLVED' ||
+      'MODERATION_ACTION' ||
+      'NEW_DEVICE_LOGIN' ||
+      'PASSWORD_CHANGED' =>
+        (Icons.verified_user_rounded, AppColors.success),
+      _ => null,
+    };
+    if (extraArt != null) {
+      return (
+        title,
+        '',
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: extraArt.$2.withValues(alpha: 0.16),
+            border: Border.all(
+              color: extraArt.$2.withValues(alpha: 0.55),
+              width: 1.5,
+            ),
+          ),
+          child: Icon(extraArt.$1, color: extraArt.$2, size: 24),
+        ),
+        openPost,
       );
     }
     // The activity endpoint supplies a localized title, without a catalog ID.
@@ -559,11 +718,13 @@ class ActivityAvatar extends StatelessWidget {
     this.follow = false,
     this.comment = false,
     this.nudge = false,
+    this.accepted = false,
   });
   final Widget avatar;
   final bool follow;
   final bool comment;
   final bool nudge;
+  final bool accepted;
 
   @override
   Widget build(BuildContext context) {
@@ -571,16 +732,20 @@ class ActivityAvatar extends StatelessWidget {
         ? AppColors.info
         : comment
             ? AppColors.secondary
-            : nudge
-                ? AppColors.iziOrange
-                : const Color(0xFFFF5577);
+            : accepted
+                ? AppColors.success
+                : nudge
+                    ? AppColors.iziOrange
+                    : const Color(0xFFFF5577);
     final badgeIcon = follow
         ? Icons.person_add_rounded
         : comment
             ? Icons.chat_bubble_rounded
-            : nudge
-                ? Icons.local_fire_department_rounded
-                : Icons.favorite_rounded;
+            : accepted
+                ? Icons.check_rounded
+                : nudge
+                    ? Icons.local_fire_department_rounded
+                    : Icons.favorite_rounded;
     return Stack(clipBehavior: Clip.none, children: [
       avatar,
       Positioned(
@@ -626,7 +791,7 @@ class ActivityRow extends StatelessWidget {
     final stamp = Text(time,
         style: text.bodyMedium?.copyWith(
           color: unread ? p.questionInk : p.muted,
-          fontSize: 13,
+          fontSize: AppFontSize.sm,
           fontWeight: FontWeight.w500,
         ));
     return MergeSemantics(
@@ -649,7 +814,7 @@ class ActivityRow extends StatelessWidget {
                           Expanded(
                               child: Text(title,
                                   style: text.titleMedium?.copyWith(
-                                    fontSize: 17,
+                                    fontSize: AppFontSize.md,
                                     height: 1.25,
                                     fontWeight: FontWeight.w600,
                                   ))),
@@ -676,7 +841,7 @@ class ActivityRow extends StatelessWidget {
                       Text(detail,
                           style: text.bodyMedium?.copyWith(
                             color: p.muted,
-                            fontWeight: FontWeight.w400,
+                            fontWeight: FontWeight.w500,
                             height: 1.3,
                           )),
                     ],

@@ -5,6 +5,7 @@ import '../../core/design_system/widgets/reward_reveal.dart';
 import '../../data/models/daily_records.dart';
 import '../../data/repositories/key_value_store.dart';
 import '../../data/repositories/leaderboard_repository.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 class WeeklyStory extends StatefulWidget {
   const WeeklyStory(this.week, this.day, {super.key});
@@ -107,7 +108,7 @@ class _StoryState extends State<WeeklyStory>
                     const Expanded(
                         child: Text('Mənim həftəm',
                             style:
-                                TextStyle(color: Colors.white, fontSize: 18))),
+                                TextStyle(color: Colors.white, fontSize: AppFontSize.lg))),
                     if (!reduced)
                       IconButton(
                           color: Colors.white,
@@ -147,13 +148,13 @@ class _StoryState extends State<WeeklyStory>
                                             builder: (_, v, __) => Text(
                                                 '${v.round()}',
                                                 style: const TextStyle(
-                                                    fontSize: 86,
+                                                    fontSize: AppFontSize.display,
                                                     color: Colors.white,
                                                     fontWeight:
                                                         FontWeight.w900))),
                                         Text(labels[page],
                                             style: const TextStyle(
-                                                fontSize: 26,
+                                                fontSize: AppFontSize.xl,
                                                 color: Colors.white,
                                                 fontWeight: FontWeight.bold)),
                                       ]))))),

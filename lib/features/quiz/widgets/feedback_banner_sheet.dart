@@ -26,7 +26,7 @@ class FeedbackBannerSheet extends StatelessWidget {
     this.hideButton = false,
   });
 
-  static const double buttonFontSize = 16;
+  static const double buttonFontSize = AppFontSize.md;
   static const FontWeight buttonFontWeight = FontWeight.w700;
   static const double buttonLetterSpacing = 0.6;
 
@@ -153,7 +153,7 @@ class FeedbackBannerSheet extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       color: titleColor,
                       fontWeight: FontWeight.w700,
-                      fontSize: 20,
+                      fontSize: AppFontSize.lg,
                     ),
               ),
             ),

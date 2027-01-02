@@ -40,7 +40,7 @@ class QuestionHeader extends StatelessWidget {
           child: Text(
             prompt,
             style: text.headlineSmall?.copyWith(
-              fontSize: largeText ? 19 : 23,
+              fontSize: largeText ? AppFontSize.lg : AppFontSize.xl,
               fontWeight: FontWeight.w600,
               letterSpacing: -.2,
             ),

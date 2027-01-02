@@ -15,6 +15,7 @@ import 'package:hazirol_mobile/data/api/api_auth_repository.dart';
 import 'package:hazirol_mobile/data/api/api_catalog_repository.dart';
 import 'package:hazirol_mobile/data/api/api_energy_controller.dart';
 import 'package:hazirol_mobile/data/api/api_extras_repository.dart';
+import 'package:hazirol_mobile/data/api/api_games_repository.dart';
 import 'package:hazirol_mobile/data/api/api_leaderboard_repository.dart';
 import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
 import 'package:hazirol_mobile/data/api/api_quiz_repository.dart';
@@ -77,6 +78,11 @@ Future<void> main() async {
   );
   final socialRepository = ApiSocialRepository(client: authRepository.client);
   final extrasRepository = ApiExtrasRepository(client: authRepository.client);
+  final gamesRepository = ApiGamesRepository(
+    client: authRepository.client,
+    store: store,
+    auth: authRepository,
+  );
   AppLifecycleListener(
       onResume: () => energyController.refreshRemote(force: true));
   bindHomeWidgets(
@@ -99,6 +105,7 @@ Future<void> main() async {
     socialRepository: socialRepository,
     extrasRepository: extrasRepository,
     energyController: energyController,
+    gamesRepository: gamesRepository,
   );
   dependencies.proPurchases.start();
   runApp(HazirolApp(dependencies: dependencies));

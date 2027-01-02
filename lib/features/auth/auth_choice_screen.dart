@@ -287,7 +287,7 @@ class _EarnedBadge extends StatelessWidget {
             label,
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
                   color: context.palette.ink,
-                  fontSize: 12,
+                  fontSize: AppFontSize.xs,
                 ),
           ),
         ],

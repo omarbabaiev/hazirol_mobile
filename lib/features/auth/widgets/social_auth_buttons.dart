@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/app_haptics.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_press.dart';
 import 'package:phosphor_icons/phosphor_icons.dart';
 
 /// Tactile Apple & Google sign-in buttons reusing bundled brand assets with
@@ -136,15 +137,46 @@ class _SocialTactileButton extends StatefulWidget {
 
 class _SocialTactileButtonState extends State<_SocialTactileButton> {
   static const double _lip = 4;
+  late final TactilePressController _press;
   bool _pressed = false;
 
   bool get _enabled => widget.onPressed != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _press = TactilePressController(onChanged: _setPressed);
+  }
+
+  @override
+  void didUpdateWidget(covariant _SocialTactileButton oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!_enabled && _pressed) {
+      _press.cancel();
+    }
+  }
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
+  void _setPressed(bool next) {
+    if (_pressed == next) return;
+    if (mounted) {
+      setState(() => _pressed = next);
+    } else {
+      _pressed = next;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final depressed = _pressed || !_enabled;
     final topOffset = depressed ? _lip : 0.0;
     final bottomLip = depressed ? 0.0 : _lip;
+    final reduce = MediaQuery.disableAnimationsOf(context);
 
     return Semantics(
       button: true,
@@ -153,55 +185,60 @@ class _SocialTactileButtonState extends State<_SocialTactileButton> {
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 120),
         opacity: _enabled ? 1.0 : 0.65,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTapDown: _enabled ? (_) => setState(() => _pressed = true) : null,
-          onTapUp: _enabled ? (_) => setState(() => _pressed = false) : null,
-          onTapCancel: _enabled ? () => setState(() => _pressed = false) : null,
-          onTap: _enabled
-              ? () {
-                  AppHaptics.light();
-                  widget.onPressed?.call();
-                }
-              : null,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 80),
-            constraints: const BoxConstraints(minHeight: 52),
-            width: double.infinity,
-            margin: EdgeInsets.only(top: topOffset, bottom: bottomLip),
-            padding: const EdgeInsets.symmetric(
-                horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
-            decoration: BoxDecoration(
-              color: widget.backgroundColor,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-              border: widget.borderColor != null
-                  ? Border.all(color: widget.borderColor!, width: 1.5)
-                  : null,
-              boxShadow: bottomLip > 0
-                  ? [
-                      BoxShadow(
-                        color: widget.shadowColor,
-                        offset: Offset(0, bottomLip),
-                        blurRadius: 0,
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                widget.leading,
-                const SizedBox(width: AppSpacing.md),
-                Flexible(
-                    child: Text(
-                  widget.label,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: widget.foregroundColor,
-                        fontWeight: FontWeight.w700,
-                      ),
-                )),
-              ],
+        child: TactilePressListener(
+          controller: _press,
+          enabled: _enabled,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapCancel: _enabled ? _press.cancel : null,
+            onTap: _enabled
+                ? () {
+                    AppHaptics.light();
+                    widget.onPressed?.call();
+                  }
+                : null,
+            child: AnimatedContainer(
+              duration: TactilePressController.animationDuration(
+                pressed: _pressed,
+                reduceMotion: reduce,
+              ),
+              constraints: const BoxConstraints(minHeight: 52),
+              width: double.infinity,
+              margin: EdgeInsets.only(top: topOffset, bottom: bottomLip),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+              decoration: BoxDecoration(
+                color: widget.backgroundColor,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                border: widget.borderColor != null
+                    ? Border.all(color: widget.borderColor!, width: 1.5)
+                    : null,
+                boxShadow: bottomLip > 0
+                    ? [
+                        BoxShadow(
+                          color: widget.shadowColor,
+                          offset: Offset(0, bottomLip),
+                          blurRadius: 0,
+                        ),
+                      ]
+                    : null,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  widget.leading,
+                  const SizedBox(width: AppSpacing.md),
+                  Flexible(
+                      child: Text(
+                    widget.label,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: widget.foregroundColor,
+                          fontWeight: FontWeight.w700,
+                        ),
+                  )),
+                ],
+              ),
             ),
           ),
         ),

@@ -133,14 +133,14 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
             if (deps.extrasRepository != null)
               SettingsRow('Hazırkı planım',
                   onTap: () =>
-                      openSettings(context, const _SubscriptionScreen())),
+                      openSettings(context, const SubscriptionScreen())),
             SettingsRow('Məxfilik',
                 onTap: () => _legal('PRIVACY', 'Məxfilik siyasəti')),
             const SettingsHeading('DƏSTƏK'),
             SettingsRow('Yardım və nəticələr', onTap: _help),
             if (deps.extrasRepository != null)
               SettingsRow('Dəstək və suallar (FAQ)',
-                  onTap: () => openSettings(context, const _SupportScreen())),
+                  onTap: () => openSettings(context, const SupportScreen())),
             SettingsRow('Rəy paylaş',
                 onTap: () => openSettings(context, const _FeedbackScreen())),
             const SizedBox(height: 16),
@@ -195,14 +195,14 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
   }
 }
 
-class _SupportScreen extends StatefulWidget {
-  const _SupportScreen();
+class SupportScreen extends StatefulWidget {
+  const SupportScreen({super.key});
 
   @override
-  State<_SupportScreen> createState() => _SupportScreenState();
+  State<SupportScreen> createState() => _SupportScreenState();
 }
 
-class _SupportScreenState extends State<_SupportScreen> {
+class _SupportScreenState extends State<SupportScreen> {
   final _subject = TextEditingController();
   final _message = TextEditingController();
   List<Map<String, dynamic>> _faqs = const [];
@@ -355,14 +355,14 @@ class _SupportScreenState extends State<_SupportScreen> {
   }
 }
 
-class _SubscriptionScreen extends StatefulWidget {
-  const _SubscriptionScreen();
+class SubscriptionScreen extends StatefulWidget {
+  const SubscriptionScreen({super.key});
 
   @override
-  State<_SubscriptionScreen> createState() => _SubscriptionScreenState();
+  State<SubscriptionScreen> createState() => _SubscriptionScreenState();
 }
 
-class _SubscriptionScreenState extends State<_SubscriptionScreen> {
+class _SubscriptionScreenState extends State<SubscriptionScreen> {
   Map<String, dynamic>? _plan;
   List<Map<String, dynamic>> _payments = const [];
   bool _loading = true;

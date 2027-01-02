@@ -411,7 +411,9 @@ void main() {
     await tester.tap(find.text('NÖVBƏTİ'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(tester.getCenter(find.text('NÖVBƏTİ')).dy, checkCenter.dy);
+    // Tactile press holds the button down ~4px before springing back.
+    expect(tester.getCenter(find.text('NÖVBƏTİ')).dy,
+        closeTo(checkCenter.dy, 5.0));
     await tester.pumpAndSettle();
     expect(tester.getCenter(find.text('NÖVBƏTİ')).dy, checkCenter.dy);
     expect(find.text('Düzgün cavab C'), findsOneWidget);

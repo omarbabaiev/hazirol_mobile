@@ -20,6 +20,7 @@ import 'package:hazirol_mobile/core/design_system/widgets/weekly_streak_strip.da
 import 'package:hazirol_mobile/core/navigation/app_shell.dart';
 import 'package:hazirol_mobile/data/api/api_progress_repository.dart';
 import 'package:hazirol_mobile/features/streak/streak_screen.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 class RewardsScreen extends StatefulWidget {
   const RewardsScreen({super.key});
@@ -84,7 +85,7 @@ class _RewardsScreenState extends State<RewardsScreen>
     final deps = AppScope.of(context);
     final text = Theme.of(context).textTheme;
     final section = text.labelLarge?.copyWith(
-        fontSize: 14,
+        fontSize: AppFontSize.sm,
         letterSpacing: .8,
         fontWeight: FontWeight.w500,
         color: palette.muted);
@@ -401,7 +402,7 @@ class _Quest extends StatelessWidget {
                   children: [
                 Text(title,
                     style: text.titleMedium?.copyWith(
-                        fontSize: 18,
+                        fontSize: AppFontSize.lg,
                         fontWeight: FontWeight.w500,
                         color: locked ? palette.muted : palette.ink)),
                 const SizedBox(height: 10),
@@ -427,7 +428,7 @@ class _Quest extends StatelessWidget {
                                 ? 'Sandığı aç'
                                 : '${(fraction * target).round()} / $target',
                     labelStyle: text.labelLarge
-                        ?.copyWith(fontSize: 13, fontWeight: FontWeight.w500),
+                        ?.copyWith(fontSize: AppFontSize.sm, fontWeight: FontWeight.w500),
                   ),
                 ),
               ])),

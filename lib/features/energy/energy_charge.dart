@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:hazirol_mobile/core/design_system/app_palette.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'energy_art.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 class EnergyCharge extends StatelessWidget {
   const EnergyCharge(
@@ -171,7 +172,7 @@ class _ChargePainter extends CustomPainter {
         text: TextSpan(
             text: '+${math.max(1, (amount * charge).round())}',
             style: const TextStyle(
-                fontSize: 48,
+                fontSize: AppFontSize.display,
                 fontFamily: "IziRounded",
                 fontWeight: FontWeight.w700,
                 color: Colors.white,

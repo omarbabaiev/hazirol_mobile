@@ -11,9 +11,11 @@ import 'package:hazirol_mobile/features/profile/avatar/avatar_style.dart';
 import 'package:flutter/widgets.dart';
 import 'package:hazirol_mobile/data/mock/local_progress_repository.dart';
 import 'package:hazirol_mobile/core/design_system/theme_controller.dart';
+import 'package:hazirol_mobile/data/mock/mock_games_repository.dart';
 import 'package:hazirol_mobile/data/mock/mock_leaderboard_repository.dart';
 import 'package:hazirol_mobile/data/repositories/auth_repository.dart';
 import 'package:hazirol_mobile/data/repositories/catalog_repository.dart';
+import 'package:hazirol_mobile/data/repositories/games_repository.dart';
 import 'package:hazirol_mobile/data/repositories/leaderboard_repository.dart';
 import 'package:hazirol_mobile/data/repositories/progress_repository.dart';
 import 'package:hazirol_mobile/data/repositories/quiz_repository.dart';
@@ -36,7 +38,9 @@ class AppDependencies {
     EnergyController? energyController,
     KeyValueStore? highlightStore,
     LeaderboardRepository? leaderboardRepository,
+    GamesRepository? gamesRepository,
   })  : _energyController = energyController,
+        _gamesRepository = gamesRepository,
         profileStore = highlightStore ?? MemoryKeyValueStore(),
         weeklyChanges = WeeklyChanges(highlightStore ?? MemoryKeyValueStore()),
         leaderboardRepository = leaderboardRepository ??
@@ -73,6 +77,7 @@ class AppDependencies {
   final ApiSocialRepository? socialRepository;
   final ApiExtrasRepository? extrasRepository;
   final EnergyController? _energyController;
+  final GamesRepository? _gamesRepository;
   final WeeklyChanges weeklyChanges;
   final outfitRevision = ValueNotifier<int>(0);
   final KeyValueStore profileStore;
@@ -122,6 +127,15 @@ class AppDependencies {
   late final proPurchases = ProPurchaseCoordinator(this);
   late final energy =
       _energyController ?? EnergyController(profileStore, auth: authRepository);
+  late final GamesRepository gamesRepository = _gamesRepository ??
+      MockGamesRepository(
+        store: profileStore,
+        auth: authRepository,
+        progress: progressRepository,
+        catalog: catalogRepository,
+        rewards: rewards,
+        energyProvider: () => energy,
+      );
 }
 
 /// Lightweight dependency container for the v2 app tree.

@@ -208,14 +208,14 @@ void main() {
     await drag(-120);
     expect(events, isEmpty);
     await drag(-420);
-    await drag(-280);
+    await drag(-420);
     expect(find.text('BÖLMƏ 2 · MAGİSTRATURA'), findsOneWidget);
     expect(events, ['selectionClick']);
-    await drag(460);
+    await drag(560);
     expect(find.text('BÖLMƏ 1 · MAGİSTRATURA'), findsOneWidget);
     expect(events, ['selectionClick', 'selectionClick']);
     AppHaptics.enabled.value = false;
-    await drag(-460);
+    await drag(-560);
     expect(find.text('BÖLMƏ 2 · MAGİSTRATURA'), findsOneWidget);
     expect(events, hasLength(2));
   });

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
@@ -9,6 +11,96 @@ import 'package:hazirol_mobile/features/quiz/result_reveal.dart';
 import 'package:hazirol_mobile/features/streak/streak_unfreeze_screen.dart';
 
 void main() {
+  for (final reduced in [false, true]) {
+    testWidgets('Result cues follow visible counters, reduced motion $reduced',
+        (tester) async {
+      final sounds = <String>[];
+      const channel = MethodChannel('hazirol/sounds');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'play') sounds.add(call.arguments as String);
+        return null;
+      });
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      Sfx.enabled.value = true;
+      addTearDown(() {
+        Sfx.enabled.value = false;
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      tester.view.physicalSize = const Size(320, 568);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.dark(),
+        home: MediaQuery(
+          data: MediaQueryData(
+              size: const Size(320, 568), disableAnimations: reduced),
+          child: ResultReveal(
+            subject: const Subject(
+                id: 's',
+                code: 'M',
+                name: 'Məntiq',
+                description: '',
+                accentKey: 'logic',
+                iconKey: 'logic',
+                ordinal: 1,
+                topicCount: 4),
+            result: const QuizAttemptResult(
+                quizId: 'q',
+                topicId: 't',
+                subjectId: 's',
+                quizTitle: 'Test',
+                answers: [],
+                elapsed: Duration(seconds: 89),
+                serverCorrectCount: 8,
+                serverWrongCount: 0,
+                serverBlankCount: 0),
+            xp: Future.value(40),
+            gain: null,
+            details: const Text('Details'),
+          ),
+        ),
+      ));
+      await tester.pump();
+      expect(sounds, [Sfx.lessonPerfect.path]);
+      if (!reduced) {
+        await tester.pump(const Duration(milliseconds: 600));
+        expect(find.text('Test bitdi!'), findsOneWidget);
+        expect(find.text('NÖVBƏTİ'), findsNothing);
+        await tester.pump(const Duration(milliseconds: 1500));
+        for (var i = 0; i < 6; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        expect(find.text('+40'), findsOneWidget);
+        expect(find.text('100%'), findsNothing);
+        expect(sounds, [
+          Sfx.lessonPerfect.path,
+          ...List.filled(3, Sfx.xpCount.path),
+          Sfx.xpGain.path
+        ]);
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Test bitdi!'), findsNothing);
+      expect(find.byTooltip('Nəticəni paylaş'), findsOneWidget);
+      expect(find.text('100%'), findsOneWidget);
+      expect(find.text('1:29'), findsOneWidget);
+      expect(sounds, [
+        Sfx.lessonPerfect.path,
+        if (!reduced) ...[
+          ...List.filled(3, Sfx.xpCount.path),
+          Sfx.xpGain.path,
+          Sfx.star2.path,
+          Sfx.star3.path,
+        ],
+      ]);
+      await tester.tap(find.text('NÖVBƏTİ'));
+      await tester.pumpAndSettle();
+      expect(find.text('Details'), findsOneWidget);
+      expect(sounds.where((sound) => sound == Sfx.lessonPerfect.path),
+          hasLength(1));
+    });
+  }
+
   testWidgets(
       'Boosted XP settles on the awarded total and clears space for both stats',
       (tester) async {

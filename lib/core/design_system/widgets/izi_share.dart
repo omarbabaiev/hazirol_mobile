@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../app_palette.dart';
 import 'izi_close_button.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 Future<void> showIziShare(
   BuildContext context, {
@@ -226,7 +227,7 @@ class _ShareDialogState extends State<_ShareDialog> {
         Text(target.label,
             textAlign: TextAlign.center,
             style: TextStyle(
-                color: p.ink, fontSize: 13, fontWeight: FontWeight.w600)),
+                color: p.ink, fontSize: AppFontSize.sm, fontWeight: FontWeight.w600)),
       ]),
     );
   }
@@ -245,7 +246,7 @@ class _ShareDialogState extends State<_ShareDialog> {
                   child: Text(_notice ?? widget.heading,
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                          fontSize: 14,
+                          fontSize: AppFontSize.sm,
                           fontWeight: FontWeight.w800,
                           color: p.muted))),
               const SizedBox(height: 14),
@@ -343,7 +344,7 @@ class _ShareCard extends StatelessWidget {
             style: const TextStyle(
                 fontFamily: 'IziRounded',
                 color: AppColors.lightText,
-                fontSize: 20,
+                fontSize: AppFontSize.lg,
                 fontWeight: FontWeight.w700),
             child: Container(
                 width: 360,
@@ -358,7 +359,7 @@ class _ShareCard extends StatelessWidget {
                         const Text('HazırOl',
                             style: TextStyle(
                                 color: AppColors.iziOrange,
-                                fontSize: 30,
+                                fontSize: AppFontSize.xxl,
                                 fontWeight: FontWeight.w900)),
                       ]),
                   Expanded(
@@ -386,15 +387,15 @@ class _ShareCard extends StatelessWidget {
                                                 textAlign: TextAlign.center,
                                                 style: TextStyle(
                                                     fontSize: body == null
-                                                        ? 26
-                                                        : 21)),
+                                                        ? AppFontSize.xl
+                                                        : AppFontSize.lg)),
                                             if (detail != null) ...[
                                               const SizedBox(height: 6),
                                               Text(detail!,
                                                   textAlign: TextAlign.center,
                                                   style: const TextStyle(
                                                       color: Color(0xff58666c),
-                                                      fontSize: 17,
+                                                      fontSize: AppFontSize.md,
                                                       fontWeight:
                                                           FontWeight.w600))
                                             ],

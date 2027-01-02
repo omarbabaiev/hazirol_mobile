@@ -240,7 +240,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     color: palette.brightness == Brightness.dark
                                         ? palette.error
                                         : const Color(0xFFC62828),
-                                    fontSize: 13,
+                                    fontSize: AppFontSize.sm,
                                     fontWeight: FontWeight.w400,
                                   ),
                             ),
@@ -293,7 +293,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 .textTheme
                                 .labelLarge
                                 ?.copyWith(
-                                  fontSize: 13.5,
+                                  fontSize: AppFontSize.sm,
                                   fontWeight: FontWeight.w700,
                                   letterSpacing: 0.4,
                                   color: linkColor,
@@ -364,7 +364,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 .bodyMedium
                                 ?.copyWith(
                                   color: palette.muted,
-                                  fontSize: 13,
+                                  fontSize: AppFontSize.sm,
                                   height: 1.45,
                                 ),
                             children: [
@@ -437,7 +437,7 @@ class _GroupedCredentialsCard extends StatelessWidget {
         hasError ? palette.error.withValues(alpha: 0.45) : palette.borderStrong;
     final hintStyle = Theme.of(context).textTheme.bodyLarge?.copyWith(
           color: palette.muted,
-          fontWeight: FontWeight.w400,
+          fontWeight: FontWeight.w500,
         );
     final inputStyle = Theme.of(context).textTheme.bodyLarge;
 

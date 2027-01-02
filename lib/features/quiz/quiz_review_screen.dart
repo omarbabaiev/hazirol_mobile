@@ -192,7 +192,7 @@ class _FilterChipButton extends StatelessWidget {
           child: Text(
             label,
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                  fontSize: 13,
+                  fontSize: AppFontSize.sm,
                   color:
                       selected ? AppColors.onAccent(accentColor) : palette.ink,
                 ),

@@ -29,6 +29,7 @@ import 'more_screens.dart';
 import 'profile_achievements.dart';
 import 'profile_friends.dart';
 import 'profile_invite.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 String _memberSince(int year) {
   final suffix = switch (year % 10) {
@@ -410,7 +411,7 @@ class _ProfileStat extends StatelessWidget {
                               .textTheme
                               .titleMedium
                               ?.copyWith(
-                                  fontSize: 17, fontWeight: FontWeight.w700))),
+                                  fontSize: AppFontSize.md, fontWeight: FontWeight.w700))),
                 ]))),
       );
 }

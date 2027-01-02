@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 
 class ChestHoldHint extends StatelessWidget {
   const ChestHoldHint({
@@ -37,7 +38,7 @@ class ChestHoldHint extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 16,
+                  fontSize: AppFontSize.md,
                   fontWeight: FontWeight.w700,
                 ),
               ),

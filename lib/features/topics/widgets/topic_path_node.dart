@@ -9,6 +9,7 @@ import 'package:hazirol_mobile/core/design_system/app_theme.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/hazirol_mascot.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/star_rating_row.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/tactile_button.dart';
+import 'package:hazirol_mobile/core/design_system/widgets/tactile_press.dart';
 import 'package:hazirol_mobile/data/models/topic.dart';
 import 'package:hazirol_mobile/features/topics/widgets/duo_path_decor.dart';
 
@@ -72,8 +73,30 @@ class TopicPathNode extends StatefulWidget {
 
 class _TopicPathNodeState extends State<TopicPathNode> {
   static const double _lip = 7;
+  late final TactilePressController _press;
   bool _pressed = false;
   final _puck = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    _press = TactilePressController(onChanged: _setPressed);
+  }
+
+  @override
+  void dispose() {
+    _press.dispose();
+    super.dispose();
+  }
+
+  void _setPressed(bool next) {
+    if (_pressed == next) return;
+    if (mounted) {
+      setState(() => _pressed = next);
+    } else {
+      _pressed = next;
+    }
+  }
 
   double get _horizontalAlignment =>
       duoCurveAlignment(widget.curveStep ?? widget.index);
@@ -175,27 +198,28 @@ class _TopicPathNodeState extends State<TopicPathNode> {
                       },
                     ),
                   },
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTapDown: (_) {
-                      if (!widget.isLocked) {
-                        Sfx.lessonButtonDown.play();
-                      }
-                      setState(() => _pressed = true);
-                    },
-                    onTapUp: (_) => setState(() => _pressed = false),
-                    onTapCancel: () => setState(() => _pressed = false),
-                    onTap: () {
-                      AppHaptics.light();
-                      final box = _puck.currentContext!.findRenderObject()!
-                          as RenderBox;
-                      // The dialog and the path share the root overlay's coordinates.
-                      final overlay = Overlay.of(context, rootOverlay: true)
-                          .context
-                          .findRenderObject();
-                      widget.onTap(MatrixUtils.transformRect(
-                          box.getTransformTo(overlay), Offset.zero & box.size));
-                    },
+                  child: TactilePressListener(
+                    controller: _press,
+                    enabled: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTapDown: (_) {
+                        if (!widget.isLocked) {
+                          Sfx.lessonButtonDown.play();
+                        }
+                      },
+                      onTapCancel: _press.cancel,
+                      onTap: () {
+                        AppHaptics.light();
+                        final box = _puck.currentContext!.findRenderObject()!
+                            as RenderBox;
+                        // The dialog and the path share the root overlay's coordinates.
+                        final overlay = Overlay.of(context, rootOverlay: true)
+                            .context
+                            .findRenderObject();
+                        widget.onTap(MatrixUtils.transformRect(
+                            box.getTransformTo(overlay), Offset.zero & box.size));
+                      },
                     child: SizedBox(
                       width: MediaQuery.textScalerOf(context).scale(16) > 20
                           ? double.infinity
@@ -226,9 +250,11 @@ class _TopicPathNodeState extends State<TopicPathNode> {
                                   : null,
                               child: AnimatedContainer(
                                 duration:
-                                    MediaQuery.disableAnimationsOf(context)
-                                        ? Duration.zero
-                                        : const Duration(milliseconds: 85),
+                                    TactilePressController.animationDuration(
+                                  pressed: _pressed,
+                                  reduceMotion:
+                                      MediaQuery.disableAnimationsOf(context),
+                                ),
                                 curve: Curves.easeOut,
                                 width: 78,
                                 height: 64,
@@ -290,7 +316,7 @@ class _TopicPathNodeState extends State<TopicPathNode> {
                                 .textTheme
                                 .titleMedium
                                 ?.copyWith(
-                                  fontSize: 13.5,
+                                  fontSize: AppFontSize.sm,
                                   height: 1.2,
                                   fontWeight: isHighlighted
                                       ? FontWeight.w600
@@ -313,13 +339,14 @@ class _TopicPathNodeState extends State<TopicPathNode> {
                                   ?.copyWith(
                                     color: widget.accent
                                         .inkFor(palette.brightness),
-                                    fontSize: 11.5,
+                                    fontSize: AppFontSize.xs,
                                     fontWeight: FontWeight.w500,
                                   ),
                             ),
                           ],
                         ],
                       ),
+                    ),
                     ),
                   ),
                 ),
@@ -611,7 +638,7 @@ class _StartCalloutState extends State<_StartCallout>
             child: Text(
               'BAŞLA',
               style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    fontSize: 12.5,
+                    fontSize: AppFontSize.xs,
                     fontWeight: FontWeight.w700,
                     color: widget.accent.inkFor(palette.brightness),
                     letterSpacing: 0.7,

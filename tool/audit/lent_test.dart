@@ -19,6 +19,7 @@ import 'package:hazirol_mobile/data/repositories/key_value_store.dart';
 import 'package:hazirol_mobile/features/feed/api_feed_view.dart';
 import 'package:hazirol_mobile/features/feed/izi_like_burst.dart';
 import 'package:hazirol_mobile/features/feed/question_image_card.dart';
+import 'package:hazirol_mobile/features/feed/social_controls.dart';
 
 const author = SocialPerson(userId: 'a', displayName: 'Aysel');
 
@@ -61,7 +62,6 @@ class _Social extends Fake implements ApiSocialRepository {
   String? lastReaction;
   String? reportedReason;
   String? reportedPostId;
-  List<SocialStoryGroup> stories = const [];
   List<FriendStreakItem> friendStreaks = const [];
   final comments = <SocialComment>[];
   String? nudgedId;
@@ -122,12 +122,6 @@ class _Social extends Fake implements ApiSocialRepository {
     getPostCalls++;
     return first.items.where((p) => p.id == postId).firstOrNull;
   }
-
-  @override
-  Future<List<SocialStoryGroup>> getStories() async => stories;
-
-  @override
-  Future<void> markStorySeen(String storyId) async {}
 
   @override
   Future<List<FriendStreakItem>> getFriendStreaks() async => friendStreaks;
@@ -245,10 +239,12 @@ void main() {
   testWidgets('Following includes users absent from suggestions', (t) async {
     final s = _Social()..first = const SocialFeedPage(items: []);
     await _open(t, s);
-    await t.tap(find.text('Dost tap'));
+    await t.tap(find.byTooltip('Dost tap').first);
     await t.pumpAndSettle();
     expect(find.text('Murad'), findsOneWidget);
-    await t.tap(find.text('İzlədiklərim'));
+    await t.tap(find.byKey(const Key('friend_discovery_close')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Dost seriyası başlat 🔥'));
     await t.pumpAndSettle();
     expect(find.text('Aysel'), findsOneWidget);
   });
@@ -287,22 +283,14 @@ void main() {
     expect(badge, findsOneWidget);
   });
 
-  testWidgets('Weekly XP story fits 320 x 568 with large type', (t) async {
+  testWidgets('Friend discovery fits 320 x 568 with large type', (t) async {
     t.platformDispatcher.textScaleFactorTestValue = 2;
     addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-    final s = _Social()
-      ..first = const SocialFeedPage(items: [])
-      ..stories = const [
-        SocialStoryGroup(author: author, allSeen: false, stories: [
-          SocialStoryItem(
-            id: 'story',
-            type: 'WEEKLY_XP',
-            title: 'Aysel bu həftə 1200 XP qazandı!',
-          ),
-        ]),
-      ];
-    await _open(t, s, size: const Size(320, 568));
-    await t.tap(find.text('Aysel'));
+    await _open(t, _Social(), size: const Size(320, 568));
+    expect(find.byTooltip('Dost tap'), findsNWidgets(4));
+    await t.tap(find.byTooltip('Dost tap').last);
+    await t.pumpAndSettle();
+    await t.scrollUntilVisible(find.text('Murad'), 250, scrollable: find.byType(Scrollable).first);
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);
   });
@@ -330,7 +318,9 @@ void main() {
       (t) async {
     final s = _Social()..first = const SocialFeedPage(items: []);
     await _open(t, s);
-    await t.tap(find.text('Dost tap'));
+    await t.tap(find.byTooltip('Dost tap').first);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Adla axtar'));
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField), 'ay');
     await t.pumpAndSettle();
@@ -375,9 +365,9 @@ void main() {
       ..first = SocialFeedPage(items: [post('1')])
       ..kudos = Completer();
     await _open(t, s);
-    await t.tap(find.text('Aysel'));
+    await t.tap(find.text('Aysel').last);
     await t.pump(const Duration(milliseconds: 60));
-    await t.tap(find.text('Aysel'));
+    await t.tap(find.text('Aysel').last);
     await t.pump();
     expect(find.text('1'), findsOneWidget);
     expect(s.kudosCalls, 1);
@@ -414,21 +404,22 @@ void main() {
     expect(s.lastReaction, 'HIGH_FIVE');
   });
 
-  testWidgets('Post menu mutes a person and feed settings restore them',
+  testWidgets('Feed header omits settings icon; post menu mutes and controls restore',
       (t) async {
     final s = _Social()..first = SocialFeedPage(items: [post('1')]);
     await _open(t, s);
+    expect(find.byTooltip('Lent ayarları'), findsNothing);
     await t.tap(find.byTooltip('Paylaşım seçimləri'));
     await t.pumpAndSettle();
     await t.tap(find.text('Səssizə al'));
     await t.pumpAndSettle();
     expect(find.text('Post 1'), findsNothing);
     expect(s.mutedPeople.keys, contains('a'));
-    await t.tap(find.byTooltip('Lent ayarları'));
+    unawaited(showSocialControls(t.element(find.byType(ApiFeedView)), s));
     await t.pumpAndSettle();
     await t.tap(find.byTooltip('Səssizdən çıxar'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Bağla'));
+    await t.tap(find.byTooltip('Bağla'));
     await t.pumpAndSettle();
     expect(find.text('Post 1'), findsOneWidget);
   });

@@ -188,6 +188,23 @@ class ApiClient {
     throw const ApiException(message: 'Gözlənilən siyahı cavabı alınmadı');
   }
 
+  /// POST request whose response is a JSON array at the root.
+  Future<List<dynamic>> postList(
+    String path, {
+    Map<String, dynamic>? body,
+    Map<String, String>? query,
+    Map<String, String>? headers,
+    bool auth = false,
+  }) async {
+    final uri = _uri(path, query);
+    final response =
+        await _raw('POST', uri, body: body, headers: headers, auth: auth);
+    final decoded = _decodeBody(response);
+    if (decoded == null) return const [];
+    if (decoded is List) return decoded;
+    throw const ApiException(message: 'Gözlənilən siyahı cavabı alınmadı');
+  }
+
   /// When response is a raw JSON string (e.g. OTP status).
   Future<String> postRawString(
     String path, {

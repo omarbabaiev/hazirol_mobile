@@ -3,6 +3,7 @@ import 'package:hazirol_mobile/core/sounds.dart';
 import 'package:hazirol_mobile/core/design_system/widgets/chunky_progress_bar.dart';
 import 'package:hazirol_mobile/features/energy/energy_controller.dart';
 import 'package:hazirol_mobile/features/feed/feed_screen.dart';
+import 'package:hazirol_mobile/features/feed/question_image_card.dart';
 import 'package:hazirol_mobile/features/rewards/demo/reward_demo.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -377,19 +378,13 @@ void main() {
         find.descendant(
             of: find.byType(FeedScreen), matching: find.text('Lent')),
         findsOneWidget);
-    for (final text in ['5', 'Yoxla']) {
-      await tester.ensureVisible(find.text(text));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(text));
-      await tester.pumpAndSettle();
-    }
-    expect(find.text('+5 XP'), findsOneWidget);
+    expect(find.byType(QuestionImageCard), findsOneWidget);
     await tester.tap(find.byTooltip('Fənlər'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Lent'));
     await tester.pumpAndSettle();
-    expect(find.text('+5 XP'), findsOneWidget);
-    expect(authRepository.currentUser!.xpPoints, initialXp + 5);
+    expect(find.byType(QuestionImageCard), findsOneWidget);
+    expect(authRepository.currentUser!.xpPoints, initialXp);
 
     await tester.tap(find.byTooltip('Tapşırıqlar'));
     await tester.pumpAndSettle();
@@ -434,7 +429,7 @@ void main() {
     expect(find.text('İpucu'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('+5 XP'), findsOneWidget);
+    expect(find.byType(QuestionImageCard), findsOneWidget);
     await tester.tap(find.byTooltip('Fənlər'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('nav_tab_profile')), findsNothing);
